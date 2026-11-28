@@ -54,6 +54,27 @@ class NovelReaderSettingsTest {
     }
 
     @Test
+    fun screenAndNightDefaults() {
+        val d = NovelReaderSettings()
+        assertEquals(true, d.keepScreenOn)
+        assertEquals(ReaderSettings.ORIENTATION_AUTO, d.orientation)
+        assertEquals(true, d.tapZones)
+        assertEquals(0f, d.dim)
+        assertEquals(false, d.warmFilter)
+    }
+
+    @Test
+    fun orientationAndDimAreClamped() {
+        assertEquals(ReaderSettings.ORIENTATION_AUTO, NovelReaderSettings(orientation = -3).clamped().orientation)
+        assertEquals(ReaderSettings.ORIENTATION_LANDSCAPE, NovelReaderSettings(orientation = 9).clamped().orientation)
+        assertEquals(ReaderSettings.ORIENTATION_PORTRAIT, NovelReaderSettings(orientation = 1).clamped().orientation)
+        assertEquals(0f, NovelReaderSettings(dim = -1f).clamped().dim)
+        assertEquals(0f, NovelReaderSettings(dim = Float.NaN).clamped().dim)
+        assertEquals(AppPreferences.MAX_DIM, NovelReaderSettings(dim = 3f).clamped().dim)
+        assertEquals(0.3f, NovelReaderSettings(dim = 0.3f).clamped().dim)
+    }
+
+    @Test
     fun lineHeightSnapsToTwentiethsSoStoredDoublesCompareEqual() {
         assertEquals(1.45f, NovelReaderSettings(lineHeight = 1.4500001f).clamped().lineHeight)
     }
