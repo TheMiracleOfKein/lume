@@ -6,6 +6,25 @@ import org.junit.Test
 
 class BackupPayloadTest {
     @Test
+    fun updateSwitchesDefaultOffInOlderBackupsAndRoundTrip() {
+        val old = """
+            {"version": 9, "categories": [{"id": 1, "name": "A"}],
+             "titlePrefs": [{"sourceId": "s", "titleId": "t"}]}
+        """.trimIndent()
+        val parsed = BackupPayload.parse(old)
+        assertEquals(false, parsed.categories.single().skipUpdates)
+        assertEquals(false, parsed.titlePrefs.single().skipUpdates)
+
+        val withSwitches = parsed.copy(
+            categories = listOf(parsed.categories.single().copy(skipUpdates = true)),
+            titlePrefs = listOf(parsed.titlePrefs.single().copy(skipUpdates = true)),
+        )
+        val again = BackupPayload.parse(BackupPayload.json.encodeToString(BackupPayload.serializer(), withSwitches))
+        assertEquals(true, again.categories.single().skipUpdates)
+        assertEquals(true, again.titlePrefs.single().skipUpdates)
+    }
+
+    @Test
     fun versionOneFileStillParses() {
         val v1 = """
             {
