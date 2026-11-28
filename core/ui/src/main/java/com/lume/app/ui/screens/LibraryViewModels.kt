@@ -28,6 +28,7 @@ import com.lume.app.domain.decodeGenres
 import com.lume.app.domain.isCompletedStatus
 import com.lume.app.domain.queryLibrary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -129,11 +130,19 @@ class LibraryViewModel(private val app: AppContainer) : ViewModel() {
         if (isOnline) all else all.filter { it.downloaded > 0 }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Fixes the order of the random sort while the screen is open; [reshuffle] picks a new one. */
+    private val _shuffleSeed = MutableStateFlow(System.nanoTime())
+    val shuffleSeed: StateFlow<Long> = _shuffleSeed
+
+    fun reshuffle() {
+        _shuffleSeed.value = System.nanoTime()
+    }
+
     /** What the screen shows: the selected category, filtered, sorted and searched. */
     val visible: StateFlow<List<LibraryItem>> = combine(
-        base, settings, snapshotFlow { categoryId }, snapshotFlow { search },
-    ) { all, s, category, query ->
-        queryLibrary(all, s, category, query)
+        base, settings, snapshotFlow { categoryId }, snapshotFlow { search }, _shuffleSeed,
+    ) { all, s, category, query, seed ->
+        queryLibrary(all, s, category, query, seed)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
@@ -141,7 +150,7 @@ class LibraryViewModel(private val app: AppContainer) : ViewModel() {
      * (the selected one is [visible]).
      */
     fun visibleIn(all: List<LibraryItem>, settings: LibrarySettings, category: Long?): List<LibraryItem> =
-        queryLibrary(all, settings, category, search)
+        queryLibrary(all, settings, category, search, _shuffleSeed.value)
 
     /** Genres the filter offers: those of the library's titles, merged and sorted. */
     val genreOptions: StateFlow<List<GenreOption>> = items.map { collectLibraryGenres(it.orEmpty()) }
@@ -156,6 +165,9 @@ class LibraryViewModel(private val app: AppContainer) : ViewModel() {
             categories.collect { list -> if (categoryId != null && list.none { it.id == categoryId }) categoryId = null }
         }
     }
+
+    /** A random title of the current list (category, filters and search applied), or null when it is empty. */
+    fun pickRandom(): LibraryItem? = visible.value.randomOrNull()
 
     fun openSearch() {
         searchOpen = true
@@ -246,6 +258,9 @@ class LibraryViewModel(private val app: AppContainer) : ViewModel() {
         )
     }
 
+    /** Deletes the downloaded chapters of every selected title; the titles stay in the library. */
+    fun deleteDownloads() = bulk { app.downloads.deleteTitle(it.sourceId, it.titleId) }
+
     fun removeFromLibrary() = bulk { app.library.remove(it.sourceId, it.titleId) }
 
     /**
@@ -324,6 +339,11 @@ class CategoriesViewModel(private val app: AppContainer) : ViewModel() {
 
     fun move(id: Long, delta: Int) {
         viewModelScope.launch { app.library.moveCategory(id, delta) }
+    }
+
+    /** Whether automatic library updates check this category's titles. */
+    fun setUpdates(id: Long, included: Boolean) {
+        viewModelScope.launch { app.library.setCategorySkipUpdates(id, !included) }
     }
 
     fun setDefault(id: Long?) {

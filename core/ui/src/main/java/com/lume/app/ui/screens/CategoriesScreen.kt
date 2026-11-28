@@ -2,6 +2,11 @@ package com.lume.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.Role
+import com.lume.app.ui.components.lumeSwitchColors
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -125,7 +130,29 @@ fun CategoriesScreen(nav: NavHostController) {
                         .padding(start = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(cat.name, color = AppColors.textPrimary, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        Text(cat.name, color = AppColors.textPrimary, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            modifier = Modifier
+                                .toggleable(value = !cat.skipUpdates, role = Role.Switch) { vm.setUpdates(cat.id, it) }
+                                .padding(top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.categories_auto_update),
+                                color = AppColors.textSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = !cat.skipUpdates,
+                                onCheckedChange = null,
+                                colors = lumeSwitchColors(),
+                                modifier = Modifier.scale(0.7f),
+                            )
+                        }
+                    }
                     IconButton(onClick = { vm.move(cat.id, -1) }, enabled = index > 0) {
                         Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.cd_move_up), tint = AppColors.textSecondary)
                     }

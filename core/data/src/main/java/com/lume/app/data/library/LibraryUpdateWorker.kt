@@ -34,6 +34,7 @@ import com.lume.app.domain.dedupeChapters
 import com.lume.app.domain.inReadingOrder
 import com.lume.app.domain.isCompletedStatus
 import com.lume.app.domain.notifiable
+import com.lume.app.domain.skipsAutoUpdate
 import com.lume.app.domain.titleKey
 import kotlinx.coroutines.flow.first
 import com.lume.app.ui.nav.AppLinks
@@ -57,7 +58,17 @@ class LibraryUpdateWorker(
 
         // Only titles with the bell: checking hundreds of titles takes too long and strains the sites.
         // Until any title has one, the most recently read titles stand in.
-        val pool = dao.watchedBookmarks().ifEmpty { dao.recentBookmarks(WATCHED_TITLES_LIMIT) }
+        // Categories and titles switched off for automatic updates are left out here; the rule is
+        // `skipsAutoUpdate`. "Update this title" doesn't run through this worker.
+        val excludedCategories = dao.allCategories().filter { it.skipUpdates }.mapTo(HashSet()) { it.id }
+        val skippedTitles = dao.skipUpdateTitles().mapTo(HashSet()) { titleKey(it.sourceId, it.titleId) }
+        val pool = dao.watchedBookmarks().ifEmpty { dao.recentBookmarks(WATCHED_TITLES_LIMIT) }.filterNot { b ->
+            skipsAutoUpdate(
+                titleCategories = parseCategoryIds(b.categoryIdsJson),
+                excludedCategories = excludedCategories,
+                skipTitle = titleKey(b.sourceId, b.titleId) in skippedTitles,
+            )
+        }
         // Settings → Library: leave out finished, unstarted or unread titles when asked to.
         val rules = app.prefs.libraryUpdateRules.value
         val bookmarks = if (!rules.skipsAny) pool else {

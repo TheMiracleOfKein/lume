@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.IndeterminateCheckBox
@@ -66,6 +67,7 @@ internal fun LibrarySheet(
     settings: LibrarySettings,
     genres: List<GenreOption>,
     onChange: ((LibrarySettings) -> LibrarySettings) -> Unit,
+    onReshuffle: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(R.string.library_tab_filter, R.string.library_tab_sort, R.string.library_tab_display)
@@ -135,13 +137,17 @@ internal fun LibrarySheet(
                     label = stringResource(sort.labelRes),
                     icon = when {
                         !active -> null
+                        sort == LibrarySort.Random -> Icons.Outlined.Shuffle
                         settings.ascending -> Icons.Outlined.ArrowUpward
                         else -> Icons.Outlined.ArrowDownward
                     },
                     iconTint = AppColors.accentText,
                     onClick = {
+                        // The random sort has no direction; picking it again shuffles anew.
+                        if (sort == LibrarySort.Random) onReshuffle()
                         onChange {
-                            if (it.sort == sort) it.copy(ascending = !it.ascending)
+                            if (sort == LibrarySort.Random) it.copy(sort = sort, ascending = true)
+                            else if (it.sort == sort) it.copy(ascending = !it.ascending)
                             // Newest / most first is what people want from the time and count sorts.
                             else it.copy(sort = sort, ascending = sort == LibrarySort.Title)
                         }
@@ -229,6 +235,8 @@ private val LibrarySort.labelRes: Int
         LibrarySort.DateAdded -> R.string.library_sort_date_added
         LibrarySort.Unread -> R.string.library_sort_unread
         LibrarySort.LatestChapter -> R.string.library_sort_latest
+        LibrarySort.ChapterCount -> R.string.library_sort_chapter_count
+        LibrarySort.Random -> R.string.library_sort_random
     }
 
 private val LibraryDisplay.labelRes: Int
