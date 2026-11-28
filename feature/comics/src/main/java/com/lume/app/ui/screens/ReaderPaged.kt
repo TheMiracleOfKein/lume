@@ -23,6 +23,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import com.lume.app.LocalAppContainer
 import com.lume.app.data.page.PageLayout
 import com.lume.app.data.prefs.ReaderSettings
+import com.lume.app.ui.components.TapZone
+import com.lume.app.ui.components.tapZoneOf
 import com.lume.app.domain.ReaderMode
 import com.lume.app.domain.page.PageFit
 import com.lume.app.domain.page.PageRect
@@ -174,12 +176,10 @@ internal fun PagedReader(
         onEdge = onEdge,
     )
     val onPagerTap: (Float, Int) -> Unit = { x, width ->
-        val third = width / 3f
-        val zone = when {
-            !vm.settings.tapZones -> 0
-            x < third -> -1
-            x > width - third -> 1
-            else -> 0
+        val zone = when (tapZoneOf(x, width.toFloat(), vm.settings.tapZones)) {
+            TapZone.Previous -> -1
+            TapZone.Next -> 1
+            TapZone.Menu -> 0
         }
         // In RTL the left side is "forward".
         if (zone == 0) onToggleChrome() else pageTurns.tryEmit(if (rtl) -zone else zone)

@@ -3,13 +3,11 @@ package com.lume.app.ui.screens
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import coil3.imageLoader
@@ -23,6 +21,8 @@ import androidx.core.net.toUri
 import com.lume.app.domain.ImageBytes
 import com.lume.app.domain.isContentUri
 import com.lume.app.ui.components.BrightnessWindowEffect
+import com.lume.app.ui.components.ReaderOrientationEffect
+import com.lume.app.ui.components.warmColorMatrix
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -42,8 +42,7 @@ internal fun readerColorFilter(settings: ReaderSettings): ColorFilter? {
             ),
         )
         ReaderSettings.FILTER_GREY -> ColorMatrix().apply { setToSaturation(0f) }
-        // Less blue light for night reading.
-        ReaderSettings.FILTER_WARM -> ColorMatrix().apply { setToScale(1f, 0.86f, 0.62f, 1f) }
+        ReaderSettings.FILTER_WARM -> warmColorMatrix()
         else -> null
     }
     if (!settings.eInk) return matrix?.let(ColorFilter::colorMatrix)
@@ -67,14 +66,7 @@ internal fun readerColorFilter(settings: ReaderSettings): ColorFilter? {
 /** Orientation lock and brightness while the reader is open; both are undone when it closes. */
 @Composable
 internal fun ReaderWindowEffects(activity: Activity?, settings: ReaderSettings) {
-    DisposableEffect(activity, settings.orientation) {
-        activity?.requestedOrientation = when (settings.orientation) {
-            ReaderSettings.ORIENTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            ReaderSettings.ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-    }
+    ReaderOrientationEffect(activity, settings.orientation)
     BrightnessWindowEffect(activity?.window, settings.brightness)
 }
 
