@@ -266,13 +266,16 @@ internal fun NovelReaderSettingsControls(
             )
         }
 
-        item("novel_tap_zones") {
-            SwitchRow(
-                label = stringResource(R.string.reader_tap_zones),
-                hint = stringResource(R.string.novel_tap_zones_summary),
-                checked = settings.tapZones,
-                onCheckedChange = { onCommit(settings.copy(tapZones = it)) },
-            )
+        // Tap zones only turn pages in paged mode; scroll mode keeps tap = menu.
+        if (settings.paged) {
+            item("novel_tap_zones") {
+                SwitchRow(
+                    label = stringResource(R.string.reader_tap_zones),
+                    hint = stringResource(R.string.novel_tap_zones_summary),
+                    checked = settings.tapZones,
+                    onCheckedChange = { onCommit(settings.copy(tapZones = it)) },
+                )
+            }
         }
         item("novel_keep_screen_on") {
             SwitchRow(
