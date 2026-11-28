@@ -3,6 +3,8 @@ package com.lume.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import com.lume.app.readaloud.textLength
+import com.lume.app.ui.components.TapZone
+import com.lume.app.ui.components.tapZoneOf
 import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -107,6 +109,11 @@ internal fun NovelReaderSettings.layoutOnly(): NovelReaderSettings {
         volumeKeys = d.volumeKeys,
         statusLine = d.statusLine,
         autoScrollSpeed = d.autoScrollSpeed,
+        keepScreenOn = d.keepScreenOn,
+        orientation = d.orientation,
+        tapZones = d.tapZones,
+        dim = d.dim,
+        warmFilter = d.warmFilter,
     )
 }
 
@@ -282,13 +289,12 @@ internal fun NovelPagedText(
                             onLongPress(block.chapterId, block.index, offset)
                         },
                     ) { tap ->
-                        val third = size.width / 3f
-                        val turns = tap.x < third || tap.x > 2 * third
-                        if (turns && vm.readAloud != null) vm.changeFollowVoice(false)
-                        when {
-                            tap.x < third -> scope.launch { turn(pagerState, -1) }
-                            tap.x > 2 * third -> scope.launch { turn(pagerState, 1) }
-                            else -> onTapCentre()
+                        val zone = tapZoneOf(tap.x, size.width.toFloat(), vm.settings.tapZones)
+                        if (zone != TapZone.Menu && vm.readAloud != null) vm.changeFollowVoice(false)
+                        when (zone) {
+                            TapZone.Previous -> scope.launch { turn(pagerState, -1) }
+                            TapZone.Next -> scope.launch { turn(pagerState, 1) }
+                            TapZone.Menu -> onTapCentre()
                         }
                     }
                 },

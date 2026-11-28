@@ -111,12 +111,7 @@ fun HomeScreen(nav: NavHostController) {
         )
 
         AnimatedLoadState(
-            state = when {
-            !online -> LoadState.Empty
-            loading && feed == null -> LoadState.Loading
-            error != null && feed == null -> LoadState.Error
-            else -> LoadState.Content
-        },
+            state = homeLoadState(online, loading, feed != null, error != null, history.isNotEmpty()),
             modifier = Modifier.fillMaxSize(),
         ) { pane ->
             when (pane) {
@@ -166,6 +161,7 @@ fun HomeScreen(nav: NavHostController) {
                         feed = feed,
                         history = history,
                         error = error,
+                        onSolve = vm.cloudflareUri?.let { { vm.solveChallenge() } },
                         sourceId = sourceId,
                         onClearHistory = { confirmClear = true },
                         onOpenCatalog = { nav.navigate(Routes.Catalog) },
@@ -278,6 +274,7 @@ internal fun HomeFeedList(
     onRemoveContinue: (ProgressEntity) -> Unit,
     onContinue: (ProgressEntity) -> Unit,
     onOpenContinueTitle: (ProgressEntity) -> Unit = {},
+    onSolve: (() -> Unit)? = null,
 ) {
                     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalShellBottomPadding.current)) {
                         item(key = "spotlight") {
@@ -350,7 +347,7 @@ internal fun HomeFeedList(
                             )
                         }
 
-                        if (error != null && feed != null) {
+                        if (error != null) {
                             item(key = "refresh-error") {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -362,6 +359,11 @@ internal fun HomeFeedList(
                                         fontSize = 13.sp,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    if (onSolve != null) {
+                                        TextButton(onClick = onSolve) {
+                                            Text("Cloudflare", color = AppColors.accentText)
+                                        }
+                                    }
                                     TextButton(onClick = onRetry) {
                                         Text(stringResource(R.string.action_retry), color = AppColors.accentText)
                                     }

@@ -130,6 +130,11 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
     private val novelStatusLineKey = booleanPreferencesKey("novel_status_line")
     private val novelParagraphIndentKey = intPreferencesKey("novel_paragraph_indent")
     private val novelAutoScrollSpeedKey = intPreferencesKey("novel_auto_scroll_speed")
+    private val novelKeepScreenOnKey = booleanPreferencesKey("novel_keep_screen_on")
+    private val novelOrientationKey = intPreferencesKey("novel_orientation")
+    private val novelTapZonesKey = booleanPreferencesKey("novel_tap_zones")
+    private val novelDimKey = doublePreferencesKey("novel_dim")
+    private val novelWarmFilterKey = booleanPreferencesKey("novel_warm_filter")
     private val readAloudSpeedKey = doublePreferencesKey("read_aloud_speed")
     private val readAloudVoiceKey = stringPreferencesKey("read_aloud_voice")
     private val readAloudEngineKey = stringPreferencesKey("read_aloud_engine")
@@ -153,6 +158,11 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             statusLine = prefs[novelStatusLineKey] ?: defaults.statusLine,
             paragraphIndent = prefs[novelParagraphIndentKey] ?: defaults.paragraphIndent,
             autoScrollSpeed = prefs[novelAutoScrollSpeedKey] ?: defaults.autoScrollSpeed,
+            keepScreenOn = prefs[novelKeepScreenOnKey] ?: defaults.keepScreenOn,
+            orientation = prefs[novelOrientationKey] ?: defaults.orientation,
+            tapZones = prefs[novelTapZonesKey] ?: defaults.tapZones,
+            dim = (prefs[novelDimKey] ?: defaults.dim.toDouble()).toFloat(),
+            warmFilter = prefs[novelWarmFilterKey] ?: defaults.warmFilter,
         ).clamped()
     }
 
@@ -217,6 +227,11 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             it[novelStatusLineKey] = s.statusLine
             it[novelParagraphIndentKey] = s.paragraphIndent
             it[novelAutoScrollSpeedKey] = s.autoScrollSpeed
+            it[novelKeepScreenOnKey] = s.keepScreenOn
+            it[novelOrientationKey] = s.orientation
+            it[novelTapZonesKey] = s.tapZones
+            it[novelDimKey] = s.dim.toDouble()
+            it[novelWarmFilterKey] = s.warmFilter
         }
     }
 

@@ -83,6 +83,11 @@ The text reader's defaults. The same options are in the reader's settings panel;
 | **Brightness on the left edge** | Swipe up or down along the left edge to change the brightness while reading. **Use system brightness** goes back to the phone's level. | On |
 | **Volume keys turn pages** | Volume down goes forward, volume up back. | Off |
 | **Status line** | Time, chapter progress and battery under the text while the bars are hidden. | On |
+| **Tap left / right edge to turn pages** | In **Page by page** mode the left and right thirds turn pages and the middle shows the bars. Off: every tap shows or hides the bars. | On |
+| **Keep screen on** | The screen doesn't dim or lock while a chapter is open. | On |
+| **Screen orientation** | **Auto**, **Portrait** or **Landscape** while reading. | Auto |
+| **Extra dim** | Darkens the reader for night reading, up to 80%. | 0% |
+| **Warm filter** | Less blue light for night reading. | Off |
 | *Story* | | |
 | **Story index** | Keeps the text of chapters you read or download on the phone, so a long-pressed name can be looked up offline. Nothing is stored in incognito. | On |
 | **"Previously…" recap** | After a break of 6 hours, 1 day or 3 days, the reader offers a recap of the last paragraphs before your spot. **Off** turns it off. | 1 day |
@@ -222,7 +227,7 @@ In the Library, **Sort, filter and display** opens three tabs.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | **Filter**: **Unread**, **Downloaded**, **Started**, **Tracking**, **Completed** | Tap once for **Only these**, again for **Hidden**, again for **Off**. | All Off |
-| **Sort**: **Title**, **Last read**, **Date added**, **Unread chapters**, **Latest chapter** | Tap the same sort again to reverse it. | Title, A to Z |
+| **Sort**: **Title**, **Last read**, **Date added**, **Unread chapters**, **Latest chapter**, **Chapter count**, **Random** | Tap the same sort again to reverse it. **Random** keeps its order while the Library is open; tap it again to shuffle anew. | Title, A to Z |
 | **Layout**: **Grid**, **Compact**, **List** | How titles are shown. | Grid |
 | **Show chapters read of total** | A badge on each title. | On |
 | **Show downloaded count** | A badge on each title. | On |

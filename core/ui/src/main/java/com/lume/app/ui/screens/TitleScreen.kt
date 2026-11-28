@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import com.lume.app.ui.components.BackButton
+import com.lume.app.ui.components.SwitchRow
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -141,6 +142,7 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
     val chapters = vm.chapters
     val bookmarked by vm.inLibrary.collectAsState()
     val subscribed by vm.subscribed.collectAsState()
+    val skipUpdates by vm.skipUpdates.collectAsState()
     val autoDownloadMode by vm.autoDownloadMode.collectAsState()
     val progressState by vm.progress.collectAsState()
     val links by vm.trackerLinks.collectAsState()
@@ -346,6 +348,15 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                                 color = AppColors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (bookmarked) {
+                            SwitchRow(
+                                label = stringResource(R.string.title_skip_updates),
+                                hint = stringResource(R.string.title_skip_updates_hint),
+                                checked = skipUpdates,
+                                onCheckedChange = vm::setSkipUpdates,
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                         if (d.genres.isNotEmpty()) {

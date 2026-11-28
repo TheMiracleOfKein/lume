@@ -187,6 +187,8 @@ data class CategoryEntityDto(
     val id: Long = 0,
     val name: String,
     val sortOrder: Int = 0,
+    /** Older backups have none: the category updates as before. */
+    val skipUpdates: Boolean = false,
 )
 
 @Serializable
@@ -213,6 +215,7 @@ data class TitlePrefsDto(
     val novelPaged: Boolean? = null,
     val novelTranslateTo: String? = null,
     val translateStyle: String? = null,
+    val skipUpdates: Boolean = false,
 )
 
 @Serializable
@@ -418,7 +421,7 @@ class BackupRepository(
                 )
             },
             categories = dao.allCategories().map {
-                CategoryEntityDto(id = it.id, name = it.name, sortOrder = it.sortOrder)
+                CategoryEntityDto(id = it.id, name = it.name, sortOrder = it.sortOrder, skipUpdates = it.skipUpdates)
             },
             sourcePacks = dao.allSourcePacks().map {
                 SourcePackDto(id = it.id, json = it.json, installedAt = it.installedAt)
@@ -440,6 +443,7 @@ class BackupRepository(
                     novelPaged = it.novelPaged,
                     novelTranslateTo = it.novelTranslateTo,
                     translateStyle = it.translateStyle,
+                    skipUpdates = it.skipUpdates,
                 )
             },
             trackerLinks = dao.allTrackerLinks().map {
@@ -760,7 +764,7 @@ class BackupRepository(
 
     private suspend fun writeRows(payload: BackupPayload) {
         for (c in payload.categories) {
-            dao.upsertCategory(CategoryEntity(id = c.id, name = c.name, sortOrder = c.sortOrder))
+            dao.upsertCategory(CategoryEntity(id = c.id, name = c.name, sortOrder = c.sortOrder, skipUpdates = c.skipUpdates))
         }
         for (b in payload.bookmarks) {
             dao.upsertBookmark(
@@ -887,6 +891,7 @@ class BackupRepository(
                     novelPaged = t.novelPaged,
                     novelTranslateTo = t.novelTranslateTo,
                     translateStyle = t.translateStyle,
+                    skipUpdates = t.skipUpdates,
                 ),
             )
         }

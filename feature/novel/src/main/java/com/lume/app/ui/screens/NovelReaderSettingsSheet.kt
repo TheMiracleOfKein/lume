@@ -28,9 +28,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.lume.app.R
+import com.lume.app.data.prefs.AppPreferences
 import com.lume.app.data.prefs.NovelFont
 import com.lume.app.data.prefs.NovelReaderSettings
 import com.lume.app.data.prefs.NovelTheme
+import com.lume.app.data.prefs.ReaderSettings
 import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.components.ResetReaderSettingsButton
 import com.lume.app.ui.components.SheetHeader
@@ -261,6 +263,65 @@ internal fun NovelReaderSettingsControls(
                 hint = stringResource(R.string.novel_status_line_summary),
                 checked = settings.statusLine,
                 onCheckedChange = { onCommit(settings.copy(statusLine = it)) },
+            )
+        }
+
+        // Tap zones only turn pages in paged mode; scroll mode keeps tap = menu.
+        if (settings.paged) {
+            item("novel_tap_zones") {
+                SwitchRow(
+                    label = stringResource(R.string.reader_tap_zones),
+                    hint = stringResource(R.string.novel_tap_zones_summary),
+                    checked = settings.tapZones,
+                    onCheckedChange = { onCommit(settings.copy(tapZones = it)) },
+                )
+            }
+        }
+        item("novel_keep_screen_on") {
+            SwitchRow(
+                label = stringResource(R.string.reader_keep_screen_on),
+                hint = stringResource(R.string.reader_keep_screen_on_hint),
+                checked = settings.keepScreenOn,
+                onCheckedChange = { onCommit(settings.copy(keepScreenOn = it)) },
+            )
+        }
+        item("novel_orientation") {
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.reader_orientation), color = AppColors.textSecondary, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    ReaderSettings.ORIENTATION_AUTO to R.string.reader_orientation_auto,
+                    ReaderSettings.ORIENTATION_PORTRAIT to R.string.reader_orientation_portrait,
+                    ReaderSettings.ORIENTATION_LANDSCAPE to R.string.reader_orientation_landscape,
+                ).forEach { (orientation, label) ->
+                    ChoiceChip(
+                        label = stringResource(label),
+                        selected = settings.orientation == orientation,
+                        onClick = { onCommit(settings.copy(orientation = orientation)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        item("novel_dim") {
+            SliderRow(
+                label = stringResource(R.string.novel_dim),
+                valueText = "${(settings.dim * 100).roundToInt()}%",
+                value = settings.dim,
+                range = 0f..AppPreferences.MAX_DIM,
+                steps = 0,
+                onChange = { change(latest[0].copy(dim = it)) },
+                onFinished = commitLatest,
+            )
+        }
+        item("novel_warm_filter") {
+            SwitchRow(
+                label = stringResource(R.string.novel_warm_filter),
+                hint = stringResource(R.string.novel_warm_filter_summary),
+                checked = settings.warmFilter,
+                onCheckedChange = { onCommit(settings.copy(warmFilter = it)) },
             )
         }
 

@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.18.0](releases/v1.18.0.md) | Reader parity and library | pending |
 | [v1.17.0](releases/v1.17.0.md) | Reach and order | 2026-11-27 |
 | [v1.16.0](releases/v1.16.0.md) | Code cleanup | 2026-11-27 |
 | [v1.15.1](releases/v1.15.1.md) | Brightness steps | 2026-11-26 |
@@ -42,11 +43,14 @@ These hold for every release:
 | [v1.13.0](releases/v1.13.0.md) | Source addresses without an update | 2026-11-24 |
 | [v1.12.1](releases/v1.12.1.md) | Lib API address | 2026-11-24 |
 | [v1.12.0](releases/v1.12.0.md) | AI story notes | 2026-11-24 |
-| [v1.11.0](releases/v1.11.0.md) | Cheaper AI | 2026-11-23 |
 
 Every older version: [docs/releases/](releases/).
 
 ## Next
+
+### Library
+
+- **Move a title to another source** (L): search the other sources, pick the match, preview what moves, then move the library entry, categories, tracker links, bookmarks and read progress (chapters matched by number) in one step. Then a one-tap move of YaoiLib entries to SlashLib.
 
 ### Novels
 
@@ -97,7 +101,6 @@ Every older version: [docs/releases/](releases/).
 | MangaRead and ToonGod often show Cloudflare checks; ReManga and MangaBuff block some regions | The in-app browser handles checks; region blocks can't be fixed in the app |
 | HentaiLib needs a signed-in account to read | Works as designed; the reader says so |
 | YaoiLib title pages answer 404 without a sign-in, while its catalogue and chapter lists still load | Check with a signed-in account and then say so on the title page. The site now lives at slashlib.me (SlashLib, added in v1.5.3); YaoiLib can go once its library entries can move over |
-| When Home's source needs a Cloudflare check, the error fills Home and hides Continue reading | Show the error in the feed's own section and keep Continue reading above it |
 | Room 6→7 migration can't be tested (no v6 schema was exported) | Accepted; every later migration is tested |
 
 ## Ideas, not planned yet

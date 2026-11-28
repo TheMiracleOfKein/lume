@@ -449,6 +449,28 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate23To24AddsSkipUpdatesSwitches() {
+        helper.createDatabase(dbName, 23).use { db ->
+            db.execSQL("INSERT INTO categories (id, name, sortOrder) VALUES (1, 'Reading', 0)")
+            db.execSQL("INSERT INTO title_prefs (sourceId, titleId, readerMode) VALUES ('s', 't', 1)")
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 24, true, LumeDatabase.MIGRATION_23_24)
+
+        // Everything keeps updating as before.
+        db.query("SELECT name, skipUpdates FROM categories").use {
+            it.moveToFirst()
+            assertEquals("Reading", it.getString(0))
+            assertEquals(0, it.getInt(1))
+        }
+        db.query("SELECT readerMode, skipUpdates FROM title_prefs").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+            assertEquals(0, it.getInt(1))
+        }
+    }
+
+    @Test
     fun freshDatabaseOpensWithAllMigrations() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         helper.createDatabase(dbName, 7).close()

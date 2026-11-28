@@ -64,7 +64,7 @@ data class LibrarySyncDto(
 )
 
 @Serializable
-data class CategorySyncDto(val name: String, val sortOrder: Int = 0)
+data class CategorySyncDto(val name: String, val sortOrder: Int = 0, val skipUpdates: Boolean = false)
 
 /**
  * Sync between devices without an account: every device keeps one file in a shared place (a
@@ -215,7 +215,7 @@ class SyncRepository(
         val nameById = categories.associate { it.id to it.name }
         return mapOf(
             CATEGORIES to categories.associate {
-                it.name.lowercase() to encode(CategorySyncDto.serializer(), CategorySyncDto(it.name, it.sortOrder))
+                it.name.lowercase() to encode(CategorySyncDto.serializer(), CategorySyncDto(it.name, it.sortOrder, it.skipUpdates))
             },
             SyncMerge.LIBRARY to dao.allBookmarks().associate {
                 key(it.sourceId, it.titleId) to encode(
@@ -286,7 +286,7 @@ class SyncRepository(
                     TitlePrefsDto(
                         it.sourceId, it.titleId, it.readerMode, it.readerTheme, it.gap, it.chapterFilter,
                         it.chapterSortAsc, it.branch, it.showDuplicates, it.autoDownload,
-                        it.novelFontSize, it.novelTheme, it.novelPaged, it.novelTranslateTo, it.translateStyle,
+                        it.novelFontSize, it.novelTheme, it.novelPaged, it.novelTranslateTo, it.translateStyle, it.skipUpdates,
                     ),
                 )
             },
@@ -324,7 +324,8 @@ class SyncRepository(
             when (change) {
                 is SyncChange.Put -> {
                     val dto = decode(CategorySyncDto.serializer(), change.data)
-                    dao.upsertCategory(existing?.copy(name = dto.name, sortOrder = dto.sortOrder) ?: CategoryEntity(name = dto.name, sortOrder = dto.sortOrder))
+                    dao.upsertCategory(existing?.copy(name = dto.name, sortOrder = dto.sortOrder, skipUpdates = dto.skipUpdates)
+                        ?: CategoryEntity(name = dto.name, sortOrder = dto.sortOrder, skipUpdates = dto.skipUpdates))
                 }
                 is SyncChange.Remove -> if (existing != null) library.deleteCategory(existing.id)
             }
@@ -440,6 +441,7 @@ class SyncRepository(
                             novelPaged = it.novelPaged,
                             novelTranslateTo = it.novelTranslateTo,
                             translateStyle = it.translateStyle,
+                            skipUpdates = it.skipUpdates,
                         ),
                     )
                 }
