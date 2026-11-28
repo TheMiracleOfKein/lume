@@ -125,6 +125,9 @@ data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val sortOrder: Int = 0,
+    /** Automatic library updates leave this category's titles out (see `skipsAutoUpdate`). */
+    @ColumnInfo(defaultValue = "0")
+    val skipUpdates: Boolean = false,
 )
 
 @Entity(tableName = "title_meta", primaryKeys = ["sourceId", "titleId"])
@@ -174,6 +177,9 @@ data class TitlePrefsEntity(
     val novelTranslateTo: String? = null,
     /** Text reader: a short style note for AI translation of this title (tone, honorifics); null = none. */
     val translateStyle: String? = null,
+    /** Automatic library updates leave this title out; "update this title" still works. */
+    @ColumnInfo(defaultValue = "0")
+    val skipUpdates: Boolean = false,
 )
 
 /**

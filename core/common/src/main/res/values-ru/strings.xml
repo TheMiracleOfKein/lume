@@ -93,6 +93,8 @@
     <string name="title_subscribed">Обновления библиотеки будут проверять этот тайтл</string>
     <string name="title_unsubscribed">Обновления библиотеки больше не проверяют этот тайтл</string>
     <string name="title_watch_full">Колокольчик можно включить максимум у 20 тайтлов. Сначала выключите его у другого.</string>
+    <string name="title_skip_updates">Не обновлять автоматически</string>
+    <string name="title_skip_updates_hint">Проверки библиотеки пропускают этот тайтл. Обновить его здесь по-прежнему можно.</string>
     <string name="updates_watched_hint">Обновления проверяют тайтлы с колокольчиком (до 20): сейчас %d</string>
     <string name="updates_watched_none">Обновления проверяют 20 последних прочитанных тайтлов. Включите колокольчик на странице тайтла, чтобы выбрать их самому.</string>
     <string name="library_read_of_total">%1$d/%2$d</string>
@@ -479,6 +481,9 @@
     <string name="library_sort_date_added">Дата добавления</string>
     <string name="library_sort_unread">Непрочитанные главы</string>
     <string name="library_sort_latest">Последняя глава</string>
+    <string name="library_sort_chapter_count">Число глав</string>
+    <string name="library_sort_random">Случайно</string>
+    <string name="library_pick">Выбрать что-нибудь</string>
     <string name="library_layout">Макет</string>
     <string name="library_display_grid">Сетка</string>
     <string name="library_display_compact">Компактно</string>
@@ -519,11 +524,14 @@
     <string name="action_rename">Переименовать</string>
     <string name="dialog_remove_titles_title">Убрать из библиотеки?</string>
     <string name="dialog_remove_titles_text">Выбрано тайтлов: %d. Загрузки и прогресс чтения останутся.</string>
+    <string name="action_delete_downloads">Удалить загрузки</string>
+    <string name="library_delete_downloads_text">Выбрано тайтлов: %d. Скачанные главы будут удалены, тайтлы останутся в библиотеке.</string>
     <string name="categories_title">Категории</string>
     <string name="categories_default">Категория по умолчанию</string>
     <string name="categories_default_hint">Сюда попадают тайтлы, добавленные в библиотеку.</string>
     <string name="categories_default_none">Без категории</string>
     <string name="categories_empty">Категорий пока нет. Нажмите +, чтобы добавить.</string>
+    <string name="categories_auto_update">Включить в автообновление</string>
     <string name="dialog_rename_category">Переименовать категорию</string>
     <string name="dialog_delete_category_title">Удалить категорию?</string>
     <string name="dialog_delete_category_text">Тайтлы из «%s» останутся в библиотеке.</string>

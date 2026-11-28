@@ -3,7 +3,7 @@ package com.lume.app.domain
 /** How the library lays out its titles. */
 enum class LibraryDisplay { Grid, Compact, List }
 
-enum class LibrarySort { Title, LastRead, DateAdded, Unread, LatestChapter }
+enum class LibrarySort { Title, LastRead, DateAdded, Unread, LatestChapter, ChapterCount, Random }
 
 /** A library filter is off, keeps only matching titles, or hides them. */
 enum class TriState {
@@ -80,12 +80,14 @@ data class LibraryItem(
 /**
  * The titles to show: in [categoryId] (null = all), matching [search] (title or alternative
  * title), passing every filter, sorted. Ties sort by title so the order never jumps.
+ * [randomSeed] fixes the order of [LibrarySort.Random]: the same seed gives the same order.
  */
 fun queryLibrary(
     items: List<LibraryItem>,
     settings: LibrarySettings,
     categoryId: Long? = null,
     search: String = "",
+    randomSeed: Long = 0L,
 ): List<LibraryItem> {
     val needle = search.trim().lowercase()
     val filtered = items.filter { item ->
@@ -108,9 +110,19 @@ fun queryLibrary(
         LibrarySort.DateAdded -> compareBy { it.addedAt }
         LibrarySort.Unread -> compareBy { it.unread }
         LibrarySort.LatestChapter -> compareBy { it.latestChapterAt ?: 0L }
+        LibrarySort.ChapterCount -> compareBy { it.totalChapters }
+        LibrarySort.Random -> compareBy { shuffleRank(it.key, randomSeed) }
     }
     val ordered = if (settings.ascending) primary else primary.reversed()
     return filtered.sortedWith(ordered.then(byTitle))
+}
+
+/** A title's place in a shuffle: stable for one [seed], a different order for another. */
+internal fun shuffleRank(key: String, seed: Long): Long {
+    var h = key.hashCode().toLong() xor (seed * -7046029254386353131L)
+    h = (h xor (h ushr 33)) * -49064778989728563L
+    h = (h xor (h ushr 33)) * -4265267296055464877L
+    return h xor (h ushr 33)
 }
 
 /** A finished or completed status, whatever language the source uses. */

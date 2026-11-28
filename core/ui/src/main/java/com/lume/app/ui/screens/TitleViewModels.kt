@@ -331,6 +331,16 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
     val subscribed: StateFlow<Boolean> = dao.observeTitlePrefs(sourceId, titleId).map { it?.autoDownload == true }.state(false)
     val autoDownloadMode: StateFlow<AutoDownloadMode> = app.prefs.autoDownloadMode
 
+    /** Automatic library updates leave this title out; "Update now" on this screen still checks it. */
+    val skipUpdates: StateFlow<Boolean> = dao.observeTitlePrefs(sourceId, titleId).map { it?.skipUpdates == true }.state(false)
+
+    fun setSkipUpdates(skip: Boolean) {
+        viewModelScope.launch {
+            val base = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
+            dao.upsertTitlePrefs(base.copy(skipUpdates = skip))
+        }
+    }
+
     /**
      * Rings or silences the bell; [onDone] gets the message to show. At most
      * [WATCHED_TITLES_LIMIT] titles can have it, so a full pool refuses one more.

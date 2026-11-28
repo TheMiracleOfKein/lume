@@ -33,3 +33,15 @@ data class UpdateRules(
             (skipUnread && unread > 0)
     }
 }
+
+/**
+ * True when automatic library updates leave a title out because of the per-category and
+ * per-title switches (the manual "update this title" never asks).
+ *
+ * A title with [skipTitle] on is always left out. Otherwise it is left out only when every one of
+ * its categories is in [excludedCategories]: a title that also sits in an included category
+ * still updates. An uncategorized title counts as category [UNCATEGORIZED_ID], which can't be
+ * excluded, so it always updates.
+ */
+fun skipsAutoUpdate(titleCategories: Set<Long>, excludedCategories: Set<Long>, skipTitle: Boolean): Boolean =
+    skipTitle || effectiveCategories(titleCategories).all { it in excludedCategories }

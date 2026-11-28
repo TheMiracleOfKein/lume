@@ -104,6 +104,9 @@ class LibraryRepository(
         dao.upsertCategory(CategoryEntity(name = name.trim(), sortOrder = order))
     }
 
+    /** Leaves the category's titles out of automatic library updates, or puts them back. */
+    suspend fun setCategorySkipUpdates(id: Long, skip: Boolean) = dao.setCategorySkipUpdates(id, skip)
+
     suspend fun renameCategory(id: Long, name: String) = dao.renameCategory(id, name.trim())
 
     /** Titles stay in the library; they just lose this category. */

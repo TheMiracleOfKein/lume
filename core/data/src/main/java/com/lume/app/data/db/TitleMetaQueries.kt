@@ -24,6 +24,9 @@ interface CategoryQueries {
 
     @Query("UPDATE categories SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun setCategoryOrder(id: Long, sortOrder: Int)
+
+    @Query("UPDATE categories SET skipUpdates = :skip WHERE id = :id")
+    suspend fun setCategorySkipUpdates(id: Long, skip: Boolean)
 }
 
 interface TitleMetaQueries {
@@ -46,6 +49,10 @@ interface TitleMetaQueries {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTitlePrefs(item: TitlePrefsEntity)
+
+    /** Titles automatic updates leave out. */
+    @Query("SELECT sourceId, titleId FROM title_prefs WHERE skipUpdates = 1")
+    suspend fun skipUpdateTitles(): List<TitleKey>
 
     @Query("SELECT * FROM title_prefs WHERE sourceId = :sourceId AND titleId = :titleId LIMIT 1")
     fun observeTitlePrefs(sourceId: String, titleId: String): Flow<TitlePrefsEntity?>

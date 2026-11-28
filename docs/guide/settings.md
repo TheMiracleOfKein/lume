@@ -222,7 +222,7 @@ In the Library, **Sort, filter and display** opens three tabs.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | **Filter**: **Unread**, **Downloaded**, **Started**, **Tracking**, **Completed** | Tap once for **Only these**, again for **Hidden**, again for **Off**. | All Off |
-| **Sort**: **Title**, **Last read**, **Date added**, **Unread chapters**, **Latest chapter** | Tap the same sort again to reverse it. | Title, A to Z |
+| **Sort**: **Title**, **Last read**, **Date added**, **Unread chapters**, **Latest chapter**, **Chapter count**, **Random** | Tap the same sort again to reverse it. **Random** keeps its order while the Library is open; tap it again to shuffle anew. | Title, A to Z |
 | **Layout**: **Grid**, **Compact**, **List** | How titles are shown. | Grid |
 | **Show chapters read of total** | A badge on each title. | On |
 | **Show downloaded count** | A badge on each title. | On |

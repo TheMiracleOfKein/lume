@@ -40,6 +40,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
@@ -115,10 +117,12 @@ fun LibraryScreen(nav: NavHostController) {
     val loaded by vm.loaded.collectAsState()
     val categories by vm.categories.collectAsState()
     val settings by vm.settings.collectAsState()
+    val shuffleSeed by vm.shuffleSeed.collectAsState()
     val online by vm.online.collectAsState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var categoriesDialog by rememberSaveable { mutableStateOf(false) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteDownloads by rememberSaveable { mutableStateOf(false) }
     // Titles of the reading list being exported, and its name while the file picker is open.
     var exporting by remember { mutableStateOf<List<LibraryItem>?>(null) }
     var savingName by remember { mutableStateOf<String?>(null) }
@@ -161,6 +165,7 @@ fun LibraryScreen(nav: NavHostController) {
                 filtering = settings.activeFilterCount > 0,
                 onOptions = { sheetOpen = true },
                 onShare = { exporting = vm.exportItems() },
+                onPick = { vm.pickRandom()?.let(::open) },
             )
             if (!online) {
                 Text(
@@ -188,7 +193,7 @@ fun LibraryScreen(nav: NavHostController) {
                 val pageItems = if (single) {
                     items
                 } else {
-                    remember(base, settings, category, vm.search) { vm.visibleIn(base, settings, category) }
+                    remember(base, settings, category, vm.search, shuffleSeed) { vm.visibleIn(base, settings, category) }
                 }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
@@ -261,6 +266,7 @@ fun LibraryScreen(nav: NavHostController) {
                     }
                 },
                 onShare = { exporting = vm.exportItems() },
+                onDeleteDownloads = { confirmDeleteDownloads = true },
                 onRemove = { confirmRemove = true },
             )
         }
@@ -269,7 +275,7 @@ fun LibraryScreen(nav: NavHostController) {
     if (sheetOpen) {
         LumeBottomSheet(onDismissRequest = { sheetOpen = false }, containerColor = AppColors.surface) {
             val genres by vm.genreOptions.collectAsState()
-            LibrarySheet(settings = settings, genres = genres, onChange = vm::updateSettings)
+            LibrarySheet(settings = settings, genres = genres, onChange = vm::updateSettings, onReshuffle = vm::reshuffle)
         }
     }
 
@@ -306,6 +312,16 @@ fun LibraryScreen(nav: NavHostController) {
         )
     }
 
+    if (confirmDeleteDownloads) {
+        ConfirmDialog(
+            title = stringResource(R.string.dialog_delete_downloads_title),
+            text = stringResource(R.string.library_delete_downloads_text, vm.selected.size),
+            confirmLabel = stringResource(R.string.action_delete),
+            onConfirm = vm::deleteDownloads,
+            onDismiss = { confirmDeleteDownloads = false },
+        )
+    }
+
     if (confirmRemove) {
         ConfirmDialog(
             title = stringResource(R.string.dialog_remove_titles_title),
@@ -326,6 +342,7 @@ private fun LibraryTopBar(
     filtering: Boolean,
     onOptions: () -> Unit,
     onShare: () -> Unit,
+    onPick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -400,6 +417,9 @@ private fun LibraryTopBar(
                 }
                 Spacer(Modifier.weight(1f))
                 if (count > 0) {
+                    IconButton(onClick = onPick) {
+                        Icon(Icons.Outlined.Shuffle, stringResource(R.string.library_pick), tint = AppColors.textPrimary)
+                    }
                     IconButton(onClick = onShare) {
                         Icon(Icons.Outlined.Share, stringResource(R.string.reading_list_share), tint = AppColors.textPrimary)
                     }
@@ -555,6 +575,7 @@ private fun SelectionBar(
     onDownload: () -> Unit,
     onBell: () -> Unit,
     onShare: () -> Unit,
+    onDeleteDownloads: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Row(
@@ -579,6 +600,7 @@ private fun SelectionBar(
                 MoreItem(Icons.Outlined.RemoveDone, stringResource(R.string.action_mark_unread)) { moreOpen = false; onMarkUnread() }
                 MoreItem(Icons.Outlined.NotificationsActive, stringResource(R.string.library_bell_action)) { moreOpen = false; onBell() }
                 MoreItem(Icons.Outlined.Share, stringResource(R.string.reading_list_share)) { moreOpen = false; onShare() }
+                MoreItem(Icons.Outlined.DeleteSweep, stringResource(R.string.action_delete_downloads)) { moreOpen = false; onDeleteDownloads() }
             }
         }
         SelectionAction(Icons.Outlined.Delete, stringResource(R.string.action_remove), onRemove, AppColors.danger)
