@@ -63,7 +63,7 @@ Home shows:
 - **Currently reading** and **New releases**: feeds from your sources.
 - When you have no connection, **Offline · downloaded titles** shows what you have downloaded.
 
-Pull down to refresh. If a feed fails you see **Couldn't refresh the feed**.
+Pull down to refresh. If a feed fails you see **Couldn't refresh the feed** with **Retry** (and **Cloudflare**, when the site needs a check). Continue reading stays above it. With no history, the error fills Home.
 
 You can remove one title from Continue reading with **Remove from history**. Its chapters keep their read marks and page positions. **Clear history** removes every Continue reading card and saved position, so Lume asks you first.
 

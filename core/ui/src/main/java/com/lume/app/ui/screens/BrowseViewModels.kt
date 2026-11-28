@@ -22,6 +22,7 @@ import com.lume.app.domain.withGenre
 import com.lume.app.domain.FilterList
 import com.lume.app.domain.carryOver
 import com.lume.app.domain.rankSearchResults
+import com.lume.app.ui.components.LoadState
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
@@ -121,6 +122,17 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
         /** Home shows at most this many "Continue reading" cards. */
         const val HISTORY_LIMIT = 20
     }
+}
+
+/**
+ * Which pane Home shows. A failed feed only takes the whole screen when there is no reading
+ * history to keep: otherwise Continue reading stays and the error sits in the feed's section.
+ */
+internal fun homeLoadState(online: Boolean, loading: Boolean, hasFeed: Boolean, hasError: Boolean, hasHistory: Boolean): LoadState = when {
+    !online -> LoadState.Empty
+    loading && !hasFeed && !hasHistory -> LoadState.Loading
+    hasError && !hasFeed && !hasHistory -> LoadState.Error
+    else -> LoadState.Content
 }
 
 /** A feed that loaded fine but has no titles: show an empty message, not a blank list. */
