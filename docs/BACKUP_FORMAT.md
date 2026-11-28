@@ -65,7 +65,8 @@ bump, older files load with no genres and Lume fills them in later).
 `chapterName`, `chapterUrl`, `pageIndex?` (0), `pageCount?` (0), `updatedAt?` (0), `pageOffset?`
 (0.0, 0–1 within the page, since version 2).
 
-**`categories`**: `id?` (0), `name`, `sortOrder?` (0). Bookmarks point at categories by `id`.
+**`categories`**: `id?` (0), `name`, `sortOrder?` (0), `skipUpdates?` (false: automatic updates leave the category out).
+Bookmarks point at categories by `id`.
 
 **`sourcePacks`**: `id`, `json` (the pack as a JSON string), `installedAt?` (0). Packs whose id
 matches a built-in source, or isn't a valid pack id, are skipped on restore.
@@ -109,6 +110,8 @@ proposed again), `kind?` (null; a codex kind when AI translation named one). Fil
 8 have only confirmed terms.
 
 **`titlePrefs.translateStyle?`** (null, version 8): the title's style note for AI translation.
+
+**`titlePrefs.skipUpdates?`** (false): automatic library updates leave the title out.
 
 **`codexEntries`**: `sourceId`, `titleId`, `name`, `kind?` (`other`; one of `character`, `place`,
 `group`, `item`, `term`, `other`), `note?` (null), `aliases?` (`[]`, other spellings of the name),
