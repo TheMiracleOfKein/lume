@@ -54,7 +54,12 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.lume.app.LocalAppContainer
+import androidx.compose.ui.graphics.ColorFilter
 import com.lume.app.ui.components.BrightnessWindowEffect
+import com.lume.app.ui.components.ReaderDimOverlay
+import com.lume.app.ui.components.ReaderOrientationEffect
+import com.lume.app.ui.components.colorFilterLayer
+import com.lume.app.ui.components.warmColorMatrix
 import com.lume.app.ui.components.ErrorRetryBox
 import com.lume.app.ui.components.LoadingBox
 import com.lume.app.ui.components.LocalNavExiting
@@ -143,11 +148,12 @@ fun NovelReaderScreen(
 
     // Reading: the screen stays on, and the system bars hide with the reader's own bars.
     val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
+    DisposableEffect(view, settings.keepScreenOn) {
+        view.keepScreenOn = settings.keepScreenOn
         onDispose { view.keepScreenOn = false }
     }
     val activity = LocalActivity.current
+    ReaderOrientationEffect(activity, settings.orientation)
     val window = activity?.window
     val insetsController = remember(window, view) { window?.let { WindowCompat.getInsetsController(it, view) } }
     val exiting = LocalNavExiting.current
@@ -219,10 +225,14 @@ fun NovelReaderScreen(
         vm.lookup(chapterId, index, offset) { original -> originalText = original }
     }
 
+    val warmFilter = remember(settings.warmFilter) {
+        if (settings.warmFilter) ColorFilter.colorMatrix(warmColorMatrix()) else null
+    }
     Box(
         Modifier
             .fillMaxSize()
             .background(palette.background)
+            .colorFilterLayer(warmFilter)
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
@@ -278,6 +288,8 @@ fun NovelReaderScreen(
                         onAutoScrollStop = { autoScroll = false },
                     )
                 }
+                // Night dimming above the text, below the bars.
+                ReaderDimOverlay(settings.dim)
                 AnimatedVisibility(
                     visible = chromeVisible,
                     modifier = Modifier.align(Alignment.TopCenter),

@@ -106,6 +106,7 @@ import com.lume.app.ui.components.AnimatedLoadState
 import com.lume.app.ui.components.ErrorRetryBox
 import com.lume.app.ui.components.LoadState
 import com.lume.app.ui.components.LoadingBox
+import com.lume.app.ui.components.ReaderDimOverlay
 import com.lume.app.ui.components.loadStateOf
 import com.lume.app.ui.nav.Routes
 import com.lume.app.ui.theme.AppColors
@@ -376,10 +377,8 @@ fun ReaderScreen(
                       }
                     }
 
-                    if (settings.dim > 0f) {
-                        // Night dimming above the pages, below the controls; does not take touches.
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = settings.dim)))
-                    }
+                    // Night dimming above the pages, below the controls.
+                    ReaderDimOverlay(settings.dim)
                     AnimatedVisibility(
                         visible = chromeVisible,
                         modifier = Modifier.align(Alignment.TopCenter),

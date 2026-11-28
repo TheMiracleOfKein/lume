@@ -38,6 +38,16 @@ data class NovelReaderSettings(
     val paragraphIndent: Int = 0,
     /** Auto-scroll speed step, [AUTO_SCROLL_SPEED_RANGE]. */
     val autoScrollSpeed: Int = 3,
+    /** The screen stays on while a chapter is open. */
+    val keepScreenOn: Boolean = true,
+    /** [ReaderSettings.ORIENTATION_AUTO], [ReaderSettings.ORIENTATION_PORTRAIT] or [ReaderSettings.ORIENTATION_LANDSCAPE]. */
+    val orientation: Int = ReaderSettings.ORIENTATION_AUTO,
+    /** Page by page: tap the left / right third to turn pages; the middle toggles the bars. */
+    val tapZones: Boolean = true,
+    /** Extra darkening over the text for night reading, 0 (off) .. [AppPreferences.MAX_DIM]. */
+    val dim: Float = 0f,
+    /** Less blue light: the whole reader is tinted warm. */
+    val warmFilter: Boolean = false,
 ) {
     fun clamped(): NovelReaderSettings = copy(
         fontSize = fontSize.coerceIn(FONT_SIZE_RANGE),
@@ -47,6 +57,8 @@ data class NovelReaderSettings(
         brightness = if (brightness < 0f || brightness.isNaN()) BRIGHTNESS_SYSTEM else brightness.coerceIn(BRIGHTNESS_MIN, 1f),
         paragraphIndent = paragraphIndent.coerceIn(PARAGRAPH_INDENT_RANGE),
         autoScrollSpeed = autoScrollSpeed.coerceIn(AUTO_SCROLL_SPEED_RANGE),
+        orientation = orientation.coerceIn(ReaderSettings.ORIENTATION_AUTO, ReaderSettings.ORIENTATION_LANDSCAPE),
+        dim = if (dim.isNaN()) 0f else dim.coerceIn(0f, AppPreferences.MAX_DIM),
     )
 
     companion object {

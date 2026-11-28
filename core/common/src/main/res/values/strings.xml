@@ -229,6 +229,10 @@
     <string name="novel_volume_keys_summary">Volume down goes forward, volume up goes back</string>
     <string name="novel_status_line">Status line</string>
     <string name="novel_status_line_summary">Time, chapter progress and battery under the text while the bars are hidden</string>
+    <string name="novel_tap_zones_summary">Page by page only: the left and right thirds turn pages, the middle shows the bars</string>
+    <string name="novel_dim">Extra dim</string>
+    <string name="novel_warm_filter">Warm filter</string>
+    <string name="novel_warm_filter_summary">Less blue light for night reading</string>
     <string name="novel_save_for_title_hint">Text size, theme and page mode are kept for this title only</string>
     <string name="novel_theme">Reader theme</string>
     <string name="novel_theme_app">App</string>
@@ -1048,6 +1052,8 @@
     <string name="settings_kw_novel_brightness">novel, ranobe, book, brightness, light, dim, swipe, edge, gesture</string>
     <string name="settings_kw_novel_volume">novel, ranobe, book, volume, keys, buttons, page, turn</string>
     <string name="settings_kw_novel_status">novel, ranobe, book, status, clock, time, battery, progress</string>
+    <string name="settings_kw_novel_screen">novel, ranobe, book, screen, orientation, rotate, landscape, portrait, keep on, awake, tap, zones</string>
+    <string name="settings_kw_novel_night">novel, ranobe, book, dim, dark, night, warm, filter, blue light</string>
     <string name="settings_kw_keep_screen_on">sleep, lock, dim, timeout</string>
     <string name="settings_kw_seamless">continuous, next chapter, scroll</string>
     <string name="settings_kw_tap_zones">tap, touch, edge, page turn</string>
