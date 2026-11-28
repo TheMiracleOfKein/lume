@@ -218,6 +218,10 @@
     <string name="novel_volume_keys_summary">Громкость вниз — вперёд, громкость вверх — назад</string>
     <string name="novel_status_line">Строка состояния</string>
     <string name="novel_status_line_summary">Время, прогресс главы и заряд под текстом, пока панели скрыты</string>
+    <string name="novel_tap_zones_summary">Только постранично: левая и правая трети листают, середина показывает панели</string>
+    <string name="novel_dim">Доп. затемнение</string>
+    <string name="novel_warm_filter">Тёплый фильтр</string>
+    <string name="novel_warm_filter_summary">Меньше синего света для чтения ночью</string>
     <string name="novel_save_for_title_hint">Размер текста, тема и режим страниц сохраняются только для этого тайтла</string>
     <string name="novel_theme">Тема читалки</string>
     <string name="novel_theme_app">Как в приложении</string>
@@ -1061,6 +1065,8 @@
     <string name="settings_kw_novel_brightness">ранобэ, новелла, книга, яркость, свет, затемнить, свайп, край, жест</string>
     <string name="settings_kw_novel_volume">ранобэ, новелла, книга, громкость, клавиши, кнопки, страница, листать</string>
     <string name="settings_kw_novel_status">ранобэ, новелла, книга, состояние, часы, время, батарея, заряд, прогресс</string>
+    <string name="settings_kw_novel_screen">ранобэ, новелла, книга, экран, ориентация, поворот, альбомная, портретная, не гасить, зоны, нажатие</string>
+    <string name="settings_kw_novel_night">ранобэ, новелла, книга, затемнение, ночь, тёплый, фильтр, синий свет</string>
     <string name="settings_kw_keep_screen_on">сон, блокировка, гаснет, тайм-аут</string>
     <string name="settings_kw_seamless">непрерывное, следующая глава, прокрутка</string>
     <string name="settings_kw_tap_zones">касание, нажатие, край, перелистывание</string>
