@@ -97,7 +97,6 @@ Every older version: [docs/releases/](releases/).
 | MangaRead and ToonGod often show Cloudflare checks; ReManga and MangaBuff block some regions | The in-app browser handles checks; region blocks can't be fixed in the app |
 | HentaiLib needs a signed-in account to read | Works as designed; the reader says so |
 | YaoiLib title pages answer 404 without a sign-in, while its catalogue and chapter lists still load | Check with a signed-in account and then say so on the title page. The site now lives at slashlib.me (SlashLib, added in v1.5.3); YaoiLib can go once its library entries can move over |
-| When Home's source needs a Cloudflare check, the error fills Home and hides Continue reading | Show the error in the feed's own section and keep Continue reading above it |
 | Room 6→7 migration can't be tested (no v6 schema was exported) | Accepted; every later migration is tested |
 
 ## Ideas, not planned yet
