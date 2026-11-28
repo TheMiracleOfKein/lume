@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.18.0](releases/v1.18.0.md) | Reader parity and library | pending |
 | [v1.17.0](releases/v1.17.0.md) | Reach and order | 2026-11-27 |
 | [v1.16.0](releases/v1.16.0.md) | Code cleanup | 2026-11-27 |
 | [v1.15.1](releases/v1.15.1.md) | Brightness steps | 2026-11-26 |
@@ -42,11 +43,14 @@ These hold for every release:
 | [v1.13.0](releases/v1.13.0.md) | Source addresses without an update | 2026-11-24 |
 | [v1.12.1](releases/v1.12.1.md) | Lib API address | 2026-11-24 |
 | [v1.12.0](releases/v1.12.0.md) | AI story notes | 2026-11-24 |
-| [v1.11.0](releases/v1.11.0.md) | Cheaper AI | 2026-11-23 |
 
 Every older version: [docs/releases/](releases/).
 
 ## Next
+
+### Library
+
+- **Move a title to another source** (L): search the other sources, pick the match, preview what moves, then move the library entry, categories, tracker links, bookmarks and read progress (chapters matched by number) in one step. Then a one-tap move of YaoiLib entries to SlashLib.
 
 ### Novels
 
