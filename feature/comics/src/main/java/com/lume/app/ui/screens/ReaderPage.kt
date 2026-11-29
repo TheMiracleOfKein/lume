@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -232,20 +233,29 @@ internal fun ReaderPageImage(
     detail: PageRect? = null,
     /** The list's zoom when [detail] was worked out. */
     detailScale: Float = 1f,
+    /** Upscale the page on the GPU (reader setting). */
+    enhance: Boolean = false,
+    /** The list is zoomed in: an enhanced copy waits until the zoom ends before replacing the page. */
+    zoomed: Boolean = false,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val container = LocalWindowInfo.current.containerSize
+    // The enhanced copy replaces the page once it is ready; everything below loads from [url].
+    val url = rememberEnhancedUrl(page.imageUrl, enhance, hold = zoomed)
     var attempt by remember(page.imageUrl) { mutableIntStateOf(0) }
     var failed by remember(page.imageUrl) { mutableStateOf(false) }
     var loading by remember(page.imageUrl) { mutableStateOf(true) }
     // Set when the decoded page is taller than one bitmap can be drawn; it is then redrawn as tiles.
-    var tallCandidate by remember(page.imageUrl) { mutableStateOf(false) }
-    var tall by remember(page.imageUrl) { mutableStateOf<TallSource?>(null) }
+    var tallCandidate by remember(url) { mutableStateOf(false) }
+    var tall by remember(url) { mutableStateOf<TallSource?>(null) }
     var pageWidthPx by remember { mutableIntStateOf(0) }
-    val model = remember(page.imageUrl, attempt, container.width) {
+    // The bitmap on screen, kept as the placeholder while the enhanced copy decodes (no flash).
+    var shownKey by remember(page.imageUrl) { mutableStateOf<MemoryCache.Key?>(null) }
+    val model = remember(url, attempt, container.width) {
         ImageRequest.Builder(context)
-            .data(pageData(page.imageUrl))
+            .data(pageData(url))
+            .placeholderMemoryCacheKey(shownKey)
             .crossfade(false)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
@@ -261,9 +271,9 @@ internal fun ReaderPageImage(
             .build()
     }
 
-    LaunchedEffect(tallCandidate, attempt) {
+    LaunchedEffect(tallCandidate, attempt, url) {
         if (!tallCandidate) return@LaunchedEffect
-        val source = withContext(Dispatchers.IO) { openTallSource(context, page.imageUrl, container.width) }
+        val source = withContext(Dispatchers.IO) { openTallSource(context, url, container.width) }
         if (source != null) {
             tall = source
             loading = false
@@ -303,6 +313,7 @@ internal fun ReaderPageImage(
             onSuccess = { success ->
                 failed = false
                 loading = false
+                shownKey = success.result.memoryCacheKey
                 val size = success.painter.intrinsicSize
                 if (size.isSpecified && size.width > 0f && size.height > 0f) {
                     onAspect(size.width / size.height)
@@ -317,7 +328,7 @@ internal fun ReaderPageImage(
         )
         tall?.let { TiledPage(it, colorFilter, pageModifier) }
         if (detail != null && !loading && !failed && pageWidthPx > 0) {
-            PageDetail(page.imageUrl, detail, (pageWidthPx * detailScale).roundToInt(), colorFilter)
+            PageDetail(url, detail, (pageWidthPx * detailScale).roundToInt(), colorFilter)
         }
         if (loading && !failed) {
             CircularProgressIndicator(

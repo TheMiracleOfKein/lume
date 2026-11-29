@@ -39,6 +39,15 @@ These work in paged modes.
 - **Split double pages**: in portrait, a page wider than tall is shown as two halves, in reading order.
 - **Two pages side by side**: **Off**, **Landscape** (landscape and wide screens) or **Always**. **First page alone** keeps the first page of a chapter (often a cover) on its own, so the pairs match a printed book.
 
+## Enhance pages
+
+**Enhance pages** in the reader settings panel upscales every page ×2 on your phone's graphics chip, for sharper lines and text with less blur and JPEG noise. It helps most with old, low-resolution scans. It works in every reading mode, on your phone, with no network.
+
+- A page shows as usual first, and the enhanced copy replaces it after a moment. **Enhancing · N%** at the bottom shows the progress. The next two pages are prepared ahead.
+- Work pauses while you touch or zoom, and a zoomed page is replaced only after you zoom out.
+- It uses more battery, so it is never saved: it is off again when you open the next title or chapter from outside the reader.
+- PDF pages and very long strips stay as they are. On phones without OpenGL ES 3.1, or when the graphics chip fails, enhancing turns itself off until the app restarts.
+
 ## Page bookmarks
 
 Tap **Bookmark this spot** to pin a page (in webtoon mode, the exact spot). **Add note** lets you write what happens there. Hold the button to see the list. Bookmarks also appear on the title screen with the panel you marked. Swipe a bookmark away, or use its bin, to delete it; **Undo** brings it back.

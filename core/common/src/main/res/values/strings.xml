@@ -1249,6 +1249,10 @@
     <string name="reader_panels_off">Guided panel view off</string>
     <string name="reader_crop_borders">Crop borders</string>
     <string name="reader_crop_borders_hint">Cuts off plain white or black margins so the drawing fills the screen. Not used in guided panel view.</string>
+    <string name="reader_enhance_pages">Enhance pages</string>
+    <string name="reader_enhance_pages_hint">Every page is upscaled ×2 on the phone\'s graphics chip: sharper lines and text, less blur and JPEG noise. Best for old scans. The enhanced page replaces the original after a moment. Uses more battery. Turns off when you leave the reader.</string>
+    <string name="reader_enhancing">Enhancing · %1$d%%</string>
+    <string name="reader_enhancing_page">Enhancing page %1$d · %2$d%%</string>
     <string name="reader_split_wide">Split double pages</string>
     <string name="reader_split_wide_hint">In portrait, a page wider than tall is shown as two halves, in reading order.</string>
     <string name="reader_spreads">Two pages side by side</string>

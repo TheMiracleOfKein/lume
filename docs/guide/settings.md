@@ -60,6 +60,7 @@ Inside the reader, the tune icon opens a panel with the options above and these 
 | **Auto-scroll speed** (Webtoon) | Speed of auto-scroll, 1 to 10. | 3 |
 | **Tap zones in webtoon mode** (Webtoon) | Top third scrolls back, bottom third scrolls on. | Off |
 | **Hide page number** | Hides the page number in the reader. | Off |
+| **Enhance pages** | Upscales every page ×2 on the phone's graphics chip: sharper lines and text, less JPEG noise. Uses more battery; turns off when you leave the reader ([more](manga-reader.md#enhance-pages)). | Off |
 | **Tap left / right edge to turn pages**, **Guided panel view**, **Crop borders**, **Split double pages**, **Two pages side by side** (paged modes) | As above. | As above |
 | **First page alone** (when side by side isn't Off) | The chapter's first page stands alone, so pairs match a printed book. | On |
 | **Save for this title** | Keeps the current settings for this title only. | n/a |
