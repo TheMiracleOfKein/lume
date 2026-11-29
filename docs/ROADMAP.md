@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.19.0](releases/v1.19.0.md) | Page enhance | pending |
 | [v1.18.0](releases/v1.18.0.md) | Reader parity and library | 2026-11-29 |
 | [v1.17.0](releases/v1.17.0.md) | Reach and order | 2026-11-27 |
 | [v1.16.0](releases/v1.16.0.md) | Code cleanup | 2026-11-27 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.14.0](releases/v1.14.0.md) | Translated novels | 2026-11-26 |
 | [v1.13.0](releases/v1.13.0.md) | Source addresses without an update | 2026-11-24 |
 | [v1.12.1](releases/v1.12.1.md) | Lib API address | 2026-11-24 |
-| [v1.12.0](releases/v1.12.0.md) | AI story notes | 2026-11-24 |
 
 Every older version: [docs/releases/](releases/).
 
