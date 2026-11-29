@@ -16,6 +16,7 @@ import com.lume.app.AppContainer
 import com.lume.app.R
 import com.lume.app.data.continuity.ReadingRecorder
 import com.lume.app.data.db.PageBookmarkEntity
+import com.lume.app.data.enhance.PageEnhancer
 import com.lume.app.data.db.TitlePrefsEntity
 import com.lume.app.data.locale.appString
 import com.lume.app.data.prefs.ReaderSettings
@@ -54,6 +55,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.lume.app.domain.pageData
 import java.net.URI
+
+/** Pages after the current one that "Enhance low-res pages" prepares ahead (GPU work, so few). */
+private const val ENHANCE_AHEAD = 2
 
 /**
  * Everything the reader knows lives here; `ReaderScreen` only draws it.
@@ -500,6 +504,7 @@ class ReaderViewModel(
         val loader = app.imageLoader
         val width = app.app.resources.displayMetrics.widthPixels
         var left = count
+        var enhanceLeft = ENHANCE_AHEAD
         var i = from + 1
         while (left > 0 && i < strip.size) {
             val pages = when (val item = strip[i]) {
@@ -510,6 +515,11 @@ class ReaderViewModel(
             for (p in pages) {
                 left--
                 if (!warmed.add(p.page.imageUrl)) continue
+                // The next pages are enhanced ahead too, so they are sharp when reached.
+                if (settings.enhancePages && enhanceLeft-- > 0) {
+                    val url = p.page.imageUrl
+                    viewModelScope.launch { PageEnhancer.enhance(app.app, url, onScreen = false) }
+                }
                 val chapterId = p.chapter.id
                 val index = p.indexInChapter
                 loader.enqueue(
@@ -835,6 +845,8 @@ class ReaderViewModel(
 
     override fun onCleared() {
         flush()
+        PageEnhancer.cancelAll()
+        PageEnhancer.release()
         // "Delete after reading": chapters finished in this session lose their download.
         if (app.prefs.deleteAfterRead.value && markedRead.isNotEmpty()) {
             val finished = markedRead.toList()

@@ -285,6 +285,12 @@ internal fun ReaderSettingsSheet(
             checked = settings.volumeKeys,
             onCheckedChange = { onCommit(settings.copy(volumeKeys = it)) },
         )
+        SwitchRow(
+            label = stringResource(R.string.reader_enhance_pages),
+            hint = stringResource(R.string.reader_enhance_pages_hint),
+            checked = settings.enhancePages,
+            onCheckedChange = { onCommit(settings.copy(enhancePages = it)) },
+        )
         if (settings.mode != ReaderMode.Webtoon) {
             SwitchRow(
                 label = stringResource(R.string.reader_tap_zones),

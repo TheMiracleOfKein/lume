@@ -14,6 +14,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.lume.app.R
@@ -77,16 +79,27 @@ private class PageLoad {
     var attempt by mutableIntStateOf(0)
     var failed by mutableStateOf(false)
     var loading by mutableStateOf(true)
+
+    /** The bitmap on screen, kept as the placeholder while an enhanced copy decodes. */
+    var shownKey: MemoryCache.Key? = null
 }
 
 @Composable
-private fun rememberPageRequest(page: ComicPage, onAspect: (Float) -> Unit): Pair<ImageRequest, PageLoad> {
+private fun rememberPageRequest(
+    page: ComicPage,
+    enhance: Boolean = false,
+    zoomed: Boolean = false,
+    onAspect: (Float) -> Unit,
+): Pair<ImageRequest, PageLoad> {
     val context = LocalContext.current
     val load = remember(page.imageUrl) { PageLoad() }
     val aspectCallback by rememberUpdatedState(onAspect)
-    val request = remember(page.imageUrl, load.attempt) {
+    // The enhanced copy replaces the page once it is ready (and the page isn't zoomed in).
+    val url = rememberEnhancedUrl(page.imageUrl, enhance, hold = zoomed)
+    val request = remember(url, load.attempt) {
         ImageRequest.Builder(context)
-            .data(pageData(page.imageUrl))
+            .data(pageData(url))
+            .placeholderMemoryCacheKey(load.shownKey)
             .crossfade(false)
             // A different key makes Coil treat a retry as a new request.
             .apply { if (load.attempt > 0) memoryCacheKeyExtra("attempt", load.attempt.toString()) }
@@ -95,6 +108,7 @@ private fun rememberPageRequest(page: ComicPage, onAspect: (Float) -> Unit): Pai
                 onSuccess = { _, result ->
                     load.failed = false
                     load.loading = false
+                    load.shownKey = result.memoryCacheKey
                     val image = result.image
                     if (image.width > 0 && image.height > 0) aspectCallback(image.width.toFloat() / image.height)
                 },
@@ -145,8 +159,11 @@ internal fun PagedPageImage(
     /** Single tap at (x, viewport width). */
     onTap: (Float, Int) -> Unit,
     colorFilter: ColorFilter?,
+    /** Upscale the page on the GPU when it is low-resolution (reader setting). */
+    enhance: Boolean = false,
 ) {
-    val (request, load) = rememberPageRequest(page, onAspect)
+    val zoomed by remember(zoomState) { derivedStateOf { (zoomState.zoomFraction ?: 0f) > 0.01f } }
+    val (request, load) = rememberPageRequest(page, enhance, zoomed, onAspect)
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
         val viewportW = with(density) { maxWidth.toPx() }

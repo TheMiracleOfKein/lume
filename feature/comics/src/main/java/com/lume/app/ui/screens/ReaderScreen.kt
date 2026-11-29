@@ -307,6 +307,7 @@ fun ReaderScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(readerBg)
+            .pauseEnhancingOnTouch(settings.enhancePages)
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
@@ -405,6 +406,18 @@ fun ReaderScreen(
                         modifier = Modifier.align(Alignment.BottomCenter),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        if (settings.enhancePages) {
+                            EnhancingBadge(
+                                pageNumber = { url ->
+                                    vm.strip.firstNotNullOfOrNull { item ->
+                                        (item as? ReaderStripItem.Page)?.takeIf { it.page.imageUrl == url }?.indexInChapter?.plus(1)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .padding(bottom = 8.dp)
+                                    .then(if (chromeVisible) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)),
+                            )
+                        }
                         SnackbarHost(
                             snackbar,
                             modifier = if (chromeVisible) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility),
@@ -766,6 +779,8 @@ private fun WebtoonReader(
                         colorFilter = colorFilter,
                         detail = details[item.key()],
                         detailScale = detailScale,
+                        enhance = settings.enhancePages,
+                        zoomed = !scrollEnabled,
                     )
                     // Webtoon mode never builds spreads.
                     is ReaderStripItem.Spread -> Unit

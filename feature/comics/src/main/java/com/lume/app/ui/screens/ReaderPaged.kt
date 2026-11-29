@@ -219,6 +219,7 @@ internal fun PagedReader(
                     zoomState = zoom,
                     onTap = { x, w -> tap(x, w) },
                     colorFilter = colorFilter,
+                    enhance = settings.enhancePages,
                 )
             }
             is ReaderStripItem.Spread -> SpreadPages(
