@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import com.lume.app.ui.components.BackButton
+import com.lume.app.ui.components.releaseForecastText
 import com.lume.app.ui.components.SwitchRow
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
@@ -301,6 +302,14 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                                 onOpen = { showSources = true },
                                 onLink = vm::linkAllSuggestions,
                                 onDismiss = vm::dismissAllSuggestions,
+                            )
+                        }
+                        vm.forecast?.let {
+                            Text(
+                                releaseForecastText(it),
+                                color = AppColors.textSecondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
                         Spacer(Modifier.height(16.dp))

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -354,6 +355,29 @@ class CategoriesViewModel(private val app: AppContainer) : ViewModel() {
 class UpdatesViewModel(private val app: AppContainer) : ViewModel() {
     val updates: StateFlow<List<UpdateRow>> =
         app.dao.observeUpdates(limit = 500).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * Release forecasts per `sourceId\u0000titleId` of the titles on the screen, from the cached
+     * chapter list (source dates) or, failing that, when checks found the chapters.
+     */
+    val forecasts: StateFlow<Map<String, com.lume.app.domain.ReleaseForecast>> = updates
+        .map { rows -> rows.map { it.sourceId to it.titleId }.distinct() }
+        .distinctUntilChanged()
+        .map { titles ->
+            val now = System.currentTimeMillis()
+            titles.mapNotNull { (sourceId, titleId) ->
+                val cached = app.offlineCache.get(sourceId, titleId)
+                val discovered = app.dao.libraryChapters(sourceId, titleId).mapNotNull { it.discoveredAt }
+                val dates = com.lume.app.domain.ReleaseForecasts.datesFor(
+                    cached?.chapters.orEmpty(),
+                    discovered,
+                    cached?.details?.status,
+                )
+                com.lume.app.domain.ReleaseForecasts.forecast(dates, now)?.let { "$sourceId\u0000$titleId" to it }
+            }.toMap()
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val lastCheckedAt: StateFlow<Long> = app.prefs.libraryLastCheckedAt
     val lastCheck: StateFlow<com.lume.app.domain.LibraryCheckOutcome> = app.prefs.libraryLastCheck

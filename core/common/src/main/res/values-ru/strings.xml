@@ -991,6 +991,36 @@
     <string name="reader_loaded_from">Глава не загрузилась со своего источника и открыта с %s</string>
     <string name="notif_library_updates_first_on">%1$s · раньше всех на %2$s</string>
     <string name="updates_first_on">%1$s · раньше всех на %2$s</string>
+    <plurals name="forecast_next_in">
+        <item quantity="one">Следующая глава через ~%d день</item>
+        <item quantity="few">Следующая глава через ~%d дня</item>
+        <item quantity="many">Следующая глава через ~%d дней</item>
+        <item quantity="other">Следующая глава через ~%d дня</item>
+    </plurals>
+    <string name="forecast_next_today">Следующая глава ожидается сегодня</string>
+    <string name="forecast_next_tomorrow">Следующая глава ожидается завтра</string>
+    <string name="forecast_late">Следующая глава задерживается</string>
+    <string name="forecast_daily">обычно каждый день</string>
+    <plurals name="forecast_every">
+        <item quantity="one">обычно раз в %d день</item>
+        <item quantity="few">обычно раз в %d дня</item>
+        <item quantity="many">обычно раз в %d дней</item>
+        <item quantity="other">обычно раз в %d дня</item>
+    </plurals>
+    <string name="forecast_weekday_1">обычно по понедельникам</string>
+    <string name="forecast_weekday_2">обычно по вторникам</string>
+    <string name="forecast_weekday_3">обычно по средам</string>
+    <string name="forecast_weekday_4">обычно по четвергам</string>
+    <string name="forecast_weekday_5">обычно по пятницам</string>
+    <string name="forecast_weekday_6">обычно по субботам</string>
+    <string name="forecast_weekday_7">обычно по воскресеньям</string>
+    <string name="forecast_joined">%1$s · %2$s</string>
+    <plurals name="forecast_hiatus">
+        <item quantity="one">Нет новых глав %d месяц (похоже, перерыв)</item>
+        <item quantity="few">Нет новых глав %d месяца (похоже, перерыв)</item>
+        <item quantity="many">Нет новых глав %d месяцев (похоже, перерыв)</item>
+        <item quantity="other">Нет новых глав %d месяца (похоже, перерыв)</item>
+    </plurals>
     <string name="settings_find_other_sources">Искать тайтлы на других источниках</string>
     <string name="settings_find_other_sources_hint">При добавлении тайтла Lume ищет его на других ваших источниках и предлагает их привязать</string>
     <string name="widget_continue_label">Продолжить чтение</string>
