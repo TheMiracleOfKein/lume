@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.19.0](releases/v1.19.0.md) | Page enhance | pending |
+| [v1.19.0](releases/v1.19.0.md) | Page enhance | 2026-11-30 |
 | [v1.18.0](releases/v1.18.0.md) | Reader parity and library | 2026-11-29 |
 | [v1.17.0](releases/v1.17.0.md) | Reach and order | 2026-11-27 |
 | [v1.16.0](releases/v1.16.0.md) | Code cleanup | 2026-11-27 |
