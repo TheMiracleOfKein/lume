@@ -1292,6 +1292,10 @@
     <string name="reader_panels_off">Чтение по кадрам выключено</string>
     <string name="reader_crop_borders">Обрезать поля</string>
     <string name="reader_crop_borders_hint">Убирает однотонные белые или чёрные поля, чтобы рисунок занимал весь экран. При чтении по кадрам не используется.</string>
+    <string name="reader_enhance_pages">Улучшать страницы</string>
+    <string name="reader_enhance_pages_hint">Каждая страница увеличивается в 2 раза на графическом процессоре телефона: линии и текст чётче, меньше размытия и шума JPEG. Лучше всего для старых сканов. Улучшенная страница заменяет исходную через мгновение. Расходует больше заряда. Выключается при выходе из читалки.</string>
+    <string name="reader_enhancing">Улучшение · %1$d%%</string>
+    <string name="reader_enhancing_page">Улучшение стр. %1$d · %2$d%%</string>
     <string name="reader_split_wide">Делить развороты</string>
     <string name="reader_split_wide_hint">В портретной ориентации страница шире своей высоты показывается двумя половинами, в порядке чтения.</string>
     <string name="reader_spreads">Две страницы рядом</string>

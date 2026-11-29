@@ -65,6 +65,11 @@ data class ReaderSettings(
      * panels. Separate from the page-turn direction ([mode]).
      */
     val panelOrder: Int = PANELS_RTL,
+    /**
+     * Pages are upscaled ×2 on the phone's GPU: sharper lines, less JPEG noise. For the open
+     * reader only: never saved, so it is off again in the next title or chapter opened.
+     */
+    val enhancePages: Boolean = false,
 ) {
     companion object {
         const val PANELS_RTL = 0
