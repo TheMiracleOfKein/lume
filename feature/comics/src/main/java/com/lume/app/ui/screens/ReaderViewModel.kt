@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
 import com.lume.app.domain.pageData
 import java.net.URI
 
-/** Pages after the current one that "Enhance low-res pages" prepares ahead (GPU work, so few). */
+/** Pages after the current one that "Enhance pages" prepares ahead (GPU work, so few). */
 private const val ENHANCE_AHEAD = 2
 
 /**

@@ -71,8 +71,10 @@ internal fun Modifier.pauseEnhancingOnTouch(enabled: Boolean): Modifier = if (!e
         }
     }
     DisposableEffect(paused) {
-        if (paused) PageEnhancer.pause()
-        onDispose { if (paused) PageEnhancer.resume() }
+        // Captured: by the time onDispose runs, [paused] already holds the new value.
+        val held = paused
+        if (held) PageEnhancer.pause()
+        onDispose { if (held) PageEnhancer.resume() }
     }
     pointerInput(Unit) {
         awaitPointerEventScope {
