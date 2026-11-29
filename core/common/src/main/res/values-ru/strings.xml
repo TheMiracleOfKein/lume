@@ -1301,6 +1301,14 @@
     <!-- Улучшения читалки (v0.7) -->
     <string name="reader_page_menu">Эта страница</string>
     <string name="reader_page_share">Поделиться страницей</string>
+    <string name="reader_panel_share">Поделиться панелью</string>
+    <string name="panel_share_title">Поделиться панелью</string>
+    <string name="panel_share_hint">Нажмите на панель или потяните углы рамки</string>
+    <string name="panel_share_hint_no_panels">Потяните углы рамки, чтобы обрезать</string>
+    <string name="panel_share_whole_page">Вся страница</string>
+    <string name="panel_share_save">Сохранить</string>
+    <string name="panel_share_send">Поделиться</string>
+    <string name="panel_share_text">%1$s, %2$s — через Lume</string>
     <string name="reader_page_save">Сохранить страницу в «Изображения»</string>
     <string name="reader_translation">Перевод</string>
     <string name="reader_translation_switch">Перевод: %1$s. Сменить перевод</string>

@@ -24,6 +24,7 @@ class ReaderScreenshotTest : ScreenshotTest() {
                 onToggleLibrary = {},
                 onSettings = {},
                 onSharePage = {},
+                onSharePanel = {},
                 onSavePage = {},
                 guidedPanels = false,
             )

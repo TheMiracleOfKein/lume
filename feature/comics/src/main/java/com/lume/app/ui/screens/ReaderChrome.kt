@@ -169,6 +169,7 @@ internal fun ReaderTopBar(
     onToggleLibrary: () -> Unit,
     onSettings: () -> Unit,
     onSharePage: () -> Unit,
+    onSharePanel: () -> Unit,
     onSavePage: () -> Unit,
     /** Guided panel view on or off; null hides the button (webtoon mode). */
     guidedPanels: Boolean? = null,
@@ -265,6 +266,10 @@ internal fun ReaderTopBar(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.reader_page_share)) },
                         onClick = { pageMenu = false; onSharePage() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reader_panel_share)) },
+                        onClick = { pageMenu = false; onSharePanel() },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.reader_page_save)) },
