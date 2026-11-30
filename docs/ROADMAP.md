@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.20.1](releases/v1.20.1.md) | Words and panel fixes | pending |
+| [v1.20.1](releases/v1.20.1.md) | Words and panel fixes | 2026-11-30 |
 | [v1.20.0](releases/v1.20.0.md) | Forecast, words and panels | 2026-11-30 |
 | [v1.19.0](releases/v1.19.0.md) | Page enhance | 2026-11-30 |
 | [v1.18.0](releases/v1.18.0.md) | Reader parity and library | 2026-11-29 |
