@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
+import com.lume.app.domain.MediaKind
 import com.lume.app.ui.nav.Routes
 import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.Motion
@@ -202,7 +203,7 @@ private fun MenuPanel(
     val scope = rememberCoroutineScope()
     val container = LocalAppContainer.current
     val prefs = container.prefs
-    val hasNovels = remember(container) { container.installedModules.any { it.kind == com.lume.app.domain.MediaKind.Novel } }
+    val hasNovels = remember(container) { container.installedModules.any { it.kind == MediaKind.Novel } }
     val activeMode by prefs.activeMode.collectAsState()
     Column(
         modifier = modifier
