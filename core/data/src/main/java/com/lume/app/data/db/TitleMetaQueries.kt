@@ -3,6 +3,7 @@ package com.lume.app.data.db
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 interface CategoryQueries {
@@ -128,8 +129,16 @@ interface SavedWordQueries {
     suspend fun allSavedWords(): List<SavedWordEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertSavedWord(word: SavedWordEntity)
+    suspend fun insertSavedWord(word: SavedWordEntity)
 
-    @Query("DELETE FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId AND word = :word")
+    /** Saves [word] keeping its case; a copy of the same word in another case is replaced, never doubled. */
+    @Transaction
+    suspend fun upsertSavedWord(word: SavedWordEntity) {
+        deleteSavedWord(word.sourceId, word.titleId, word.word)
+        insertSavedWord(word)
+    }
+
+    /** Matches the word ignoring case (SQLite folds ASCII only; the exact spelling always matches). */
+    @Query("DELETE FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId AND (word = :word OR lower(word) = lower(:word))")
     suspend fun deleteSavedWord(sourceId: String, titleId: String, word: String)
 }
