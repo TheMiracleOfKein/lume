@@ -138,7 +138,21 @@ interface SavedWordQueries {
         insertSavedWord(word)
     }
 
-    /** Matches the word ignoring case (SQLite folds ASCII only; the exact spelling always matches). */
-    @Query("DELETE FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId AND (word = :word OR lower(word) = lower(:word))")
-    suspend fun deleteSavedWord(sourceId: String, titleId: String, word: String)
+    @Query("SELECT word FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId")
+    suspend fun savedWordSpellings(sourceId: String, titleId: String): List<String>
+
+    @Query("DELETE FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId AND word = :word")
+    suspend fun deleteSavedWordExact(sourceId: String, titleId: String, word: String)
+
+    /**
+     * Removes the word in any case. Compared in Kotlin, since SQLite's lower() folds ASCII only
+     * and would miss Cyrillic.
+     */
+    @Transaction
+    suspend fun deleteSavedWord(sourceId: String, titleId: String, word: String) {
+        val key = word.lowercase()
+        savedWordSpellings(sourceId, titleId)
+            .filter { it == word || it.lowercase() == key }
+            .forEach { deleteSavedWordExact(sourceId, titleId, it) }
+    }
 }

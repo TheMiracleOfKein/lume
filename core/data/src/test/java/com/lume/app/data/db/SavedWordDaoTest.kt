@@ -49,6 +49,15 @@ class SavedWordDaoTest {
     }
 
     @Test
+    fun cyrillicCaseIsOneWordToo() = runBlocking {
+        dao.upsertSavedWord(word("привет"))
+        dao.upsertSavedWord(word("Привет"))
+        assertEquals(listOf("Привет"), words())
+        dao.deleteSavedWord("s", "t", "ПРИВЕТ")
+        assertTrue(words().isEmpty())
+    }
+
+    @Test
     fun deleteIgnoresCaseAndLeavesOtherTitles() = runBlocking {
         dao.upsertSavedWord(word("Shi Feng"))
         dao.upsertSavedWord(word("old lowercase"))
