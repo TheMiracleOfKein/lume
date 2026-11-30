@@ -160,6 +160,18 @@ class ReaderViewModel(
     /** Known width / height per page, keyed by [aspectKey]. */
     private val aspects = mutableStateMapOf<String, Float>()
 
+    /** The page the "Share panel" dialog works on. Kept here (too big for a Bundle) so rotating doesn't close it. */
+    internal var panelShare by mutableStateOf<PanelSharePage?>(null)
+        private set
+
+    internal fun openPanelShare(page: PanelSharePage) {
+        panelShare = page
+    }
+
+    fun closePanelShare() {
+        panelShare = null
+    }
+
     // ---- Settings ------------------------------------------------------------------------
     var settings by mutableStateOf(ReaderSettings())
         private set
