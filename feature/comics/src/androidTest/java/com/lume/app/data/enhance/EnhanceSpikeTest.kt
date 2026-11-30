@@ -27,12 +27,20 @@ class EnhanceSpikeTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val model by lazy { EnhanceModel.load(context) }
 
+    /** The upscaler, or the test is skipped on devices without OpenGL ES 3.1 (CI's emulator). */
+    private fun upscaler(tile: Int = 256, highPrecision: Boolean = false): GlesUpscaler = try {
+        GlesUpscaler.createOrThrow(model, tile, highPrecision)
+    } catch (e: UnsupportedOperationException) {
+        assumeTrue("no GPU upscaler here: ${e.message}", false)
+        throw e
+    }
+
     @Test
     fun gpuMatchesCpu() {
         val src = pattern(40, 36)
         val cpu = CpuUpscaler.upscale2x(model, src.pixels(), src.width, src.height)
         for (high in listOf(true, false)) {
-            val gpu = GlesUpscaler.createOrThrow(model, highPrecision = high).use { it.upscale2x(src)!! }
+            val gpu = upscaler(highPrecision = high).use { it.upscale2x(src)!! }
             val (max, mean) = diff(cpu, gpu.pixels())
             Log.i(TAG, "GPU vs CPU, highp=$high: max $max, mean $mean")
             assertTrue("highp=$high max diff $max", max <= if (high) 3 else 24)
@@ -42,8 +50,8 @@ class EnhanceSpikeTest {
     @Test
     fun tilesJoinWithoutSeams() {
         val src = pattern(150, 130)
-        val whole = GlesUpscaler.createOrThrow(model, tile = 256, highPrecision = true).use { it.upscale2x(src)!! }
-        val tiled = GlesUpscaler.createOrThrow(model, tile = 48, highPrecision = true).use { it.upscale2x(src)!! }
+        val whole = upscaler(tile = 256, highPrecision = true).use { it.upscale2x(src)!! }
+        val tiled = upscaler(tile = 48, highPrecision = true).use { it.upscale2x(src)!! }
         val (max, mean) = diff(whole.pixels(), tiled.pixels())
         Log.i(TAG, "tile 48 vs 256: max $max, mean $mean")
         assertTrue("tile seams: max diff $max", max <= 2)
@@ -56,7 +64,7 @@ class EnhanceSpikeTest {
         save(page, File(dir, "enhance-input.png"))
         save(Bitmap.createScaledBitmap(page, 1440, 2048, true), File(dir, "enhance-bilinear.png"))
         for ((tile, high) in listOf(256 to false, 384 to false, 256 to true)) {
-            GlesUpscaler.createOrThrow(model, tile = tile, highPrecision = high).use { up ->
+            upscaler(tile = tile, highPrecision = high).use { up ->
                 up.upscale2x(pattern(64, 64)) // warm-up: shader compile and first dispatch
                 val start = SystemClock.elapsedRealtime()
                 val out = up.upscale2x(page)!!
@@ -77,7 +85,7 @@ class EnhanceSpikeTest {
         val file = File(dir, "scan-input.jpg")
         assumeTrue("no scan-input.jpg in $dir", file.exists())
         val scan = BitmapFactory.decodeFile(file.path)
-        GlesUpscaler.createOrThrow(model).use { up ->
+        upscaler().use { up ->
             up.upscale2x(pattern(64, 64))
             val start = SystemClock.elapsedRealtime()
             val out = up.upscale2x(scan)!!
