@@ -150,6 +150,8 @@ class LibraryUpdateWorker(
         }
         val outcome = LibraryCheckOutcome(checked, failed)
         app.prefs.setLibraryLastCheck(System.currentTimeMillis(), outcome)
+        // "Keep chapters ahead": the chapter lists are fresh now, so queue what is missing.
+        app.keepAhead.topUpAll()
 
         val shown = notifiable(
             results,

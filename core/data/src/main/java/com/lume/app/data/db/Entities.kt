@@ -180,6 +180,11 @@ data class TitlePrefsEntity(
     /** Automatic library updates leave this title out; "update this title" still works. */
     @ColumnInfo(defaultValue = "0")
     val skipUpdates: Boolean = false,
+    /**
+     * "Keep chapters ahead": this many next unread chapters stay downloaded (0 = off for this
+     * title); null = the global default, which covers the recently read titles.
+     */
+    val keepAhead: Int? = null,
 )
 
 /**

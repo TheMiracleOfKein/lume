@@ -114,6 +114,9 @@ proposed again), `kind?` (null; a codex kind when AI translation named one). Fil
 
 **`titlePrefs.skipUpdates?`** (false): automatic library updates leave the title out.
 
+**`titlePrefs.keepAhead?`** (null, added in v1.21.0 without a version bump): how many next
+unread chapters stay downloaded for the title (0 = off); null follows the global setting.
+
 **`codexEntries`**: `sourceId`, `titleId`, `name`, `kind?` (`other`; one of `character`, `place`,
 `group`, `item`, `term`, `other`), `note?` (null), `aliases?` (`[]`, other spellings of the name),
 `createdAt?` (0), `updatedAt?` (0). Version 9 adds `origin?` (`user`; `ai` for a name AI story

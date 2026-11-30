@@ -299,6 +299,17 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch { prefs.setAutoDownloadMode(value) }
     }
 
+    fun setKeepAhead(value: Int) {
+        viewModelScope.launch {
+            prefs.setKeepAhead(value)
+            app.keepAhead.topUpAll()
+        }
+    }
+
+    fun setKeepAheadWifiOnly(value: Boolean) {
+        viewModelScope.launch { prefs.setKeepAheadWifiOnly(value) }
+    }
+
     fun setDeleteAfterRead(value: Boolean) {
         viewModelScope.launch { prefs.setDeleteAfterRead(value) }
     }

@@ -494,6 +494,26 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate25To26AddsKeepAhead() {
+        helper.createDatabase(dbName, 25).use { db ->
+            db.execSQL("INSERT INTO title_prefs (sourceId, titleId, chapterFilter, chapterSortAsc, showDuplicates, autoDownload, skipUpdates) VALUES ('s', 't', 0, 0, 0, 1, 0)")
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 26, true, LumeDatabase.MIGRATION_25_26)
+
+        db.query("SELECT autoDownload, keepAhead FROM title_prefs").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+            assertTrue(it.isNull(1))
+        }
+        db.execSQL("UPDATE title_prefs SET keepAhead = 3")
+        db.query("SELECT keepAhead FROM title_prefs").use {
+            it.moveToFirst()
+            assertEquals(3, it.getInt(0))
+        }
+    }
+
+    @Test
     fun freshDatabaseOpensWithAllMigrations() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         helper.createDatabase(dbName, 7).close()

@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.21.0](releases/v1.21.0.md) | Ahead and back | pending |
 | [v1.20.1](releases/v1.20.1.md) | Words and panel fixes | 2026-11-30 |
 | [v1.20.0](releases/v1.20.0.md) | Forecast, words and panels | 2026-11-30 |
 | [v1.19.0](releases/v1.19.0.md) | Page enhance | 2026-11-30 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.16.0](releases/v1.16.0.md) | Code cleanup | 2026-11-27 |
 | [v1.15.1](releases/v1.15.1.md) | Brightness steps | 2026-11-26 |
 | [v1.15.0](releases/v1.15.0.md) | Reader comfort | 2026-11-26 |
-| [v1.14.0](releases/v1.14.0.md) | Translated novels | 2026-11-26 |
 
 Every older version: [docs/releases/](releases/).
 

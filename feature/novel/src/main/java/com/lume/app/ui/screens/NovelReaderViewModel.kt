@@ -736,8 +736,26 @@ class NovelReaderViewModel(
     var recap by mutableStateOf<List<RecapParagraph>?>(null)
         private set
 
+    /** Codex names that come up just before the spot, shown in the recap; latest first. */
+    var recapNames by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** Days away when the recap opened by itself after a long break; null otherwise. */
+    var recapAwayDays by mutableStateOf<Int?>(null)
+        private set
+
+    /** Titles whose recap is neither offered nor opened by itself ("Don't show for this title"). */
+    val recapMutedTitles = app.prefs.recapMutedTitles
+    val recapTitleKey: String = app.prefs.recapTitleKey(sourceId, titleId)
+
+    fun setRecapMuted(muted: Boolean) {
+        viewModelScope.launch { app.prefs.setRecapMuted(sourceId, titleId, muted) }
+    }
+
     fun dismissRecap() {
         recap = null
+        recapNames = emptyList()
+        recapAwayDays = null
         aiRecapJob?.cancel()
         aiRecap = null
         dismissRecapOffer()
@@ -759,8 +777,9 @@ class NovelReaderViewModel(
     fun showOfferedRecap() {
         val offer = offeredRecap ?: return
         dismissRecapOffer()
-        recap = offer.paragraphs
-        startAiRecap(offer.first, offer.start, offer.current)
+        recapNames = offer.parts.names
+        recap = offer.parts.paragraphs
+        startAiRecap(offer.first, offer.start, offer.parts.current)
     }
 
     /** A recap of the story up to where the reader is now, any time (the top bar's button). */
@@ -769,9 +788,11 @@ class NovelReaderViewModel(
         val lc = loaded.firstOrNull { it.chapter.id == at.chapterId } ?: return
         dismissRecapOffer()
         viewModelScope.launch {
-            val (paragraphs, current) = recapParagraphs(lc, at)
-            recap = paragraphs
-            startAiRecap(lc, at, current)
+            val parts = recapParts(lc, at)
+            recapAwayDays = null
+            recapNames = parts.names
+            recap = parts.paragraphs
+            startAiRecap(lc, at, parts.current)
         }
     }
 
@@ -866,33 +887,62 @@ class NovelReaderViewModel(
      * cached per whole chapter and a few paragraphs on their own would be a new engine request.
      */
     private suspend fun buildRecap(first: LoadedNovelChapter, start: NovelAnchor, lastRead: Long) {
+        if (app.prefs.incognito.value || recapTitleKey in app.prefs.recapMutedTitles.value) return
+        val away = System.currentTimeMillis() - lastRead
+        // "Back after a break": after a long one the recap opens by itself; after a short one it's offered.
+        val longDays = app.prefs.recapLongBreakDays.value
+        val longBreak = longDays > 0 && away >= longDays * MS_PER_DAY
         val hours = app.prefs.recapAfterHours.value
-        if (hours <= 0 || app.prefs.incognito.value) return
-        if (System.currentTimeMillis() - lastRead < hours * MS_PER_HOUR) return
-        val (paragraphs, current) = recapParagraphs(first, start)
+        if (!longBreak && (hours <= 0 || away < hours * MS_PER_HOUR)) return
+        val parts = recapParts(first, start)
         // The reader may have moved on or opened another chapter while this was read.
-        if (paragraphs.isNotEmpty() && currentChapterId == start.chapterId) {
-            offeredRecap = OfferedRecap(first, start, current, paragraphs)
+        if (parts.paragraphs.isEmpty() || currentChapterId != start.chapterId) return
+        if (longBreak) {
+            dismissRecapOffer()
+            recapAwayDays = (away / MS_PER_DAY).toInt()
+            recapNames = parts.names
+            recap = parts.paragraphs
+            startAiRecap(first, start, parts.current)
+        } else {
+            offeredRecap = OfferedRecap(first, start, parts)
             recapOffered = true
         }
     }
 
-    /** The recap's paragraphs before [start] in [lc] (topped up from the chapter before), and the chapter's text. */
-    private suspend fun recapParagraphs(lc: LoadedNovelChapter, start: NovelAnchor): Pair<List<RecapParagraph>, List<String>> {
+    /**
+     * The recap's paragraphs before [start] in [lc] (topped up from the chapter before), the
+     * chapter's text, and the codex names in what was read of it (with the previous chapter's
+     * end when the spot is near the start).
+     */
+    private suspend fun recapParts(lc: LoadedNovelChapter, start: NovelAnchor): RecapParts {
         val current = (lc.original ?: lc.blocks).map { it.originalText().orEmpty() }
         var paragraphs = recapBlocks(current, start.block, start.fraction, emptyList())
+        val upto = (if (start.fraction > 0f) start.block + 1 else start.block).coerceIn(0, current.size)
+        var read = current.take(upto)
         if (paragraphs.size < RECAP_PARAGRAPHS) {
             val tail = previousChapterTail(lc.chapter)
-            if (tail.isNotEmpty()) paragraphs = recapBlocks(current, start.block, start.fraction, tail)
+            if (tail.isNotEmpty()) {
+                paragraphs = recapBlocks(current, start.block, start.fraction, tail)
+                read = tail + read
+            }
         }
-        return paragraphs to current
+        val names = runCatching {
+            val codex = dao.codexOnce(sourceId, titleId).map { e -> e.entry.name to e.aliases.map { it.alias } }
+            com.lume.app.data.story.recapNames(read, codex)
+        }.getOrElse { if (it is CancellationException) throw it else emptyList() }
+        return RecapParts(paragraphs, current, names)
     }
+
+    private class RecapParts(
+        val paragraphs: List<RecapParagraph>,
+        val current: List<String>,
+        val names: List<String>,
+    )
 
     private class OfferedRecap(
         val first: LoadedNovelChapter,
         val start: NovelAnchor,
-        val current: List<String>,
-        val paragraphs: List<RecapParagraph>,
+        val parts: RecapParts,
     )
 
     /** The last paragraphs of the chapter before [chapter]: from the story index, else from the chapter itself. */
@@ -989,6 +1039,7 @@ class NovelReaderViewModel(
         const val KEY_FRACTION = "novel.fraction"
         const val SAVE_DEBOUNCE_MS = 400L
         const val MS_PER_HOUR = 3_600_000L
+        const val MS_PER_DAY = 24 * MS_PER_HOUR
 
         /** The recap wants this many paragraphs; fewer in the chapter so far are topped up from the one before. */
         const val RECAP_PARAGRAPHS = 4

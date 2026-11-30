@@ -76,6 +76,8 @@ class AppContainer(
     val libraryChapters =LibraryChapters(database, dao)
     val titles = TitleRepository(sources, offlineCache, libraryChapters, dao)
     val downloadQueue = DownloadQueue(app, dao, downloads, sources, titles, prefs, network)
+    /** "Keep chapters ahead": the next unread chapters of recent titles stay downloaded. */
+    val keepAhead = com.lume.app.data.downloads.KeepAhead(dao, titles, sources, prefs, network, downloadQueue)
     val backup = BackupRepository(app, dao, sources, prefs, titles, libraryChapters, database = database)
     val trackers = TrackerRegistry(http, dao, prefs)
     val trackerSync = TrackerSync(app, dao, trackers, prefs)

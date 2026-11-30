@@ -63,6 +63,8 @@ class ReadingRecorder(
             withContext(NonCancellable) {
                 dao.markChapterRead(ChapterReadEntity(sourceId = sourceId, titleId = titleId, chapterId = chapterId))
                 leftBehind?.invoke()
+                // "Keep chapters ahead": one more chapter read, one more to download.
+                app.keepAhead.request(sourceId, titleId)
                 runCatching { app.trackerSync.pushProgress(sourceId, titleId, chapters, chapterId) }
             }
         }

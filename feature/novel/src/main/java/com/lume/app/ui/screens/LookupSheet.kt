@@ -443,6 +443,13 @@ internal fun RecapSheet(
     onContinue: () -> Unit,
     /** The AI recap is on but no AI service is set up: a link to the settings; null hides it. */
     onSetUpAi: (() -> Unit)? = null,
+    /** Codex names from where the reader stopped, latest first. */
+    names: List<String> = emptyList(),
+    /** Days away, when the recap opened by itself after a long break. */
+    awayDays: Int? = null,
+    /** This title's recap is turned off ("Don't show for this title"). */
+    muted: Boolean = false,
+    onMutedChange: ((Boolean) -> Unit)? = null,
 ) {
     Column(
         Modifier
@@ -453,6 +460,13 @@ internal fun RecapSheet(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SheetHeader(stringResource(R.string.recap_title))
+        if (awayDays != null) {
+            Text(
+                pluralStringResource(R.plurals.recap_away_days, awayDays, awayDays),
+                color = AppColors.textSecondary,
+                fontSize = 13.sp,
+            )
+        }
         when (ai) {
             null -> Unit
             AiRecapState.Loading -> {
@@ -474,6 +488,10 @@ internal fun RecapSheet(
         if (paragraphs.isEmpty() && ai == null) {
             Text(stringResource(R.string.recap_empty), color = AppColors.textSecondary, fontSize = 14.sp)
         }
+        if (names.isNotEmpty()) {
+            Text(stringResource(R.string.recap_names), color = AppColors.textTertiary, fontSize = 12.sp)
+            Text(names.joinToString(" · "), color = AppColors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
         if (paragraphs.firstOrNull()?.fromPreviousChapter == true) {
             Text(stringResource(R.string.recap_previous_chapter), color = AppColors.textTertiary, fontSize = 12.sp)
         }
@@ -485,6 +503,12 @@ internal fun RecapSheet(
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.onAccent),
         ) { Text(stringResource(R.string.recap_continue)) }
+        if (onMutedChange != null) {
+            if (muted) Text(stringResource(R.string.recap_muted), color = AppColors.textTertiary, fontSize = 12.sp)
+            TextButton(onClick = { onMutedChange(!muted) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(if (muted) R.string.recap_unmute_title else R.string.recap_mute_title))
+            }
+        }
     }
 }
 

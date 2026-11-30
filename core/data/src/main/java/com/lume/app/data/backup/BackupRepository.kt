@@ -218,6 +218,8 @@ data class TitlePrefsDto(
     val novelTranslateTo: String? = null,
     val translateStyle: String? = null,
     val skipUpdates: Boolean = false,
+    /** "Keep chapters ahead" for this title; null = the global default. */
+    val keepAhead: Int? = null,
 )
 
 @Serializable
@@ -461,6 +463,7 @@ class BackupRepository(
                     novelTranslateTo = it.novelTranslateTo,
                     translateStyle = it.translateStyle,
                     skipUpdates = it.skipUpdates,
+                    keepAhead = it.keepAhead,
                 )
             },
             trackerLinks = dao.allTrackerLinks().map {
@@ -910,6 +913,7 @@ class BackupRepository(
                     novelTranslateTo = t.novelTranslateTo,
                     translateStyle = t.translateStyle,
                     skipUpdates = t.skipUpdates,
+                    keepAhead = t.keepAhead,
                 ),
             )
         }
