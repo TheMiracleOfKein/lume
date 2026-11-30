@@ -123,6 +123,7 @@ object SettingsCatalog {
         SettingInfo("novel_theme", SettingsPage.Reader, R.string.novel_theme, keywordsRes = R.string.settings_kw_novel_theme, modes = NOVEL_ONLY),
         SettingInfo("story_index", SettingsPage.Reader, R.string.settings_story_index, R.string.settings_story_index_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("story_recap", SettingsPage.Reader, R.string.settings_story_recap, R.string.settings_story_recap_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
+        SettingInfo("story_long_break", SettingsPage.Reader, R.string.settings_story_long_break, R.string.settings_story_long_break_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("story_ai_recap", SettingsPage.Reader, R.string.settings_story_ai_recap, R.string.settings_story_ai_recap_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("story_index_clear", SettingsPage.Reader, R.string.settings_story_index_clear, R.string.settings_story_index_clear_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
 
@@ -152,6 +153,7 @@ object SettingsCatalog {
 
         SettingInfo("downloads_wifi", SettingsPage.Downloads, R.string.settings_downloads_wifi_only, R.string.settings_downloads_wifi_only_hint, R.string.settings_kw_wifi),
         SettingInfo("auto_download", SettingsPage.Downloads, R.string.settings_downloads_auto_new, R.string.settings_downloads_auto_new_hint, R.string.settings_kw_auto_download),
+        SettingInfo("keep_ahead", SettingsPage.Downloads, R.string.settings_downloads_keep_ahead, R.string.settings_downloads_keep_ahead_hint, R.string.settings_kw_keep_ahead),
         SettingInfo("delete_read", SettingsPage.Downloads, R.string.settings_downloads_delete_read, R.string.settings_downloads_delete_read_hint, R.string.settings_kw_delete_read),
         SettingInfo("cbz", SettingsPage.Downloads, R.string.settings_downloads_cbz, R.string.settings_downloads_cbz_hint, R.string.settings_kw_cbz),
         SettingInfo("parallel", SettingsPage.Downloads, R.string.settings_downloads_parallel, R.string.settings_downloads_parallel_hint, R.string.settings_kw_parallel),

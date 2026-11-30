@@ -290,6 +290,7 @@ class SyncRepository(
                         it.sourceId, it.titleId, it.readerMode, it.readerTheme, it.gap, it.chapterFilter,
                         it.chapterSortAsc, it.branch, it.showDuplicates, it.autoDownload,
                         it.novelFontSize, it.novelTheme, it.novelPaged, it.novelTranslateTo, it.translateStyle, it.skipUpdates,
+                        it.keepAhead,
                     ),
                 )
             },
@@ -448,6 +449,7 @@ class SyncRepository(
                             novelTranslateTo = it.novelTranslateTo,
                             translateStyle = it.translateStyle,
                             skipUpdates = it.skipUpdates,
+                            keepAhead = it.keepAhead,
                         ),
                     )
                 }

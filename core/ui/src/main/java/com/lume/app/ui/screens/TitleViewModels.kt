@@ -355,6 +355,22 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
     /** Automatic library updates leave this title out; "Update now" on this screen still checks it. */
     val skipUpdates: StateFlow<Boolean> = dao.observeTitlePrefs(sourceId, titleId).map { it?.skipUpdates == true }.state(false)
 
+    /** Whether this title's chapters can be downloaded at all (local files can't). */
+    val canKeepAhead: Boolean =
+        com.lume.app.data.downloads.DownloadQueue.canDownload(sourceId, app.sources.sourceById(sourceId)?.manifest?.kind)
+
+    /** "Keep chapters ahead" for this title: its own count, or null for the global default. */
+    val keepAhead: StateFlow<Int?> = dao.observeTitlePrefs(sourceId, titleId).map { it?.keepAhead }.state(null)
+    val keepAheadDefault: StateFlow<Int> = app.prefs.keepAhead
+
+    fun setKeepAhead(count: Int?) {
+        viewModelScope.launch {
+            val base = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
+            dao.upsertTitlePrefs(base.copy(keepAhead = count))
+            app.keepAhead.request(sourceId, titleId)
+        }
+    }
+
     fun setSkipUpdates(skip: Boolean) {
         viewModelScope.launch {
             val base = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)

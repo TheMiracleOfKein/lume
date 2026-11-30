@@ -1668,4 +1668,29 @@
     <string name="words_export_anki">For Anki (TSV)</string>
     <string name="words_export_csv">As CSV</string>
     <string name="words_remove">Remove word</string>
+
+    <!-- Keep chapters ahead -->
+    <string name="settings_downloads_keep_ahead">Keep chapters ahead</string>
+    <string name="settings_downloads_keep_ahead_hint">The next unread chapters of the titles you read lately stay downloaded, for reading offline. A title can have its own count on its page. Finished chapters are removed only with “Delete after reading”.</string>
+    <string name="settings_downloads_keep_ahead_wifi">Only on Wi-Fi</string>
+    <string name="settings_kw_keep_ahead">offline, commute, next chapters, ahead, prefetch</string>
+    <string name="title_keep_ahead">Keep chapters ahead</string>
+    <string name="title_keep_ahead_hint">The next unread chapters of this title stay downloaded.</string>
+    <string name="title_keep_ahead_default">Default (%1$s)</string>
+    <string name="keep_ahead_off">Off</string>
+
+    <!-- Back after a break -->
+    <string name="settings_story_long_break">Open the recap by itself</string>
+    <string name="settings_story_long_break_hint">After a long break, the recap opens on its own when you open the title: the story so far (with an AI service), the names from where you stopped and the last paragraphs.</string>
+    <string name="settings_story_long_break_7d">After 7 days</string>
+    <string name="settings_story_long_break_14d">After 14 days</string>
+    <string name="settings_story_long_break_30d">After 30 days</string>
+    <plurals name="recap_away_days">
+        <item quantity="one">You were away for %1$d day.</item>
+        <item quantity="other">You were away for %1$d days.</item>
+    </plurals>
+    <string name="recap_names">Names from where you stopped</string>
+    <string name="recap_mute_title">Don’t show for this title</string>
+    <string name="recap_unmute_title">Show for this title again</string>
+    <string name="recap_muted">The recap won’t open for this title. The ⟲ button still shows it.</string>
 </resources>

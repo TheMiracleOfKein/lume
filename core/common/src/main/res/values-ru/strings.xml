@@ -1741,4 +1741,31 @@
     <string name="words_export_anki">Для Anki (TSV)</string>
     <string name="words_export_csv">В CSV</string>
     <string name="words_remove">Удалить слово</string>
+
+    <!-- Keep chapters ahead -->
+    <string name="settings_downloads_keep_ahead">Скачивать главы наперёд</string>
+    <string name="settings_downloads_keep_ahead_hint">Следующие непрочитанные главы тайтлов, которые вы недавно читали, остаются скачанными, чтобы читать без сети. У тайтла может быть своё число на его странице. Прочитанные главы удаляются, только если включено «Удалять после прочтения».</string>
+    <string name="settings_downloads_keep_ahead_wifi">Только по Wi-Fi</string>
+    <string name="settings_kw_keep_ahead">офлайн, без сети, дорога, следующие главы, наперёд, заранее</string>
+    <string name="title_keep_ahead">Скачивать главы наперёд</string>
+    <string name="title_keep_ahead_hint">Следующие непрочитанные главы этого тайтла остаются скачанными.</string>
+    <string name="title_keep_ahead_default">По умолчанию (%1$s)</string>
+    <string name="keep_ahead_off">Выкл.</string>
+
+    <!-- Back after a break -->
+    <string name="settings_story_long_break">Открывать напоминание само</string>
+    <string name="settings_story_long_break_hint">После долгого перерыва напоминание открывается само, когда вы открываете тайтл: сюжет до сих пор (с ИИ-сервисом), имена из места, где вы остановились, и последние абзацы.</string>
+    <string name="settings_story_long_break_7d">Через 7 дней</string>
+    <string name="settings_story_long_break_14d">Через 14 дней</string>
+    <string name="settings_story_long_break_30d">Через 30 дней</string>
+    <plurals name="recap_away_days">
+        <item quantity="one">Вас не было %1$d день.</item>
+        <item quantity="few">Вас не было %1$d дня.</item>
+        <item quantity="many">Вас не было %1$d дней.</item>
+        <item quantity="other">Вас не было %1$d дня.</item>
+    </plurals>
+    <string name="recap_names">Имена из места, где вы остановились</string>
+    <string name="recap_mute_title">Не показывать для этого тайтла</string>
+    <string name="recap_unmute_title">Снова показывать для этого тайтла</string>
+    <string name="recap_muted">Напоминание больше не откроется для этого тайтла. Кнопка ⟲ по-прежнему его показывает.</string>
 </resources>

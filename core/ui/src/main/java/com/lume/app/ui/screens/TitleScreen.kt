@@ -144,6 +144,8 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
     val bookmarked by vm.inLibrary.collectAsState()
     val subscribed by vm.subscribed.collectAsState()
     val skipUpdates by vm.skipUpdates.collectAsState()
+    val keepAhead by vm.keepAhead.collectAsState()
+    val keepAheadDefault by vm.keepAheadDefault.collectAsState()
     val autoDownloadMode by vm.autoDownloadMode.collectAsState()
     val progressState by vm.progress.collectAsState()
     val links by vm.trackerLinks.collectAsState()
@@ -366,6 +368,14 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                                 checked = skipUpdates,
                                 onCheckedChange = vm::setSkipUpdates,
                                 modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        if (vm.canKeepAhead) {
+                            KeepAheadRow(
+                                value = keepAhead,
+                                default = keepAheadDefault,
+                                onChange = vm::setKeepAhead,
+                                modifier = Modifier.padding(top = 8.dp),
                             )
                         }
                         if (d.genres.isNotEmpty()) {

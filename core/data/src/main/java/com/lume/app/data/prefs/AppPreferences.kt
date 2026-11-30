@@ -81,6 +81,8 @@ class AppPreferences(
     private val autoDownloadNewKey = booleanPreferencesKey("downloads_auto_new")
     private val autoDownloadModeKey = intPreferencesKey("downloads_auto_new_mode")
     private val deleteAfterReadKey = booleanPreferencesKey("downloads_delete_after_read")
+    private val keepAheadKey = intPreferencesKey("downloads_keep_ahead")
+    private val keepAheadWifiOnlyKey = booleanPreferencesKey("downloads_keep_ahead_wifi_only")
 
     private val findOtherSourcesKey = booleanPreferencesKey("find_other_sources")
     private val similarTitlesKey = booleanPreferencesKey("similar_titles")
@@ -333,6 +335,19 @@ class AppPreferences(
 
     suspend fun setDeleteAfterRead(value: Boolean) = put(deleteAfterReadKey, value)
 
+    /**
+     * "Keep chapters ahead" for the recently read titles: this many next unread chapters stay
+     * downloaded (0 = off). A title's own count overrides it.
+     */
+    val keepAhead: StateFlow<Int> = state { it[keepAheadKey]?.takeIf { n -> n in KEEP_AHEAD_CHOICES } ?: 0 }
+
+    /** Keep-ahead downloads are only queued on Wi-Fi (an unmetered network). */
+    val keepAheadWifiOnly: StateFlow<Boolean> = state { it[keepAheadWifiOnlyKey] ?: true }
+
+    suspend fun setKeepAhead(value: Int) = put(keepAheadKey, value.coerceIn(0, KEEP_AHEAD_MAX))
+
+    suspend fun setKeepAheadWifiOnly(value: Boolean) = put(keepAheadWifiOnlyKey, value)
+
     /** Days between automatic backups; 0 = off. */
     val autoBackupDays: StateFlow<Int> = state { it[autoBackupDaysKey]?.takeIf { d -> d in AUTO_BACKUP_DAYS } ?: 0 }
 
@@ -410,6 +425,10 @@ class AppPreferences(
         const val MAX_DIM = 0.8f
         const val MAX_SEARCH_HISTORY = 15
         const val MAX_PARALLEL_PAGES = 4
+
+        /** "Keep chapters ahead" counts offered in the settings and on the title screen (0 = off). */
+        val KEEP_AHEAD_CHOICES = listOf(0, 1, 2, 3, 5, 10)
+        const val KEEP_AHEAD_MAX = 10
         val AUTO_BACKUP_DAYS = listOf(0, 1, 3, 7)
         val AUTO_BACKUP_KEEP = listOf(3, 5, 10)
         /** Hours between scans of the watched folders; 0 = only "Scan now". */

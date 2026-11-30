@@ -40,6 +40,8 @@ fun DownloadSettings(nav: NavHostController, vm: SettingsViewModel) {
     val downloadsWifiOnly by prefs.downloadsWifiOnly.collectAsState()
     val autoDownloadMode by prefs.autoDownloadMode.collectAsState()
     val deleteAfterRead by prefs.deleteAfterRead.collectAsState()
+    val keepAhead by prefs.keepAhead.collectAsState()
+    val keepAheadWifiOnly by prefs.keepAheadWifiOnly.collectAsState()
     val downloadsCbz by prefs.downloadsAsCbz.collectAsState()
     val parallelPages by prefs.downloadParallelPages.collectAsState()
     val downloadsRoot by prefs.downloadsRoot.collectAsState()
@@ -84,6 +86,28 @@ fun DownloadSettings(nav: NavHostController, vm: SettingsViewModel) {
                 ),
                 Modifier.padding(top = 8.dp),
             )
+        }
+        SettingItem("keep_ahead") {
+            SettingsLabel(stringResource(R.string.settings_downloads_keep_ahead))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppPreferences.KEEP_AHEAD_CHOICES.forEach { n ->
+                    ChoiceChip(
+                        label = if (n == 0) stringResource(R.string.settings_downloads_auto_new_off) else n.toString(),
+                        selected = n == keepAhead,
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.setKeepAhead(n) },
+                    )
+                }
+            }
+            SettingsNote(stringResource(R.string.settings_downloads_keep_ahead_hint), Modifier.padding(top = 8.dp))
+            if (keepAhead > 0) {
+                SwitchRow(
+                    label = stringResource(R.string.settings_downloads_keep_ahead_wifi),
+                    checked = keepAheadWifiOnly,
+                    onCheckedChange = vm::setKeepAheadWifiOnly,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
         SettingItem("delete_read") {
             SwitchRow(
