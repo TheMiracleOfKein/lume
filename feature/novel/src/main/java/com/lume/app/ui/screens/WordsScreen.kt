@@ -79,6 +79,7 @@ fun WordsScreen(nav: NavHostController, sourceId: String, titleId: String, title
         if (allTitles) app.dao.observeSavedWords(null, null) else app.dao.observeSavedWords(sourceId, titleId)
     }.collectAsStateWithLifecycle(emptyList())
     var exportMenu by remember { mutableStateOf(false) }
+    val exportSubject = stringResource(R.string.words_title)
 
     fun export(tsv: Boolean) {
         val cards = words.map { WordStudy.Card(it.word, it.translation, it.sentence, it.titleName) }
@@ -91,7 +92,7 @@ fun WordsScreen(nav: NavHostController, sourceId: String, titleId: String, title
                     }
                 }
             }.getOrNull() ?: return@launch
-            shareFile(context, file, if (tsv) "text/tab-separated-values" else "text/csv", context.getString(R.string.words_title))
+            shareFile(context, file, if (tsv) "text/tab-separated-values" else "text/csv", exportSubject)
         }
     }
 
