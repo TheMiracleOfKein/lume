@@ -515,3 +515,28 @@ data class BlockText(val block: Int, val text: String)
 
 /** How much the text index holds. */
 data class TextIndexSize(val blocks: Int, val chars: Long)
+
+/**
+ * A word saved from the novel reader's lookup, for learning: one row per word and title, saved
+ * again it is updated. [word] is the key (lower case), [lemma] its plain form for grouping,
+ * [sentence] where it was met, [translation] what the translation engine gave, if any, and
+ * [lang] the title's language; [titleName] keeps the title findable after it leaves the library.
+ */
+@Entity(
+    tableName = "saved_words",
+    primaryKeys = ["sourceId", "titleId", "word"],
+    indices = [Index("createdAt")],
+)
+data class SavedWordEntity(
+    val sourceId: String,
+    val titleId: String,
+    val word: String,
+    val lemma: String,
+    val titleName: String,
+    val chapterId: String,
+    val sentence: String,
+    val translation: String? = null,
+    val lang: String? = null,
+    val createdAt: Long,
+)
+

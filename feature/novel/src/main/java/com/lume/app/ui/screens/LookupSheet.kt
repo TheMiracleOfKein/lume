@@ -84,6 +84,19 @@ data class LookupState(
 )
 
 /**
+ * The word-study part of the lookup: [translation] by the translation engine (while [translating]),
+ * [sentence] where the word was pressed, and whether it is [saved] to the title's word list.
+ * [noEngine]: no engine can translate a word here, so the sheet says where to pick one.
+ */
+data class WordPart(
+    val translation: String? = null,
+    val translating: Boolean = false,
+    val noEngine: Boolean = false,
+    val sentence: String = "",
+    val saved: Boolean = false,
+)
+
+/**
  * The AI part of a codex entry for a reader at the lookup spot. [summary] and [relations] are only
  * what was written up to this spot; [summaryHidden] says there is one from further on. [facts] are
  * what story notes saw in each earlier chapter (chapter label to fact, in reading order).
@@ -118,6 +131,10 @@ internal fun LookupSheet(
     onRebuild: () -> Unit,
     onSummarize: () -> Unit = {},
     onDeleteRelation: (CodexRelationEntity) -> Unit = {},
+    word: WordPart = WordPart(),
+    onToggleSaveWord: () -> Unit = {},
+    onSavedWords: () -> Unit = {},
+    onPickEngine: () -> Unit = {},
 ) {
     val context = state.context
     var field by rememberSaveable(state.term) { mutableStateOf(state.term) }
@@ -176,6 +193,13 @@ internal fun LookupSheet(
                         },
                     )
                     DropdownMenuItem(
+                        text = { Text(stringResource(R.string.words_open)) },
+                        onClick = {
+                            menuOpen = false
+                            onSavedWords()
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text(stringResource(R.string.lookup_rebuild)) },
                         onClick = {
                             menuOpen = false
@@ -185,6 +209,8 @@ internal fun LookupSheet(
                 }
             }
         }
+
+        WordRow(word, onToggleSaveWord, onPickEngine)
 
         if (state.busy) {
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -464,3 +490,26 @@ internal fun RecapSheet(
 
 /** Facts shown before "show all": the latest ones. */
 private const val FACTS_SHOWN = 4
+
+/** The word's translation (or why there is none) and the button that saves it to the word list. */
+@Composable
+private fun WordRow(word: WordPart, onToggleSave: () -> Unit, onPickEngine: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            when {
+                word.translating -> Text(stringResource(R.string.words_translating), color = AppColors.textTertiary, fontSize = 13.sp)
+                word.translation != null -> Text(word.translation, color = AppColors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                word.noEngine -> TextButton(onClick = onPickEngine) { Text(stringResource(R.string.words_pick_engine)) }
+                else -> Text(stringResource(R.string.words_no_translation), color = AppColors.textTertiary, fontSize = 13.sp)
+            }
+        }
+        if (word.saved) {
+            TextButton(onClick = onToggleSave) { Text(stringResource(R.string.words_saved)) }
+        } else {
+            Button(
+                onClick = onToggleSave,
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.onAccent),
+            ) { Text(stringResource(R.string.words_save)) }
+        }
+    }
+}

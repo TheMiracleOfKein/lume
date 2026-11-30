@@ -58,6 +58,13 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import com.lume.app.data.db.SavedWordEntity
+import com.lume.app.domain.WordStudy
+import com.lume.app.translate.TranslationEngine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -534,6 +541,8 @@ class NovelReaderViewModel(
                 return@launch
             }
             lookupAnchor = NovelAnchor(chapterId, block, 0f)
+            lookupShownTranslated = original != null
+            startWord(term, WordStudy.sentenceAt(shown!!, offset!!))
             search(term, original)
         }
     }
@@ -543,7 +552,70 @@ class NovelReaderViewModel(
         val t = term.trim()
         if (t.isEmpty()) return
         lookupJob?.cancel()
+        // A typed word keeps the pressed sentence only when it is in it.
+        startWord(t, wordPart.sentence.takeIf { it.contains(t, ignoreCase = true) }.orEmpty())
         lookupJob = viewModelScope.launch { search(t, lookupState?.original) }
+    }
+
+    // ---- Saved words ---------------------------------------------------------------------
+
+    /** The looked-up word's translation, sentence and saved state, shown in the lookup sheet. */
+    var wordPart by mutableStateOf(WordPart())
+        private set
+
+    private var wordTerm = ""
+    private var lookupShownTranslated = false
+    private var wordJob: Job? = null
+
+    /** Keys (lower case) of this title's saved words. */
+    private val savedWords: StateFlow<Set<String>> = dao.observeSavedWordKeys(sourceId, titleId)
+        .map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    init {
+        viewModelScope.launch {
+            savedWords.collect { keys -> wordPart = wordPart.copy(saved = wordTerm.lowercase() in keys) }
+        }
+    }
+
+    private fun startWord(term: String, sentence: String) {
+        wordTerm = term
+        wordJob?.cancel()
+        wordPart = WordPart(translating = true, sentence = sentence, saved = term.lowercase() in savedWords.value)
+        wordJob = viewModelScope.launch {
+            val engineUsable = translation.engine.let { it != null && it != TranslationEngine.Llm }
+            val result = if (engineUsable) translation.translateWord(term, lookupShownTranslated) else null
+            wordPart = wordPart.copy(translation = result, translating = false, noEngine = !engineUsable)
+        }
+    }
+
+    /** Saves the looked-up word to the title's list, or takes it off when it is there. */
+    fun toggleSaveWord() {
+        val term = wordTerm.takeIf { it.isNotBlank() } ?: return
+        val part = wordPart
+        val chapterId = lookupAnchor.chapterId
+        viewModelScope.launch {
+            val key = term.lowercase()
+            if (part.saved) {
+                dao.deleteSavedWord(sourceId, titleId, key)
+            } else {
+                val lang = if (lookupShownTranslated) translation.target else translation.sourceLanguage
+                dao.upsertSavedWord(
+                    SavedWordEntity(
+                        sourceId = sourceId,
+                        titleId = titleId,
+                        word = key,
+                        lemma = WordStudy.lemma(term, lang),
+                        titleName = titleName,
+                        chapterId = chapterId,
+                        sentence = part.sentence,
+                        translation = part.translation,
+                        lang = lang,
+                        createdAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
     }
 
     private suspend fun search(term: String, original: String?) {

@@ -1721,4 +1721,24 @@
     <string name="recap_offer_show">Напомнить</string>
     <string name="recap_ai_needs_setup">Для ИИ-пересказа нужен ИИ-сервис с ключом.</string>
     <string name="recap_empty">Пока нечего напомнить: вы в самом начале.</string>
+    <string name="words_title">Сохранённые слова</string>
+    <string name="words_open">Сохранённые слова</string>
+    <string name="words_save">Сохранить слово</string>
+    <string name="words_saved">Сохранено ✓</string>
+    <string name="words_translating">Перевод…</string>
+    <string name="words_no_translation">Нет перевода</string>
+    <string name="words_pick_engine">Выберите сервис перевода, чтобы видеть перевод</string>
+    <string name="words_this_title">Этот тайтл</string>
+    <string name="words_all_titles">Все тайтлы</string>
+    <string name="words_empty">Сохранённых слов пока нет. Зажмите слово в читалке и нажмите «Сохранить слово».</string>
+    <plurals name="words_count">
+        <item quantity="one">%d слово</item>
+        <item quantity="few">%d слова</item>
+        <item quantity="many">%d слов</item>
+        <item quantity="other">%d слова</item>
+    </plurals>
+    <string name="words_export">Экспорт</string>
+    <string name="words_export_anki">Для Anki (TSV)</string>
+    <string name="words_export_csv">В CSV</string>
+    <string name="words_remove">Удалить слово</string>
 </resources>

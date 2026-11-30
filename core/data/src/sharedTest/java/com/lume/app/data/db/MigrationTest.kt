@@ -471,6 +471,29 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate24To25AddsSavedWords() {
+        helper.createDatabase(dbName, 24).use { db ->
+            db.execSQL("INSERT INTO categories (id, name, sortOrder) VALUES (1, 'Reading', 0)")
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 25, true, LumeDatabase.MIGRATION_24_25)
+
+        db.query("SELECT name FROM categories").use {
+            it.moveToFirst()
+            assertEquals("Reading", it.getString(0))
+        }
+        db.execSQL(
+            "INSERT INTO saved_words (sourceId, titleId, word, lemma, titleName, chapterId, sentence, createdAt) " +
+                "VALUES ('s', 't', 'swords', 'sword', 'Title', 'c1', 'He drew two swords.', 1)",
+        )
+        db.query("SELECT lemma, translation FROM saved_words").use {
+            it.moveToFirst()
+            assertEquals("sword", it.getString(0))
+            assertTrue(it.isNull(1))
+        }
+    }
+
+    @Test
     fun freshDatabaseOpensWithAllMigrations() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         helper.createDatabase(dbName, 7).close()

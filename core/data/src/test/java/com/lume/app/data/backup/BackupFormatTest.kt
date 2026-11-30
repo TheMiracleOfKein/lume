@@ -139,6 +139,16 @@ class BackupFormatTest {
     }
 
     @Test
+    fun `version 10 adds saved words`() {
+        val words = load(10).savedWords
+        assertEquals(listOf("swords", "dungeon"), words.map { it.word })
+        assertEquals("sword", words.first().lemma)
+        assertEquals("мечи", words.first().translation)
+        assertNull(words.last().translation)
+        assertTrue(load(9).savedWords.isEmpty())
+    }
+
+    @Test
     fun `the newest saved file round-trips unchanged`() {
         val p = load(BackupPayload.CURRENT_VERSION)
         val again = BackupPayload.parse(BackupPayload.json.encodeToString(BackupPayload.serializer(), p))
@@ -173,6 +183,7 @@ class BackupFormatTest {
             ChapterDigestDto.serializer().descriptor,
             CodexFactDto.serializer().descriptor,
             CodexRelationDto.serializer().descriptor,
+            SavedWordDto.serializer().descriptor,
         ).joinToString("\n") { describe(it) }
         assertEquals(FORMAT, actual)
     }
@@ -187,7 +198,7 @@ class BackupFormatTest {
 
     private companion object {
         val FORMAT = """
-            BackupPayload: version?, createdAt?, bookmarks?, progress?, categories?, sourcePacks?, titlePrefs?, trackerLinks?, chapterProgress?, pageBookmarks?, chapterRead?, settings?, titleSources?, readingSessions?, glossaryTerms?, codexEntries?, chapterDigests?, codexFacts?, codexRelations?
+            BackupPayload: version?, createdAt?, bookmarks?, progress?, categories?, sourcePacks?, titlePrefs?, trackerLinks?, chapterProgress?, pageBookmarks?, chapterRead?, settings?, titleSources?, readingSessions?, glossaryTerms?, codexEntries?, chapterDigests?, codexFacts?, codexRelations?, savedWords?
             BookmarkEntityDto: sourceId, titleId, titleName, coverUrl?, typeLabel?, createdAt?, categoryIdsJson?, genresJson?, mediaKind?
             ProgressEntityDto: sourceId, titleId, titleName, coverUrl?, typeLabel?, chapterId, chapterName, chapterUrl, pageIndex?, pageCount?, updatedAt?, pageOffset?, mediaKind?
             CategoryEntityDto: id?, name, sortOrder?, skipUpdates?
@@ -205,6 +216,7 @@ class BackupFormatTest {
             ChapterDigestDto: sourceId, titleId, chapterId, lang, text, model?, createdAt?
             CodexFactDto: sourceId, titleId, nameKey, chapterId, lang, text, origin?, createdAt?
             CodexRelationDto: sourceId, titleId, fromName, toName, label, upToChapterId, origin?, createdAt?
+            SavedWordDto: sourceId, titleId, word, lemma?, titleName?, chapterId?, sentence?, translation?, lang?, createdAt?
         """.trimIndent()
     }
 }

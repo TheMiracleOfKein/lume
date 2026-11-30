@@ -1650,4 +1650,22 @@
     <string name="recap_offer_show">Recap</string>
     <string name="recap_ai_needs_setup">The AI summary needs an AI service with a key.</string>
     <string name="recap_empty">Nothing to recall yet: you are at the start.</string>
+    <string name="words_title">Saved words</string>
+    <string name="words_open">Saved words</string>
+    <string name="words_save">Save word</string>
+    <string name="words_saved">Saved ✓</string>
+    <string name="words_translating">Translating…</string>
+    <string name="words_no_translation">No translation</string>
+    <string name="words_pick_engine">Pick a translation engine to see translations</string>
+    <string name="words_this_title">This title</string>
+    <string name="words_all_titles">All titles</string>
+    <string name="words_empty">No saved words yet. Long-press a word in the reader and tap “Save word”.</string>
+    <plurals name="words_count">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+    <string name="words_export">Export</string>
+    <string name="words_export_anki">For Anki (TSV)</string>
+    <string name="words_export_csv">As CSV</string>
+    <string name="words_remove">Remove word</string>
 </resources>

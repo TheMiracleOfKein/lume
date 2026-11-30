@@ -115,3 +115,21 @@ interface GlossaryQueries {
     @Query("DELETE FROM glossary_terms WHERE sourceId = :sourceId AND titleId = :titleId AND source = :source")
     suspend fun deleteGlossaryTerm(sourceId: String, titleId: String, source: String)
 }
+
+interface SavedWordQueries {
+    /** Saved words, newest first; a null [sourceId] means every title. */
+    @Query("SELECT * FROM saved_words WHERE (:sourceId IS NULL OR (sourceId = :sourceId AND titleId = :titleId)) ORDER BY createdAt DESC")
+    fun observeSavedWords(sourceId: String?, titleId: String?): Flow<List<SavedWordEntity>>
+
+    @Query("SELECT word FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId")
+    fun observeSavedWordKeys(sourceId: String, titleId: String): Flow<List<String>>
+
+    @Query("SELECT * FROM saved_words")
+    suspend fun allSavedWords(): List<SavedWordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSavedWord(word: SavedWordEntity)
+
+    @Query("DELETE FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId AND word = :word")
+    suspend fun deleteSavedWord(sourceId: String, titleId: String, word: String)
+}
