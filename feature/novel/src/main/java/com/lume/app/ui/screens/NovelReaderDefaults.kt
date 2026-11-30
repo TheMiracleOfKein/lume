@@ -68,6 +68,7 @@ private fun StorySettings(vm: NovelReaderDefaultsViewModel) {
     val context = LocalContext.current
     val storyIndex by vm.storyIndex.collectAsState()
     val recapHours by vm.recapAfterHours.collectAsState()
+    val longBreakDays by vm.recapLongBreakDays.collectAsState()
     val storyNotes by vm.storyNotes.collectAsState()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.refreshIndexSize() }
@@ -93,6 +94,19 @@ private fun StorySettings(vm: NovelReaderDefaultsViewModel) {
                 }
             }
             SettingsNote(stringResource(R.string.settings_story_recap_hint), Modifier.padding(top = 8.dp))
+        }
+        SettingItem("story_long_break") {
+            SettingsLabel(stringResource(R.string.settings_story_long_break))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LONG_BREAK_CHOICES.forEach { (days, label) ->
+                    ChoiceChip(
+                        label = stringResource(label),
+                        selected = days == longBreakDays,
+                        onClick = { vm.setRecapLongBreakDays(days) },
+                    )
+                }
+            }
+            SettingsNote(stringResource(R.string.settings_story_long_break_hint), Modifier.padding(top = 8.dp))
         }
         SettingItem("story_ai_recap") {
             SettingsLabel(stringResource(R.string.settings_story_ai_recap))
@@ -149,6 +163,14 @@ private val RECAP_CHOICES = listOf(
     72 to R.string.settings_story_recap_3d,
 )
 
+/** Days away after which the recap opens by itself, and the label of each choice. */
+private val LONG_BREAK_CHOICES = listOf(
+    0 to R.string.settings_story_recap_off,
+    7 to R.string.settings_story_long_break_7d,
+    14 to R.string.settings_story_long_break_14d,
+    30 to R.string.settings_story_long_break_30d,
+)
+
 /** The AI story notes modes and the label of each. */
 private val STORY_NOTES_CHOICES = listOf(
     STORY_NOTES_OFF to R.string.settings_story_recap_off,
@@ -182,6 +204,12 @@ internal class NovelReaderDefaultsViewModel(private val app: AppContainer) : Vie
 
     fun setRecapAfterHours(hours: Int) {
         viewModelScope.launch { app.prefs.setRecapAfterHours(hours) }
+    }
+
+    val recapLongBreakDays = app.prefs.recapLongBreakDays
+
+    fun setRecapLongBreakDays(days: Int) {
+        viewModelScope.launch { app.prefs.setRecapLongBreakDays(days) }
     }
 
     fun clearIndex() {

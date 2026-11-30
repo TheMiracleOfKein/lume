@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.lume.app.data.security.SecretSealer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,8 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
     TrackerPrefs(context, scope, secrets) {
     private val storyIndexKey = booleanPreferencesKey("story_index")
     private val recapAfterHoursKey = intPreferencesKey("recap_after_hours")
+    private val recapLongBreakKey = intPreferencesKey("recap_long_break_days")
+    private val recapMutedKey = stringSetPreferencesKey("recap_muted_titles")
     private val aiRecapKey = booleanPreferencesKey("story_ai_recap")
     private val storyNotesKey = stringPreferencesKey("story_notes_mode")
     private val aiUsageKey = stringPreferencesKey("ai_usage")
@@ -55,6 +58,24 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
     suspend fun setStoryIndex(value: Boolean) = put(storyIndexKey, value)
 
     suspend fun setRecapAfterHours(value: Int) = put(recapAfterHoursKey, value)
+
+    /** "Back after a break": after this many days away, the recap opens by itself (0 = off). */
+    val recapLongBreakDays: StateFlow<Int> = state { it[recapLongBreakKey] ?: 14 }
+
+    suspend fun setRecapLongBreakDays(value: Int) = put(recapLongBreakKey, value.coerceAtLeast(0))
+
+    /** Titles (`sourceId` + NUL + `titleId`) whose recap is neither offered nor opened by itself. */
+    val recapMutedTitles: StateFlow<Set<String>> = state { it[recapMutedKey].orEmpty() }
+
+    suspend fun setRecapMuted(sourceId: String, titleId: String, muted: Boolean) {
+        val key = recapTitleKey(sourceId, titleId)
+        context.appDataStore.edit {
+            val now = it[recapMutedKey].orEmpty()
+            it[recapMutedKey] = if (muted) now + key else now - key
+        }
+    }
+
+    fun recapTitleKey(sourceId: String, titleId: String) = "$sourceId\u0000$titleId"
 
     /**
      * AI story notes: read chapters get a digest, the names in them and a fact about each from the

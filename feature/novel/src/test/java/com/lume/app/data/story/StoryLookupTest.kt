@@ -188,4 +188,24 @@ class StoryLookupTest {
     fun recapOfNothingIsEmpty() {
         assertEquals(emptyList<RecapParagraph>(), recapBlocks(emptyList(), 0, 0f, emptyList()))
     }
+
+    @Test
+    fun recapNamesLatestFirstWithAliases() {
+        val entries = listOf(
+            "Lin Feng" to listOf("Feng"),
+            "Azure City" to emptyList(),
+            "Mei" to emptyList(),
+            "Ghost" to emptyList(),
+        )
+        val texts = listOf("Lin Feng left Azure City.", "Later, Feng met someone.", "Meiling waved.")
+        // "Mei" (short) doesn't match inside "Meiling"; Ghost never comes up.
+        assertEquals(listOf("Lin Feng", "Azure City"), recapNames(texts, entries))
+    }
+
+    @Test
+    fun recapNamesMatchInflectedForms() {
+        val entries = listOf("Иван" to emptyList<String>(), "Ли" to emptyList())
+        assertEquals(listOf("Иван"), recapNames(listOf("Они ждали Ивана у ворот. Лиса спала."), entries))
+        assertEquals(emptyList<String>(), recapNames(emptyList(), entries))
+    }
 }

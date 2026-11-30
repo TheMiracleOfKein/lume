@@ -263,3 +263,26 @@ fun recapBlocks(
     }
     return picked.asReversed()
 }
+
+/**
+ * The codex names that come up in [texts] (what was read before the spot, oldest first), the
+ * latest-mentioned first, at most [max]. [entries] are names with their other spellings; a name
+ * shows as its main form. Whole words, any case; a name of 4+ letters may carry a short ending,
+ * so inflected forms (Russian "Ивана" for "Иван") count.
+ */
+fun recapNames(texts: List<String>, entries: List<Pair<String, List<String>>>, max: Int = 8): List<String> {
+    if (texts.isEmpty() || entries.isEmpty()) return emptyList()
+    val joined = texts.joinToString("\n")
+    val lastSeen = entries.mapNotNull { (name, aliases) ->
+        val at = (listOf(name) + aliases)
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .maxOfOrNull { spelling ->
+                val ending = if (spelling.length >= 4) "\\p{L}{0,3}" else ""
+                Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(spelling) + ending + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+                    .findAll(joined).lastOrNull()?.range?.first ?: -1
+            } ?: -1
+        if (at < 0) null else name to at
+    }
+    return lastSeen.sortedByDescending { it.second }.map { it.first }.distinct().take(max)
+}

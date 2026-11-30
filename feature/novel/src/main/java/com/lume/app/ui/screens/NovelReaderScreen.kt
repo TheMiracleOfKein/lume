@@ -481,6 +481,7 @@ fun NovelReaderScreen(
     }
     vm.recap?.let { paragraphs ->
         val sheetState = rememberEasyDismissSheetState()
+        val recapMuted by vm.recapMutedTitles.collectAsStateWithLifecycle()
         // Reading on (the position moved) closes it too.
         LaunchedEffect(paragraphs) {
             val at = vm.currentBlock
@@ -496,6 +497,10 @@ fun NovelReaderScreen(
                     vm.dismissRecap()
                     nav.navigate(Routes.settingsPage(SettingsPage.Ai.key))
                 }.takeIf { vm.aiRecapNeedsSetup },
+                names = vm.recapNames,
+                awayDays = vm.recapAwayDays,
+                muted = vm.recapTitleKey in recapMuted,
+                onMutedChange = vm::setRecapMuted,
             )
         }
     }
