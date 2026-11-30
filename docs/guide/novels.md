@@ -9,6 +9,7 @@ What you get in Ranobe mode:
 - **Read aloud** with any text-to-speech engine on the phone, screen off included.
 - **Translation** of chapters (English ↔ Russian): Google, DeepL, an AI service with your key, or offline on the phone. See [Translation and AI](translation-and-ai.md).
 - **Name lookup and codex**: long-press a name to see who it is, without spoilers.
+- **Saved words**: the lookup translates the pressed word; save it with its sentence and export the list for Anki.
 - **"Previously…"**: a recap of where you stopped when you come back after a break.
 - **Trackers**: novel lists on AniList, MyAnimeList and Shikimori.
 
@@ -100,6 +101,17 @@ Names of several words ("Lin Feng") are picked up whole, and you can edit the se
 - **Codex.** Save a name from the sheet with its kind (character, place, group, item, term), other spellings and a note. Each title has its own codex screen (book icon in the top bar): search, sort, add, edit and delete. The codex is part of backups.
 
 With an AI service set up, story notes can fill the codex for you and write short summaries; see [AI story notes and the codex](translation-and-ai.md#previously-ai-story-notes-and-the-codex).
+
+### Saved words
+
+The lookup sheet also translates the pressed word with your translation engine (offline add-on, Google or DeepL; AI chat models are left out, one word isn't worth a paid request). **Save word** keeps it with the sentence it stands in. In a translated chapter the word is translated back into the original language.
+
+**Saved words** (in the sheet's ⋮ menu) lists them for this title or for **All titles**, newest first, with the translation and sentence; the bin icon removes one. **Export** shares the list:
+
+- **For Anki (TSV)**: a tab-separated file with the word, translation, sentence (the word in bold) and title. In Anki use **File → Import**; the separator and columns are set by the file.
+- **As CSV**: the same columns for spreadsheets.
+
+Saved words are part of backups and sync. Not there yet: imported dictionaries (StarDict, Yomitan) and a direct `.apkg` file.
 
 ## "Previously…"
 

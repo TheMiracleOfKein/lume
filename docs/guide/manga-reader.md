@@ -14,7 +14,8 @@ You can change the mode for one title only with **Save for this title**.
 
 Tap the middle of the screen to show or hide the controls.
 
-- Top bar: back, the title, a button that turns **Guided panel view** on or off, add to or remove from library, **This page** (**Share page**, **Save page to Pictures**) and the settings button.
+- Top bar: back, the title, a button that turns **Guided panel view** on or off, add to or remove from library, **This page** (**Share page**, **Share panel**, **Save page to Pictures**) and the settings button.
+- **Share panel** shows the page with its panels outlined. Tap a panel, or drag the corners (or the whole box) to crop by hand, then **Share** or **Save**. The crop is cut from the full-size page and shared with the title, chapter and a link to it.
 - Bottom bar: a page slider, previous and next chapter, the chapter list, **Bookmark this spot** (hold for the list) and the settings button. In webtoon mode there is also **Start auto-scroll** / **Stop auto-scroll**.
 - Paged modes: tap the left or right third to turn pages (**Tap left / right edge to turn pages**). Volume keys can turn pages too.
 - Webtoon mode: you can scroll with taps if you turn on **Tap zones in webtoon mode**: the top third goes back, the bottom third goes on.
