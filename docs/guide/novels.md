@@ -117,6 +117,8 @@ Saved words are part of backups and sync. Not there yet: imported dictionaries (
 
 When you come back to a title after a break (**Settings → Reader → "Previously…" recap**: 6 hours, 1 day or 3 days, or off), a small **Back after a break. Recall where you stopped?** bar offers **Recap**. It shows the last paragraphs before your spot. The ⟲ button in the top bar shows it any time. With AI story notes on, it also has **The story so far**.
 
+After a long break (**Settings → Reader → Open the recap by itself**: 7, 14 or 30 days, or off; 14 by default) the recap opens on its own. It says how long you were away and lists the codex names that come up just before your spot. **Don't show for this title** turns the recap off for that title. The ⟲ button still shows it, and the same button there turns it back on.
+
 ## Read aloud
 
 The headphones button on the bottom bar reads the chapter aloud with Android's own text-to-speech, starting at the text on screen. When the chapter ends, it goes on with the next one.

@@ -19,6 +19,8 @@ Open **Menu → Downloads** to see the queue. Novel chapters download the same w
 
 Set **Download new chapters** to **Subscribed** and ring the bell on a title: only those titles download new chapters during library checks. **All titles** downloads for everything in the library. **Off** (default) downloads nothing by itself. **Delete after reading** removes a chapter's download once you finish it and close the reader.
 
+**Keep chapters ahead** keeps the next unread chapters downloaded, for reading offline: pick 1, 2, 3, 5 or 10 and it covers the titles you read lately (the last ten in Continue reading). A title can have its own count on its page (**Default**, **Off** or a number). Finishing a chapter queues the next one, and library checks fill in what's missing. With **Only on Wi-Fi** (on by default) nothing is queued on mobile data. Together with **Delete after reading**, the phone keeps only the chapters ahead of you.
+
 ## Sending to a nearby device
 
 You can send downloaded chapters to another phone with Lume, without a server.

@@ -2,7 +2,7 @@
 
 This page follows **Settings** from top to bottom. A search field (**Search settings**) at the top finds any setting by name or keyword and opens its page. Defaults are for a fresh install. Settings that appear only in some cases say so.
 
-The Settings screen lists, in this order: **Appearance**, **Reader**, **AI and translation** (Ranobe mode), **Library and updates**, **Downloads** (Manga mode), **Sources and search**, **Trackers**, **Sync**, **Backup and restore**, **Privacy**, **Network and storage**, **About and licenses**.
+The Settings screen lists, in this order: **Appearance**, **Reader**, **AI and translation** (Ranobe mode), **Library and updates**, **Downloads** (in Ranobe mode without the image-only options), **Sources and search**, **Trackers**, **Sync**, **Backup and restore**, **Privacy**, **Network and storage**, **About and licenses**.
 
 Settings follow the mode you're in. In Manga mode, **Reader** has the page reader's settings; in Ranobe mode, the text reader's.
 
@@ -92,6 +92,7 @@ The text reader's defaults. The same options are in the reader's settings panel;
 | *Story* | | |
 | **Story index** | Keeps the text of chapters you read or download on the phone, so a long-pressed name can be looked up offline. Nothing is stored in incognito. | On |
 | **"Previously…" recap** | After a break of 6 hours, 1 day or 3 days, the reader offers a recap of the last paragraphs before your spot. **Off** turns it off. | 1 day |
+| **Open the recap by itself** | After a break of 7, 14 or 30 days, the recap opens on its own, with the story so far and the names from where you stopped. **Off** turns it off. | 14 days |
 | **AI story notes** | **Off**, **After each chapter** or **When needed**. The active AI service writes a summary of each chapter, adds the names in it to the codex, and gives the recap **The story so far**. See [Translation and AI](translation-and-ai.md#previously-ai-story-notes-and-the-codex). | Off |
 | **Clear story index** | Deletes the index and the chapter summaries. Shows how much space they use. | n/a |
 
@@ -149,6 +150,7 @@ Shown in Ranobe mode. See [Setting up an AI service](translation-and-ai.md#setti
 | --- | --- | --- |
 | **Download only on Wi-Fi** | Downloads wait for Wi-Fi. | Off |
 | **Download new chapters** | **Off**, **All titles** or **Subscribed** (titles with the bell). Library checks queue the chapters they find. | Off |
+| **Keep chapters ahead** | The next 1, 2, 3, 5 or 10 unread chapters of the titles you read lately stay downloaded. A title's page can set its own count. **Only on Wi-Fi** queues them only on Wi-Fi. | Off (Wi-Fi only: on) |
 | **Delete after reading** | Chapters you finish lose their download when you close the reader. | Off |
 | **Save as CBZ** | One archive per chapter, with `ComicInfo.xml`. | Off |
 | **Pages downloaded at once** | 1 to 4. More is faster, but some sites slow down or block quick downloads. | 2 |
