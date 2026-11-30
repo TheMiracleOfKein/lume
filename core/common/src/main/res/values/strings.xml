@@ -970,6 +970,30 @@
     <string name="reader_loaded_from">The chapter didn\'t load from its source; it came from %s</string>
     <string name="notif_library_updates_first_on">%1$s · first on %2$s</string>
     <string name="updates_first_on">%1$s · first on %2$s</string>
+    <plurals name="forecast_next_in">
+        <item quantity="one">Next chapter in ~%d day</item>
+        <item quantity="other">Next chapter in ~%d days</item>
+    </plurals>
+    <string name="forecast_next_today">Next chapter expected today</string>
+    <string name="forecast_next_tomorrow">Next chapter expected tomorrow</string>
+    <string name="forecast_late">Next chapter is late</string>
+    <string name="forecast_daily">usually daily</string>
+    <plurals name="forecast_every">
+        <item quantity="one">usually every %d day</item>
+        <item quantity="other">usually every %d days</item>
+    </plurals>
+    <string name="forecast_weekday_1">usually on Mondays</string>
+    <string name="forecast_weekday_2">usually on Tuesdays</string>
+    <string name="forecast_weekday_3">usually on Wednesdays</string>
+    <string name="forecast_weekday_4">usually on Thursdays</string>
+    <string name="forecast_weekday_5">usually on Fridays</string>
+    <string name="forecast_weekday_6">usually on Saturdays</string>
+    <string name="forecast_weekday_7">usually on Sundays</string>
+    <string name="forecast_joined">%1$s · %2$s</string>
+    <plurals name="forecast_hiatus">
+        <item quantity="one">No new chapters for %d month (likely on hiatus)</item>
+        <item quantity="other">No new chapters for %d months (likely on hiatus)</item>
+    </plurals>
     <string name="settings_find_other_sources">Find titles on other sources</string>
     <string name="settings_find_other_sources_hint">When you add a title, Lume looks for it on your other sources and suggests linking them</string>
     <string name="widget_continue_label">Continue reading</string>
@@ -1228,6 +1252,14 @@
     <!-- Reader quick wins (v0.7) -->
     <string name="reader_page_menu">This page</string>
     <string name="reader_page_share">Share page</string>
+    <string name="reader_panel_share">Share panel</string>
+    <string name="panel_share_title">Share a panel</string>
+    <string name="panel_share_hint">Tap a panel, or drag the corners of the box</string>
+    <string name="panel_share_hint_no_panels">Drag the corners of the box to crop</string>
+    <string name="panel_share_whole_page">Whole page</string>
+    <string name="panel_share_save">Save</string>
+    <string name="panel_share_send">Share</string>
+    <string name="panel_share_text">%1$s, %2$s — via Lume</string>
     <string name="reader_page_save">Save page to Pictures</string>
     <string name="reader_translation">Translation</string>
     <string name="reader_translation_switch">Translation: %1$s. Change translation</string>
@@ -1618,4 +1650,22 @@
     <string name="recap_offer_show">Recap</string>
     <string name="recap_ai_needs_setup">The AI summary needs an AI service with a key.</string>
     <string name="recap_empty">Nothing to recall yet: you are at the start.</string>
+    <string name="words_title">Saved words</string>
+    <string name="words_open">Saved words</string>
+    <string name="words_save">Save word</string>
+    <string name="words_saved">Saved ✓</string>
+    <string name="words_translating">Translating…</string>
+    <string name="words_no_translation">No translation</string>
+    <string name="words_pick_engine">Pick a translation engine to see translations</string>
+    <string name="words_this_title">This title</string>
+    <string name="words_all_titles">All titles</string>
+    <string name="words_empty">No saved words yet. Long-press a word in the reader and tap “Save word”.</string>
+    <plurals name="words_count">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+    <string name="words_export">Export</string>
+    <string name="words_export_anki">For Anki (TSV)</string>
+    <string name="words_export_csv">As CSV</string>
+    <string name="words_remove">Remove word</string>
 </resources>

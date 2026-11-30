@@ -8,6 +8,9 @@ import com.lume.app.R
 import com.lume.app.data.backup.ChapterProgressDto
 import com.lume.app.data.backup.ChapterReadDto
 import com.lume.app.data.backup.GlossaryTermDto
+import com.lume.app.data.backup.SavedWordDto
+import com.lume.app.data.backup.toDto
+import com.lume.app.data.backup.toEntity
 import com.lume.app.data.backup.PageBookmarkDto
 import com.lume.app.data.backup.ProgressEntityDto
 import com.lume.app.data.backup.SourcePackDto
@@ -296,6 +299,9 @@ class SyncRepository(
                     GlossaryTermDto(it.sourceId, it.titleId, it.source, it.target, it.updatedAt, it.status, it.kind),
                 )
             },
+            SAVED_WORDS to dao.allSavedWords().associate {
+                key(it.sourceId, it.titleId, it.word) to encode(SavedWordDto.serializer(), it.toDto())
+            },
             SOURCE_PACKS to dao.allSourcePacks().associate {
                 it.id to encode(SourcePackDto.serializer(), SourcePackDto(it.id, it.json, it.installedAt))
             },
@@ -453,6 +459,10 @@ class SyncRepository(
                 }
                 is SyncChange.Remove -> parts(change.key).let { (s, t, term) -> dao.deleteGlossaryTerm(s, t, term) }
             } }
+            for (change in byCollection[SAVED_WORDS].orEmpty()) guarded(change) { when (change) {
+                is SyncChange.Put -> dao.upsertSavedWord(decode(SavedWordDto.serializer(), change.data).toEntity())
+                is SyncChange.Remove -> parts(change.key).let { (s, t, word) -> dao.deleteSavedWord(s, t, word) }
+            } }
         }
         return failed.toList()
     }
@@ -485,6 +495,7 @@ class SyncRepository(
         const val TITLE_PREFS = "title_prefs"
         const val SOURCE_PACKS = "source_packs"
         const val GLOSSARY = "glossary_terms"
+        const val SAVED_WORDS = "saved_words"
 
         private const val SEP = '\u001f'
 

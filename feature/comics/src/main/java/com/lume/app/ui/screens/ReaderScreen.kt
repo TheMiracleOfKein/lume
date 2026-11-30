@@ -249,6 +249,9 @@ fun ReaderScreen(
             ?.let { (bytes, ext) -> Triple(bytes, ext, pageFileName(vm.titleName, chapter.title, vm.currentPageIndex)) }
     }
 
+    var panelShare by remember { mutableStateOf<PanelSharePage?>(null) }
+    val panelCaption = stringResource(R.string.panel_share_text, vm.titleName, vm.currentChapter?.title.orEmpty())
+
     // Android 9 and older: saving goes through the file picker, so no storage permission is needed.
     var pendingSave by remember { mutableStateOf<ByteArray?>(null) }
     val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/*")) { uri ->
@@ -266,31 +269,50 @@ fun ReaderScreen(
         }
     }
 
+    suspend fun shareImage(bytes: ByteArray, ext: String, name: String, caption: String) {
+        val file = runCatching {
+            withContext(Dispatchers.IO) {
+                val dir = File(context.cacheDir, ReadingLists.SHARED_DIR).apply { mkdirs() }
+                File(dir, "page.$ext").apply { writeBytes(bytes) }
+            }
+        }.getOrNull() ?: return
+        // The link lets whoever gets the page find the chapter.
+        val link = vm.currentChapter?.url?.takeIf { it.startsWith("http") }
+        shareFile(context, file, mimeOf(ext), name, text = listOfNotNull(caption, link).joinToString("\n"))
+    }
+
+    suspend fun saveImage(bytes: ByteArray, ext: String, name: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val ok = runCatching { savePageToPictures(context, bytes, ext, name) }.isSuccess
+            snackbar.showSnackbar(if (ok) pageSaved else pageFailed, duration = SnackbarDuration.Short)
+        } else {
+            pendingSave = bytes
+            saveAs.launch("$name.$ext")
+        }
+    }
+
     fun sharePage() {
         scope.launch {
             val (bytes, ext, name) = currentPage() ?: return@launch
-            val file = runCatching {
-                withContext(Dispatchers.IO) {
-                    val dir = File(context.cacheDir, ReadingLists.SHARED_DIR).apply { mkdirs() }
-                    File(dir, "page.$ext").apply { writeBytes(bytes) }
-                }
-            }.getOrNull() ?: return@launch
-            // The link lets whoever gets the page find the chapter.
-            val link = vm.currentChapter?.url?.takeIf { it.startsWith("http") }
-            shareFile(context, file, mimeOf(ext), name, text = listOfNotNull(name, link).joinToString("\n"))
+            shareImage(bytes, ext, name, caption = name)
         }
     }
 
     fun savePage() {
         scope.launch {
             val (bytes, ext, name) = currentPage() ?: return@launch
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val ok = runCatching { savePageToPictures(context, bytes, ext, name) }.isSuccess
-                snackbar.showSnackbar(if (ok) pageSaved else pageFailed, duration = SnackbarDuration.Short)
-            } else {
-                pendingSave = bytes
-                saveAs.launch("$name.$ext")
-            }
+            saveImage(bytes, ext, name)
+        }
+    }
+
+    fun sharePanel() {
+        scope.launch {
+            val url = vm.loaded.firstOrNull { chapterIdsMatch(it.chapter.id, vm.currentChapterId) }
+                ?.pages?.getOrNull(vm.currentPageIndex)?.imageUrl ?: return@launch
+            val (bytes, ext, name) = currentPage() ?: return@launch
+            // Panels are a help, not a must: without them the box is dragged by hand.
+            val layout = runCatching { container.pageAnalyzer.analyze(url) }.getOrNull()
+            panelShare = PanelSharePage(bytes, ext, name, layout)
         }
     }
 
@@ -395,6 +417,7 @@ fun ReaderScreen(
                             onToggleLibrary = vm::toggleLibrary,
                             onSettings = { settingsOpen = true },
                             onSharePage = ::sharePage,
+                            onSharePanel = ::sharePanel,
                             onSavePage = ::savePage,
                             guidedPanels = settings.guidedPanels.takeIf { settings.mode != ReaderMode.Webtoon },
                             onToggleGuidedPanels = { vm.updateSettings(settings.copy(guidedPanels = !settings.guidedPanels), commit = true) },
@@ -532,6 +555,21 @@ fun ReaderScreen(
             // The reader's own host sits behind the sheet; this one shows the same state (Undo) above it.
             SnackbarHost(snackbar)
         }
+    }
+
+    panelShare?.let { page ->
+        PanelShareDialog(
+            page = page,
+            onDismiss = { panelShare = null },
+            onShare = { bytes, ext ->
+                panelShare = null
+                scope.launch { shareImage(bytes, ext, page.name, caption = panelCaption) }
+            },
+            onSave = { bytes, ext ->
+                panelShare = null
+                scope.launch { saveImage(bytes, ext, "${page.name} - panel") }
+            },
+        )
     }
 
     noteFor?.let { id ->

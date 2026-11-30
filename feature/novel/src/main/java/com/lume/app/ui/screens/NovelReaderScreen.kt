@@ -465,6 +465,16 @@ fun NovelReaderScreen(
                     nav.navigate(codexRoute(sourceId, titleId, vm.titleName))
                 },
                 onRebuild = vm::rebuildIndexForTitle,
+                word = vm.wordPart,
+                onToggleSaveWord = vm::toggleSaveWord,
+                onSavedWords = {
+                    vm.dismissLookup()
+                    nav.navigate(wordsRoute(sourceId, titleId, vm.titleName))
+                },
+                onPickEngine = {
+                    vm.dismissLookup()
+                    nav.navigate(Routes.settingsPage(SettingsPage.Ai.key))
+                },
             )
         }
     }

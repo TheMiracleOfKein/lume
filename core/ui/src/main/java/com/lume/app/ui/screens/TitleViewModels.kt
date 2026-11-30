@@ -35,8 +35,12 @@ import com.lume.app.domain.allNames
 import com.lume.app.domain.sameNamed
 import com.lume.app.domain.SearchPick
 import com.lume.app.domain.pickSearchResult
+import com.lume.app.domain.ReleaseForecast
+import com.lume.app.domain.ReleaseForecasts
 import com.lume.app.ui.nav.Routes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Job
@@ -168,6 +172,23 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
     /** Set after the title moved to another main source; the screen opens it. */
     var movedTo by mutableStateOf<Pair<String, String>?>(null)
         private set
+
+    /** "Next chapter in ~3 days" or "likely on hiatus", from the chapter dates; null when unclear. */
+    var forecast by mutableStateOf<ReleaseForecast?>(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            snapshotFlow { chapters to details?.status }
+                .distinctUntilChanged()
+                .collectLatest { (list, status) ->
+                    val discovered = dao.libraryChapters(sourceId, titleId).mapNotNull { it.discoveredAt }
+                    forecast = withContext(Dispatchers.Default) {
+                        ReleaseForecasts.forecast(ReleaseForecasts.datesFor(list, discovered, status), System.currentTimeMillis())
+                    }
+                }
+        }
+    }
 
     private var findJob: Job? = null
 

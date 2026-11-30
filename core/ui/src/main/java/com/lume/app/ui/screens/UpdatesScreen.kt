@@ -60,7 +60,9 @@ import com.lume.app.R
 import com.lume.app.data.downloads.DownloadQueue
 import com.lume.app.data.db.UpdateRow
 import com.lume.app.domain.LinkedChapterId
+import com.lume.app.domain.ReleaseForecast
 import com.lume.app.ui.components.CoverImage
+import com.lume.app.ui.components.releaseForecastText
 import com.lume.app.ui.components.LocalShellBottomPadding
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.nav.Routes
@@ -93,7 +95,12 @@ fun UpdatesScreen(nav: NavHostController) {
     val downloaded by vm.downloaded.collectAsState()
     val queued by vm.queued.collectAsState()
     val watched by vm.watchedCount.collectAsState()
+    val forecasts by vm.forecasts.collectAsState()
     val groups = remember(updates) { updates.groupBy { startOfDay(it.discoveredAt) }.toList() }
+    // The forecast shows once per title, on its newest row.
+    val newestRows = remember(updates) {
+        updates.distinctBy { it.sourceId to it.titleId }.mapTo(HashSet()) { "${it.sourceId}\u0000${it.titleId}\u0000${it.chapterId}" }
+    }
 
     Column(
         modifier = Modifier
@@ -202,6 +209,7 @@ fun UpdatesScreen(nav: NavHostController) {
                                 firstOn = LinkedChapterId.decode(row.chapterId)?.sourceId?.let { id ->
                                     container.sources.sourceById(id)?.manifest?.name ?: id
                                 },
+                                forecast = if (key in newestRows) forecasts["${row.sourceId}\u0000${row.titleId}"] else null,
                                 downloaded = key in downloaded,
                                 queued = key in queued,
                                 onOpen = { nav.openReader(row.sourceId, row.titleId, row.chapterId) },
@@ -224,6 +232,7 @@ fun UpdatesScreen(nav: NavHostController) {
 private fun UpdateRowItem(
     row: UpdateRow,
     firstOn: String?,
+    forecast: ReleaseForecast?,
     downloaded: Boolean,
     queued: Boolean,
     onOpen: () -> Unit,
@@ -261,6 +270,15 @@ private fun UpdateRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                forecast?.let {
+                    Text(
+                        releaseForecastText(it),
+                        color = AppColors.textTertiary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (row.read) {
                 Icon(

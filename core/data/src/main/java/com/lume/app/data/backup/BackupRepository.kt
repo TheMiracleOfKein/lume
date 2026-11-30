@@ -13,6 +13,7 @@ import com.lume.app.data.db.ChapterDigestEntity
 import com.lume.app.data.db.CodexEntryEntity
 import com.lume.app.data.db.CodexFactEntity
 import com.lume.app.data.db.CodexRelationEntity
+import com.lume.app.data.db.SavedWordEntity
 import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.data.db.ReadingSessionEntity
 import com.lume.app.data.db.ProgressEntity
@@ -51,7 +52,7 @@ import java.util.Locale
  * version 6 adds the per-title translation language and glossary; version 7 adds the codex;
  * version 8 adds glossary term status and kind (AI suggestions) and the per-title style note;
  * version 9 adds AI story knowledge: codex entry origin, first chapter and summary, chapter
- * digests, facts per name and chapter, and relations.
+ * digests, facts per name and chapter, and relations; version 10 adds saved words.
  * Older files still load: the new lists default to empty.
  */
 @OptIn(ExperimentalSerializationApi::class)
@@ -77,9 +78,10 @@ data class BackupPayload(
     val chapterDigests: List<ChapterDigestDto> = emptyList(),
     val codexFacts: List<CodexFactDto> = emptyList(),
     val codexRelations: List<CodexRelationDto> = emptyList(),
+    val savedWords: List<SavedWordDto> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_VERSION = 9
+        const val CURRENT_VERSION = 10
 
         val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
@@ -271,6 +273,21 @@ data class CodexFactDto(
     val lang: String,
     val text: String,
     val origin: String = "",
+    val createdAt: Long = 0L,
+)
+
+/** A word saved from the novel reader's lookup (version 10). */
+@Serializable
+data class SavedWordDto(
+    val sourceId: String,
+    val titleId: String,
+    val word: String,
+    val lemma: String = "",
+    val titleName: String = "",
+    val chapterId: String = "",
+    val sentence: String = "",
+    val translation: String? = null,
+    val lang: String? = null,
     val createdAt: Long = 0L,
 )
 
@@ -521,6 +538,7 @@ class BackupRepository(
             codexRelations = dao.allRelations().map {
                 CodexRelationDto(it.sourceId, it.titleId, it.fromName, it.toName, it.label, it.upToChapterId, it.origin, it.createdAt)
             },
+            savedWords = dao.allSavedWords().map { it.toDto() },
         )
         return json.encodeToString(payload)
     }
@@ -958,6 +976,8 @@ class BackupRepository(
                 )
             }
         }
+        // Saved words: the file's copy of a word replaces the phone's.
+        payload.savedWords.filter { it.word.isNotBlank() }.forEach { dao.upsertSavedWord(it.toEntity()) }
         for (l in payload.trackerLinks) {
             dao.upsertTrackerLink(
                 TrackerLinkEntity(
@@ -1013,3 +1033,18 @@ internal fun java.io.InputStream.readCapped(max: Long): ByteArray {
     }
     return out.toByteArray()
 }
+
+fun SavedWordEntity.toDto() = SavedWordDto(sourceId, titleId, word, lemma, titleName, chapterId, sentence, translation, lang, createdAt)
+
+fun SavedWordDto.toEntity() = SavedWordEntity(
+    sourceId = sourceId,
+    titleId = titleId,
+    word = word,
+    lemma = lemma.ifBlank { word },
+    titleName = titleName,
+    chapterId = chapterId,
+    sentence = sentence,
+    translation = translation,
+    lang = lang,
+    createdAt = createdAt,
+)

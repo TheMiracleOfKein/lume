@@ -155,6 +155,29 @@ class ReaderTranslation(
         return TranslationRoute(provider, from, to)
     }
 
+    /**
+     * A short translation of [text] (a looked-up word) with the app's engine: into the title's
+     * target language, or back into the original when [shownTranslated]. Null when no engine can
+     * do it here (none picked, AI chat models, a missing pack) or the request failed. AI models
+     * are left out: one word isn't worth a paid request.
+     */
+    suspend fun translateWord(text: String, shownTranslated: Boolean): String? {
+        val original = sourceLanguage ?: return null
+        val other = target ?: targets.firstOrNull() ?: return null
+        val (from, to) = if (shownTranslated) other to original else original to other
+        val provider = when (engine) {
+            TranslationEngine.Offline -> AddonProvider.pairFor(from, to)?.takeIf { TranslateAddon.isReady(it) }?.let { AddonProvider(app.app, it) }
+            TranslationEngine.Google -> GoogleProvider(app.http.okHttp)
+            TranslationEngine.DeepL -> app.prefs.deeplKey.value?.takeIf { it.isNotBlank() }?.let { DeepLProvider(app.http.okHttp, it) }
+            TranslationEngine.Llm, null -> null
+        } ?: return null
+        val escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val out = runCatching { provider.translate(from, to, listOf(escaped)).firstOrNull() }
+            .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+            ?: return null
+        return org.jsoup.parser.Parser.unescapeEntities(out.replace(Regex("<[^>]+>"), ""), false).trim().takeIf { it.isNotEmpty() }
+    }
+
     /** The reading order of the title's chapters (id to place), for story notes; set by the reader. */
     var chapterOrder: () -> Map<String, Int> = { emptyMap() }
 

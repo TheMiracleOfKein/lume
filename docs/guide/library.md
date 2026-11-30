@@ -14,7 +14,7 @@ Categories are tabs in the Library. Open **Settings → Library and updates → 
 
 ## Updates
 
-**Updates** lists new chapters from the whole library, grouped by day (**Today**, **Yesterday**, …). Each entry shows which source published it first. Pull down, or tap **Update now**, to check. A line shows when the last check ran and how many titles failed.
+**Updates** lists new chapters from the whole library, grouped by day (**Today**, **Yesterday**, …). Each entry shows which source published it first. The newest entry of a title also shows its release forecast (**Next chapter in ~3 days**, **likely on hiatus**), the same as on the [title screen](title-screen.md). Pull down, or tap **Update now**, to check. A line shows when the last check ran and how many titles failed.
 
 Background checks are set in [Library and updates](settings.md#library-and-updates). Lume checks titles with the bell first (up to 20); if none has a bell, it checks the 20 you read last. Titles with **Skip automatic updates** on (on the title screen) and titles in switched-off categories are skipped; Refreshing the title on its own screen still checks it.
 

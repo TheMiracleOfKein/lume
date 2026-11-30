@@ -55,4 +55,20 @@ val NovelScreens = ContentScreens { graph, nav ->
             titleName = args?.getString("name").orEmpty(),
         )
     }
+    graph.screen(
+        WORDS_ROUTE,
+        arguments = listOf(
+            navArgument("sourceId") { type = NavType.StringType; defaultValue = "" },
+            navArgument("titleId") { type = NavType.StringType; defaultValue = "" },
+            navArgument("name") { type = NavType.StringType; defaultValue = "" },
+        ),
+    ) { entry ->
+        val args = entry.arguments
+        WordsScreen(
+            nav = nav,
+            sourceId = args?.getString("sourceId").orEmpty(),
+            titleId = args?.getString("titleId").orEmpty(),
+            titleName = args?.getString("name").orEmpty(),
+        )
+    }
 }

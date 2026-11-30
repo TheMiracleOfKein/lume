@@ -29,7 +29,7 @@ loads one saved sample file per version from `core/data/src/test/resources/backu
 
 | Field | Type | Since | Notes |
 | --- | --- | --- | --- |
-| `version` | int | 1 | Format version, currently **7**. Always written since v0.9.10; files from before that often leave it out, and a missing value reads as the current version. |
+| `version` | int | 1 | Format version, currently **10**. Always written since v0.9.10; files from before that often leave it out, and a missing value reads as the current version. |
 | `createdAt` | long | 1 | When the backup was made, in milliseconds since 1970 (UTC). Always written since v0.9.10. |
 | `bookmarks` | list | 1 | Titles in the library. |
 | `progress` | list | 1 | The "Continue" point of each title. |
@@ -48,6 +48,7 @@ loads one saved sample file per version from `core/data/src/test/resources/backu
 | `chapterDigests` | list | 9 | AI summaries of read chapters (story notes). |
 | `codexFacts` | list | 9 | What each chapter showed about a name (story notes). |
 | `codexRelations` | list | 9 | Relations between codex names, as the AI saw them up to a chapter. |
+| `savedWords` | list | 10 | Words saved from the novel reader's lookup, for learning. |
 
 Every list may be missing or empty. A title is always named by `sourceId` (Lume's source id, for
 example `mangadex`) and `titleId` (the source's own id for the title). A chapter adds `chapterId`.
@@ -133,6 +134,11 @@ chapter text behind story lookup is not backed up: it is rebuilt as chapters are
   `origin?` (`""`; `notes:…` from story notes, `llm:…` from a summary), `createdAt?` (0). Restoring
   adds the ones the phone doesn't have.
 
+**`savedWords`** (version 10): `sourceId`, `titleId`, `word` (lower case; one per word and
+title), `lemma?` (the word), `titleName?` (`""`), `chapterId?` (`""`), `sentence?` (`""`, where the
+word was met), `translation?` (null), `lang?` (null, the title's language), `createdAt?` (0).
+Restoring replaces the phone's copy of the same word.
+
 ## Example
 
 A small version 7 file:
@@ -163,6 +169,7 @@ A small version 7 file:
 | 7 | v1.8.0 | `codexEntries` |
 | 8 | v1.9.0 | `glossaryTerms.status`, `glossaryTerms.kind`, `titlePrefs.translateStyle` |
 | 9 | v1.12.0 | `codexEntries.origin`, `firstChapterId` and summary fields, `chapterDigests`, `codexFacts`, `codexRelations` |
+| 10 | v1.20.0 | `savedWords` |
 
 Some optional fields inside the lists (for example `titlePrefs.branch`, `showDuplicates` and
 `autoDownload`) came between version bumps. Following rule 1, older files without them load with

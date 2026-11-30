@@ -7,6 +7,7 @@ Tap a title to open it. At the top are buttons to open it in the browser, share 
 - **Read** or **Continue**, the wide button at the bottom of the screen, opens the next unread chapter, or the spot where you stopped.
 - **Chapter list** opens the chapters. Tap one to read. Long-press to select several, then use **Mark as read**, **Mark as unread**, **Mark previous as read**, **Download** or **Delete download**. The top bar has a download menu (**Download unread**, **Next N unread**, **Delete downloaded chapters**), a sort button (**Oldest first** or **Newest first**) and **Filter and sort** (**Unread**, **Read**, **With page bookmarks**). When a source has several translation teams, pick one or choose **Show all copies**.
 - **Description**, status, author, artist and score are shown when the source has them. Genres open a catalogue filtered by that genre.
+- **Release forecast.** Under the header, a line like **Next chapter in ~3 days · usually on Fridays** or **No new chapters for 4 months (likely on hiatus)**. It comes from the chapter dates the source gives (or, for library titles, from when update checks found the chapters), and shows only when releases are regular. Completed titles get none.
 - **Bookmarks** lists your page bookmarks with the panel you marked.
 
 ## Linking several sources

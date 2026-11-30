@@ -991,6 +991,36 @@
     <string name="reader_loaded_from">Глава не загрузилась со своего источника и открыта с %s</string>
     <string name="notif_library_updates_first_on">%1$s · раньше всех на %2$s</string>
     <string name="updates_first_on">%1$s · раньше всех на %2$s</string>
+    <plurals name="forecast_next_in">
+        <item quantity="one">Следующая глава через ~%d день</item>
+        <item quantity="few">Следующая глава через ~%d дня</item>
+        <item quantity="many">Следующая глава через ~%d дней</item>
+        <item quantity="other">Следующая глава через ~%d дня</item>
+    </plurals>
+    <string name="forecast_next_today">Следующая глава ожидается сегодня</string>
+    <string name="forecast_next_tomorrow">Следующая глава ожидается завтра</string>
+    <string name="forecast_late">Следующая глава задерживается</string>
+    <string name="forecast_daily">обычно каждый день</string>
+    <plurals name="forecast_every">
+        <item quantity="one">обычно раз в %d день</item>
+        <item quantity="few">обычно раз в %d дня</item>
+        <item quantity="many">обычно раз в %d дней</item>
+        <item quantity="other">обычно раз в %d дня</item>
+    </plurals>
+    <string name="forecast_weekday_1">обычно по понедельникам</string>
+    <string name="forecast_weekday_2">обычно по вторникам</string>
+    <string name="forecast_weekday_3">обычно по средам</string>
+    <string name="forecast_weekday_4">обычно по четвергам</string>
+    <string name="forecast_weekday_5">обычно по пятницам</string>
+    <string name="forecast_weekday_6">обычно по субботам</string>
+    <string name="forecast_weekday_7">обычно по воскресеньям</string>
+    <string name="forecast_joined">%1$s · %2$s</string>
+    <plurals name="forecast_hiatus">
+        <item quantity="one">Нет новых глав %d месяц (похоже, перерыв)</item>
+        <item quantity="few">Нет новых глав %d месяца (похоже, перерыв)</item>
+        <item quantity="many">Нет новых глав %d месяцев (похоже, перерыв)</item>
+        <item quantity="other">Нет новых глав %d месяца (похоже, перерыв)</item>
+    </plurals>
     <string name="settings_find_other_sources">Искать тайтлы на других источниках</string>
     <string name="settings_find_other_sources_hint">При добавлении тайтла Lume ищет его на других ваших источниках и предлагает их привязать</string>
     <string name="widget_continue_label">Продолжить чтение</string>
@@ -1271,6 +1301,14 @@
     <!-- Улучшения читалки (v0.7) -->
     <string name="reader_page_menu">Эта страница</string>
     <string name="reader_page_share">Поделиться страницей</string>
+    <string name="reader_panel_share">Поделиться панелью</string>
+    <string name="panel_share_title">Поделиться панелью</string>
+    <string name="panel_share_hint">Нажмите на панель или потяните углы рамки</string>
+    <string name="panel_share_hint_no_panels">Потяните углы рамки, чтобы обрезать</string>
+    <string name="panel_share_whole_page">Вся страница</string>
+    <string name="panel_share_save">Сохранить</string>
+    <string name="panel_share_send">Поделиться</string>
+    <string name="panel_share_text">%1$s, %2$s — через Lume</string>
     <string name="reader_page_save">Сохранить страницу в «Изображения»</string>
     <string name="reader_translation">Перевод</string>
     <string name="reader_translation_switch">Перевод: %1$s. Сменить перевод</string>
@@ -1683,4 +1721,24 @@
     <string name="recap_offer_show">Напомнить</string>
     <string name="recap_ai_needs_setup">Для ИИ-пересказа нужен ИИ-сервис с ключом.</string>
     <string name="recap_empty">Пока нечего напомнить: вы в самом начале.</string>
+    <string name="words_title">Сохранённые слова</string>
+    <string name="words_open">Сохранённые слова</string>
+    <string name="words_save">Сохранить слово</string>
+    <string name="words_saved">Сохранено ✓</string>
+    <string name="words_translating">Перевод…</string>
+    <string name="words_no_translation">Нет перевода</string>
+    <string name="words_pick_engine">Выберите сервис перевода, чтобы видеть перевод</string>
+    <string name="words_this_title">Этот тайтл</string>
+    <string name="words_all_titles">Все тайтлы</string>
+    <string name="words_empty">Сохранённых слов пока нет. Зажмите слово в читалке и нажмите «Сохранить слово».</string>
+    <plurals name="words_count">
+        <item quantity="one">%d слово</item>
+        <item quantity="few">%d слова</item>
+        <item quantity="many">%d слов</item>
+        <item quantity="other">%d слова</item>
+    </plurals>
+    <string name="words_export">Экспорт</string>
+    <string name="words_export_anki">Для Anki (TSV)</string>
+    <string name="words_export_csv">В CSV</string>
+    <string name="words_remove">Удалить слово</string>
 </resources>
