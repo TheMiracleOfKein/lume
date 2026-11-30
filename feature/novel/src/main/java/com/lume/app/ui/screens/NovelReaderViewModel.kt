@@ -567,10 +567,10 @@ class NovelReaderViewModel(
     private var lookupShownTranslated = false
     private var wordJob: Job? = null
 
-    /** Keys (lower case) of this title's saved words. */
-    private val savedWords: StateFlow<Set<String>> = dao.observeSavedWordKeys(sourceId, titleId)
-        .map { it.toSet() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    /** This title's saved words by lower-case key, each with the spelling it was saved in. */
+    private val savedWords: StateFlow<Map<String, String>> = dao.observeSavedWordKeys(sourceId, titleId)
+        .map { words -> words.associateBy { it.lowercase() } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     init {
         viewModelScope.launch {
@@ -591,20 +591,20 @@ class NovelReaderViewModel(
 
     /** Saves the looked-up word to the title's list, or takes it off when it is there. */
     fun toggleSaveWord() {
-        val term = wordTerm.takeIf { it.isNotBlank() } ?: return
+        val term = wordTerm.trim().takeIf { it.isNotEmpty() } ?: return
         val part = wordPart
         val chapterId = lookupAnchor.chapterId
         viewModelScope.launch {
             val key = term.lowercase()
             if (part.saved) {
-                dao.deleteSavedWord(sourceId, titleId, key)
+                dao.deleteSavedWord(sourceId, titleId, savedWords.value[key] ?: term)
             } else {
                 val lang = if (lookupShownTranslated) translation.target else translation.sourceLanguage
                 dao.upsertSavedWord(
                     SavedWordEntity(
                         sourceId = sourceId,
                         titleId = titleId,
-                        word = key,
+                        word = term,
                         lemma = WordStudy.lemma(term, lang),
                         titleName = titleName,
                         chapterId = chapterId,

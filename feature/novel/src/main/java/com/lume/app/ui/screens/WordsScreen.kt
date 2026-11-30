@@ -1,6 +1,5 @@
 package com.lume.app.ui.screens
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +50,7 @@ import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.components.shareFile
+import com.lume.app.ui.nav.Routes
 import com.lume.app.ui.theme.AppColors
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -58,10 +58,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Route of the saved words screen; [wordsRoute] builds it. Empty ids: every title. */
-const val WORDS_ROUTE = "novel_words?sourceId={sourceId}&titleId={titleId}&name={name}"
+const val WORDS_ROUTE = Routes.Words
 
 fun wordsRoute(sourceId: String = "", titleId: String = "", titleName: String = ""): String =
-    "novel_words?sourceId=${Uri.encode(sourceId)}&titleId=${Uri.encode(titleId)}&name=${Uri.encode(titleName)}"
+    Routes.words(sourceId, titleId, titleName)
 
 /**
  * Words saved from the novel reader's lookup: this title's or every title's, newest first, with

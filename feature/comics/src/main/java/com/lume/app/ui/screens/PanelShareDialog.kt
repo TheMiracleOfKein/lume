@@ -37,6 +37,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,7 +89,7 @@ internal fun PanelShareDialog(
         // Webtoon strips: the bands are the panels.
         if (layout.aspect < 0.5f && layout.bands.size > 1) layout.bands else layout.panelsLeftToRight
     }
-    var crop by remember(page) { mutableStateOf(PageRect.Full) }
+    var crop by rememberSaveable(page, stateSaver = PageRectSaver) { mutableStateOf(PageRect.Full) }
     var working by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -278,3 +280,9 @@ private fun cropPage(bytes: ByteArray, ext: String, crop: PageRect): Pair<ByteAr
 private const val PREVIEW_PX = 2048
 private const val MAX_OUT_PX = 4096
 
+
+/** Keeps the crop box across a rotation: its four edges as a list. */
+private val PageRectSaver = Saver<PageRect, List<Float>>(
+    save = { listOf(it.left, it.top, it.right, it.bottom) },
+    restore = { PageRect(it[0], it[1], it[2], it[3]) },
+)

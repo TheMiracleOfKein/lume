@@ -106,7 +106,7 @@ With an AI service set up, story notes can fill the codex for you and write shor
 
 The lookup sheet also translates the pressed word with your translation engine (offline add-on, Google or DeepL; AI chat models are left out, one word isn't worth a paid request). **Save word** keeps it with the sentence it stands in. In a translated chapter the word is translated back into the original language.
 
-**Saved words** (in the sheet's ⋮ menu) lists them for this title or for **All titles**, newest first, with the translation and sentence; the bin icon removes one. **Export** shares the list:
+**Saved words** opens from the reader's ⋮ menu in the top bar, the sheet's ⋮ menu, or **Menu → Saved words** (all titles). It lists them for this title or for **All titles**, newest first, as you saw them in the text ("Shi Feng" stays capitalised), with the translation and sentence; the bin icon removes one. The same word in another case is kept once. **Export** shares the list:
 
 - **For Anki (TSV)**: a tab-separated file with the word, translation, sentence (the word in bold) and title. In Anki use **File → Import**; the separator and columns are set by the file.
 - **As CSV**: the same columns for spreadsheets.

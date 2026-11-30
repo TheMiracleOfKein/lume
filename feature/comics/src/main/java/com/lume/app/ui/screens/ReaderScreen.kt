@@ -249,7 +249,6 @@ fun ReaderScreen(
             ?.let { (bytes, ext) -> Triple(bytes, ext, pageFileName(vm.titleName, chapter.title, vm.currentPageIndex)) }
     }
 
-    var panelShare by remember { mutableStateOf<PanelSharePage?>(null) }
     val panelCaption = stringResource(R.string.panel_share_text, vm.titleName, vm.currentChapter?.title.orEmpty())
 
     // Android 9 and older: saving goes through the file picker, so no storage permission is needed.
@@ -312,7 +311,7 @@ fun ReaderScreen(
             val (bytes, ext, name) = currentPage() ?: return@launch
             // Panels are a help, not a must: without them the box is dragged by hand.
             val layout = runCatching { container.pageAnalyzer.analyze(url) }.getOrNull()
-            panelShare = PanelSharePage(bytes, ext, name, layout)
+            vm.openPanelShare(PanelSharePage(bytes, ext, name, layout))
         }
     }
 
@@ -557,16 +556,16 @@ fun ReaderScreen(
         }
     }
 
-    panelShare?.let { page ->
+    vm.panelShare?.let { page ->
         PanelShareDialog(
             page = page,
-            onDismiss = { panelShare = null },
+            onDismiss = { vm.closePanelShare() },
             onShare = { bytes, ext ->
-                panelShare = null
+                vm.closePanelShare()
                 scope.launch { shareImage(bytes, ext, page.name, caption = panelCaption) }
             },
             onSave = { bytes, ext ->
-                panelShare = null
+                vm.closePanelShare()
                 scope.launch { saveImage(bytes, ext, "${page.name} - panel") }
             },
         )
