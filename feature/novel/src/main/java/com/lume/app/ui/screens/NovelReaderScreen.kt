@@ -218,6 +218,7 @@ fun NovelReaderScreen(
             translated = vm.translation.target != null,
             translateStatus = translationStatusLine(vm.translation.progress),
             onRecap = vm::recapNow.takeIf { vm.currentChapter != null },
+            onSavedWords = { nav.navigate(wordsRoute(sourceId, titleId, vm.titleName)) },
         )
     }
     // A long press looks the word up; with no word under it, a translated paragraph shows its original.

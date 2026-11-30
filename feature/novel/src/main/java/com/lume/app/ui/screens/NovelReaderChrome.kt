@@ -29,12 +29,15 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,6 +47,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -94,6 +101,8 @@ internal fun NovelTopBar(
     onCodex: (() -> Unit)? = null,
     /** Shows "Previously…" for the reading spot now; null hides the button. */
     onRecap: (() -> Unit)? = null,
+    /** Opens the saved words screen for this title; null hides the overflow menu. */
+    onSavedWords: (() -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -179,6 +188,23 @@ internal fun NovelTopBar(
                         stringResource(R.string.translate_title),
                         tint = if (translated) palette.accent else palette.text,
                     )
+                }
+            }
+            if (onSavedWords != null) {
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = palette.text)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.words_open)) },
+                            onClick = {
+                                menuOpen = false
+                                onSavedWords()
+                            },
+                        )
+                    }
                 }
             }
         }

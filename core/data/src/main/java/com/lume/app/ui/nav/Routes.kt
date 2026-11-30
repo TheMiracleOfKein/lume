@@ -26,6 +26,12 @@ object Routes {
     const val Chapters = "title/{sourceId}/{titleId}/chapters"
     const val Reader = "read/{sourceId}/{titleId}/{chapterId}?page={page}&offset={offset}"
 
+    /** Saved words (novel features); empty ids show every title. */
+    const val Words = "novel_words?sourceId={sourceId}&titleId={titleId}&name={name}"
+
+    fun words(sourceId: String = "", titleId: String = "", titleName: String = ""): String =
+        "novel_words?sourceId=${encode(sourceId)}&titleId=${encode(titleId)}&name=${encode(titleName)}"
+
     /** A settings section; [focus] is the id of a setting to scroll to and highlight. */
     fun settingsPage(page: String, focus: String? = null): String =
         if (focus == null) "settings/$page" else "settings/$page?focus=${encode(focus)}"

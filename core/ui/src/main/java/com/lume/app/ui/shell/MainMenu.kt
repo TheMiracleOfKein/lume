@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import com.lume.app.ui.theme.ThemeMode
@@ -199,7 +200,9 @@ private fun MenuPanel(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val prefs = LocalAppContainer.current.prefs
+    val container = LocalAppContainer.current
+    val prefs = container.prefs
+    val hasNovels = remember(container) { container.installedModules.any { it.kind == com.lume.app.domain.MediaKind.Novel } }
     val activeMode by prefs.activeMode.collectAsState()
     Column(
         modifier = modifier
@@ -287,6 +290,16 @@ private fun MenuPanel(
                     onNavigate(Routes.History)
                 },
             )
+            if (hasNovels) {
+                MenuTile(
+                    icon = Icons.Outlined.Bookmarks,
+                    title = stringResource(R.string.words_title),
+                    onClick = {
+                        onClose()
+                        onNavigate(Routes.words())
+                    },
+                )
+            }
             MenuTile(
                 icon = Icons.Outlined.Info,
                 title = stringResource(R.string.menu_about),
