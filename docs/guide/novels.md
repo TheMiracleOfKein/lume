@@ -76,7 +76,7 @@ The settings panel has **Text size**, **Line spacing**, **Side margins**, **Para
 - **Chapter title in the text**: turn it off to hide the chapter number and title above the text. A title the chapter's own text starts with is hidden as well. The top bar still shows it.
 - **Auto-scroll speed**: from 1 (slow) to 10.
 - *Controls*: **Brightness on the left edge**, **Volume keys turn pages** and **Status line**. Once you set your own brightness, **Use system brightness** goes back to the phone's level.
-- **Tap left / right edge to turn pages**: in **Page by page** mode, a tap on the left or right third turns the page and the middle shows the bars. With it off, every tap shows or hides the bars (swiping still turns pages). Scroll mode keeps its own tap zones.
+- **Tap edges to scroll or turn pages**: in scroll mode, a tap on the top or bottom third scrolls by about a screen; in **Page by page** mode, the left or right third turns the page. The middle shows or hides the bars. With it off, every tap shows or hides the bars (dragging or swiping still scrolls or turns pages).
 - **Keep screen on** (on by default): the screen doesn't dim or lock while a chapter is open.
 - **Screen orientation**: **Auto**, **Portrait** or **Landscape** while reading. Lume goes back to automatic when you leave the reader.
 - **Extra dim**: darkens the text and the background for night reading, up to 80%.
