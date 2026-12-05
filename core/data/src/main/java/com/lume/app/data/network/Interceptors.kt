@@ -127,8 +127,15 @@ object AntiBot {
      * True when the response is an interactive challenge a WebView can solve.
      * Plain 403s (region blocks, missing auth) are deliberately *not* challenges.
      */
-    fun isChallenge(code: Int, server: String?, cfMitigated: String?, body: String): Boolean {
+    fun isChallenge(
+        code: Int,
+        server: String?,
+        cfMitigated: String?,
+        body: String,
+        finalUrl: String? = null,
+    ): Boolean {
         if (cfMitigated.equals("challenge", ignoreCase = true)) return true
+        if (code == 404 && isChallengeUrl(finalUrl) && isCustomGateBody(body)) return true
         if (code != 403 && code != 503 && code != 429) return false
         val s = server.orEmpty().lowercase()
         val head = body.take(8_000).lowercase()
@@ -137,6 +144,18 @@ object AntiBot {
             "ddos-guard" in s -> "ddos-guard" in head && "geoblock" !in head
             else -> false
         }
+    }
+
+    /** True when the WebView is currently sitting on a custom challenge path (e.g. Com-X's `/_c`). */
+    fun isChallengeUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val path = url.substringAfter("://", url).substringAfter('/', "").substringBefore('?').substringBefore('#')
+        return path == "_c"
+    }
+
+    private fun isCustomGateBody(body: String): Boolean {
+        val head = body.take(8_000)
+        return "navigator.webdriver" in head || "targetUrl" in head
     }
 
     fun isGeoBlocked(server: String?, body: String): Boolean {

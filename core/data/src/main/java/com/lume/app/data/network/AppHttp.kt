@@ -234,8 +234,9 @@ class AppHttp(private val cookieJar: CookieJar = WebViewCookieJar()) {
         val status = response.code
         val server = response.header("Server")
         val mitigated = response.header("cf-mitigated")
+        val finalUrl = response.request.url.toString()
         if (mitigated.equals("challenge", ignoreCase = true) ||
-            (checkCloudflare && AntiBot.isChallenge(status, server, mitigated, body))
+            (checkCloudflare && AntiBot.isChallenge(status, server, mitigated, body, finalUrl))
         ) {
             throw CloudflareException(uri)
         }
