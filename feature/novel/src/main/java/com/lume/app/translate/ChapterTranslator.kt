@@ -33,8 +33,9 @@ class ChapterTranslator(private val context: Context) {
             val stored = runCatching { json.decodeFromString(listSerializer, file.readText()) }.getOrNull() ?: return@withContext null
             if (stored.size != blocks.size) return@withContext null
             file.setLastModified(System.currentTimeMillis())
-            val raw = if (route.provider.glossaryInCacheKey) stored else stored.map { it?.let { h -> TranslationMarkup.sourcesToMarks(h, glossary) } }
-            render(blocks, raw, glossary)
+            val effectiveGlossary = if (route.provider.usesGlossaryMarks) glossary else emptyList()
+            val raw = if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) stored else stored.map { it?.let { h -> TranslationMarkup.sourcesToMarks(h, glossary) } }
+            render(blocks, raw, effectiveGlossary)
         }
 
     /** Drops this chapter's cached translation, so the next [translate] asks the engine again. */
@@ -58,16 +59,17 @@ class ChapterTranslator(private val context: Context) {
         onPartial: suspend (blocks: List<NovelBlock>, done: Int, total: Int) -> Unit = { _, _, _ -> },
     ): List<NovelBlock> {
         cached(blocks, route, glossary)?.let { return it }
-        val inputs = withContext(Dispatchers.Default) { blocks.map { TranslationMarkup.toHtml(it, glossary) } }
+        val markGlossary = if (route.provider.usesGlossaryMarks) glossary else emptyList()
+        val inputs = withContext(Dispatchers.Default) { blocks.map { TranslationMarkup.toHtml(it, markGlossary) } }
         val file = cacheFile(blocks, route, glossary)
         val partFile = File(cacheDir, file.name.removeSuffix(".json") + PART_SUFFIX)
         val raw = arrayOfNulls<String>(blocks.size)
         val current = blocks.toMutableList()
         // Parts that came back before an error (a timeout, a closed reader) aren't asked for again.
-        readStored(partFile, blocks.size, route, glossary)?.forEachIndexed { i, h ->
+        readStored(partFile, blocks.size, route, markGlossary)?.forEachIndexed { i, h ->
             if (h != null && inputs[i] != null) {
                 raw[i] = h
-                current[i] = TranslationMarkup.fromHtml(blocks[i], h, glossary)
+                current[i] = TranslationMarkup.fromHtml(blocks[i], h, markGlossary)
             }
         }
         val total = inputs.count { it != null }
@@ -76,23 +78,46 @@ class ChapterTranslator(private val context: Context) {
         var done = total - order.size
         if (done > 0) onPartial(current.toList(), done, total)
         for (run in runs(order, inputs, route.provider.firstRunChars, route.provider.runChars)) {
-            // Notes of the parts are put in chapter order, whichever part was translated first.
-            (route.provider as? LlmProvider)?.position = run.min()
             val out = route.provider.translate(route.from, route.to, run.map { inputs[it]!! })
             run.forEachIndexed { k, i ->
                 raw[i] = out[k]
-                current[i] = TranslationMarkup.fromHtml(blocks[i], out[k], glossary)
+                current[i] = TranslationMarkup.fromHtml(blocks[i], out[k], markGlossary)
             }
             done += run.size
-            if (done < total) writeStored(partFile, raw, route, glossary)
+            if (done < total) writeStored(partFile, raw, route, markGlossary)
             onPartial(current.toList(), done, total)
         }
         withContext(Dispatchers.IO) {
-            writeStored(file, raw, route, glossary)
+            writeStored(file, raw, route, markGlossary)
             partFile.delete()
             runCatching { trimCache() }
         }
         return current
+    }
+
+    /** Translates and caches a chapter title string for providers that support it. */
+    suspend fun translateTitle(title: String, route: TranslationRoute): String? {
+        val clean = title.trim()
+        if (clean.isEmpty()) return null
+        val file = titleCacheFile(clean, route)
+        withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }?.takeIf { it.isNotBlank() }?.let { return it }
+        val provider = route.provider
+        val translated = if (provider is LlmProvider) {
+            provider.translateTitle(route.from, route.to, clean)
+        } else {
+            val escaped = clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            runCatching { provider.translate(route.from, route.to, listOf(escaped)).firstOrNull() }.getOrNull()
+                ?.let { org.jsoup.parser.Parser.unescapeEntities(it.replace(Regex("<[^>]+>"), ""), false).trim() }
+        }?.takeIf { it.isNotBlank() } ?: return null
+        withContext(Dispatchers.IO) { runCatching { file.writeText(translated) } }
+        return translated
+    }
+
+    /** Returns cached translated title if already present, without network calls. */
+    suspend fun cachedTitle(title: String, route: TranslationRoute): String? = withContext(Dispatchers.IO) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return@withContext null
+        runCatching { titleCacheFile(clean, route).readText() }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     /** Engine output saved in [file] for [size] blocks, with glossary marks for the current [glossary]; null when missing or stale. */
@@ -101,14 +126,14 @@ class ChapterTranslator(private val context: Context) {
             if (!file.exists()) return@withContext null
             val stored = runCatching { json.decodeFromString(listSerializer, file.readText()) }.getOrNull() ?: return@withContext null
             if (stored.size != size) return@withContext null
-            if (route.provider.glossaryInCacheKey) stored else stored.map { it?.let { h -> TranslationMarkup.sourcesToMarks(h, glossary) } }
+            if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) stored else stored.map { it?.let { h -> TranslationMarkup.sourcesToMarks(h, glossary) } }
         }
 
     /** Saves engine output [raw] to [file]; engines that don't key the cache by the glossary store sources, not mark numbers. */
     private suspend fun writeStored(file: File, raw: Array<String?>, route: TranslationRoute, glossary: List<GlossaryEntry>) {
         withContext(Dispatchers.IO) {
             runCatching {
-                val stored = if (route.provider.glossaryInCacheKey) raw.toList() else raw.map { it?.let { h -> TranslationMarkup.marksToSources(h, glossary) } }
+                val stored = if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) raw.toList() else raw.map { it?.let { h -> TranslationMarkup.marksToSources(h, glossary) } }
                 file.writeText(json.encodeToString(listSerializer, stored))
             }
         }
@@ -137,6 +162,17 @@ class ChapterTranslator(private val context: Context) {
         }
         val name = digest.digest().joinToString("") { "%02x".format(it) }
         return File(cacheDir, "$name.json")
+    }
+
+    private fun titleCacheFile(title: String, route: TranslationRoute): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+        fun add(s: String) = digest.update((s + "\u0000").toByteArray())
+        add("title-v1")
+        add(route.provider.cacheId)
+        add("${route.from}>${route.to}")
+        add(title)
+        val name = digest.digest().joinToString("") { "%02x".format(it) }
+        return File(cacheDir, "$name.title.txt")
     }
 
     /** Keeps the newest [MAX_CACHED] chapters. */

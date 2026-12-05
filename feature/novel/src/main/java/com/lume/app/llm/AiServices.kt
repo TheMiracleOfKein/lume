@@ -51,6 +51,7 @@ data class ServiceCheck(
     val detail: String? = null,
     val used: Long? = null,
     val limit: Long? = null,
+    val utilityAutoModel: String? = null,
 ) {
     val works: Boolean get() = status == CheckStatus.Ok || status == CheckStatus.ModelMissing
 
@@ -59,6 +60,7 @@ data class ServiceCheck(
         put("at", at)
         modelCount?.let { put("n", it) }
         autoModel?.let { put("auto", it) }
+        utilityAutoModel?.let { put("uauto", it) }
         detail?.let { put("d", it.take(300)) }
         used?.let { put("used", it) }
         limit?.let { put("limit", it) }
@@ -79,6 +81,7 @@ data class ServiceCheck(
                 detail = str("d"),
                 used = str("used")?.toLongOrNull(),
                 limit = str("limit")?.toLongOrNull(),
+                utilityAutoModel = str("uauto"),
             )
         }
     }
@@ -91,6 +94,9 @@ data class ServiceCheck(
  */
 object AiServices {
     const val DEEPL = "deepl"
+
+    /** Sentinel stored in `llmUtilityModels` when the user picks the automatic fast/cheap model. */
+    const val UTILITY_MODEL_AUTO = "__auto__"
 
     fun activePreset(app: AppContainer): LlmPreset = LlmPreset.fromId(app.prefs.llmPreset.value)
 
@@ -108,23 +114,41 @@ object AiServices {
         check(app, preset.id)?.autoModel?.takeUnless { preset == LlmPreset.OpenRouter && it == LEGACY_OPENROUTER_AUTO }
             ?: preset.defaultModel
 
+    /** The automatic fast/cheap model for chapter indexing and recaps. */
+    fun autoUtilityModel(app: AppContainer, preset: LlmPreset): String? =
+        check(app, preset.id)?.utilityAutoModel ?: preset.defaultUtilityModel ?: autoModel(app, preset)
+
     private const val LEGACY_OPENROUTER_AUTO = "openrouter/auto"
 
     /** A client for [config] whose token use is added to the usage totals. */
     fun client(app: AppContainer, config: LlmConfig): LlmClient =
         LlmClient(app.http.okHttp, config) { feature, usage -> AiUsage.record(app, feature, usage) }
 
-    /** The model [preset] uses now: the picked one, else the automatic one. */
+    /** The translation model [preset] uses now: the picked one, else the automatic one. */
     fun model(app: AppContainer, preset: LlmPreset): String? =
         app.prefs.llmModels.value[preset.id]?.takeIf { it.isNotBlank() } ?: autoModel(app, preset)
+
+    /** The indexing & recap model [preset] uses now: picked, automatic fast, or same as translation. */
+    fun utilityModel(app: AppContainer, preset: LlmPreset): String? {
+        val picked = app.prefs.llmUtilityModels.value[preset.id]?.takeIf { it.isNotBlank() }
+        return when (picked) {
+            null -> model(app, preset)
+            UTILITY_MODEL_AUTO -> autoUtilityModel(app, preset)
+            else -> picked
+        }
+    }
 
     /** Whether [preset] has what a request needs (a key, or the address for a custom server). */
     fun hasSetup(app: AppContainer, preset: LlmPreset): Boolean =
         LlmConfig.from(preset.id, app.prefs.llmBaseUrl.value, "-", app.prefs.llmKeys.value) != null
 
-    /** The config of [preset] (the active one by default), or null when its key, address or model is missing. */
+    /** The translation config of [preset] (the active one by default), or null when its key, address or model is missing. */
     fun config(app: AppContainer, preset: LlmPreset = activePreset(app)): LlmConfig? =
         LlmConfig.from(preset.id, app.prefs.llmBaseUrl.value, model(app, preset), app.prefs.llmKeys.value)
+
+    /** The indexing & recap config of [preset], falling back to the translation model when unset. */
+    fun utilityConfig(app: AppContainer, preset: LlmPreset = activePreset(app)): LlmConfig? =
+        LlmConfig.from(preset.id, app.prefs.llmBaseUrl.value, utilityModel(app, preset), app.prefs.llmKeys.value)
 
     /** Saves [key] for [preset] (blank removes it) and checks it at once. */
     suspend fun saveKey(app: AppContainer, preset: LlmPreset, key: String?): ServiceCheck? {
@@ -154,7 +178,7 @@ object AiServices {
                 missing -> CheckStatus.ModelMissing
                 else -> CheckStatus.Ok
             }
-            ServiceCheck(status, now, ids.size, preset.autoModel(ids), detail = picked.takeIf { missing })
+            ServiceCheck(status, now, ids.size, preset.autoModel(ids), detail = picked.takeIf { missing }, utilityAutoModel = preset.autoUtilityModel(ids))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

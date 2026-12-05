@@ -32,8 +32,10 @@ enum class LlmPreset(
     val id: String,
     val label: String,
     val baseUrl: String?,
-    /** The models "Automatic" prefers, best first; the first is used until a check has seen the service's list. */
+    /** The models "Automatic" prefers for translation (prose quality), best first. */
     val autoModels: List<String>,
+    /** The models "Automatic" prefers for chapter indexing and recaps (fast & low-cost), best first. */
+    val utilityAutoModels: List<String>,
     /** Where the user gets a key. */
     val keyUrl: String?,
 ) {
@@ -41,16 +43,29 @@ enum class LlmPreset(
     // pick an expensive model) only when none of them is offered.
     OpenRouter(
         "openrouter", "OpenRouter", "https://openrouter.ai/api/v1",
-        listOf("deepseek/deepseek-v4-flash", "google/gemini-3.1-flash-lite", "deepseek/deepseek-v3.2", "google/gemini-2.5-flash", "openrouter/auto"),
+        listOf("deepseek/deepseek-chat-v3-0324", "deepseek/deepseek-v3.2", "google/gemini-2.5-flash", "openai/gpt-4.1-mini", "openrouter/auto"),
+        listOf("google/gemini-2.5-flash-lite", "deepseek/deepseek-chat-v3-0324", "openai/gpt-4.1-nano", "google/gemini-2.5-flash"),
         "https://openrouter.ai/keys",
     ),
-    OpenAI("openai", "OpenAI", "https://api.openai.com/v1", listOf("gpt-5-mini", "gpt-4.1-mini", "gpt-4o-mini"), "https://platform.openai.com/api-keys"),
-    DeepSeek("deepseek", "DeepSeek", "https://api.deepseek.com/v1", listOf("deepseek-chat"), "https://platform.deepseek.com/api_keys"),
+    OpenAI(
+        "openai", "OpenAI", "https://api.openai.com/v1",
+        listOf("gpt-4.1-mini", "gpt-5-mini", "gpt-4o-mini"),
+        listOf("gpt-4.1-nano", "gpt-4o-mini", "gpt-5-nano"),
+        "https://platform.openai.com/api-keys",
+    ),
+    DeepSeek(
+        "deepseek", "DeepSeek", "https://api.deepseek.com/v1",
+        listOf("deepseek-chat"),
+        listOf("deepseek-chat"),
+        "https://platform.deepseek.com/api_keys",
+    ),
     Gemini(
         "gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
-        listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"), "https://aistudio.google.com/apikey",
+        listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"),
+        listOf("gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-2.5-flash"),
+        "https://aistudio.google.com/apikey",
     ),
-    Custom("custom", "", null, emptyList(), null),
+    Custom("custom", "", null, emptyList(), emptyList(), null),
     ;
 
     /** A local server usually has no key. */
@@ -59,21 +74,29 @@ enum class LlmPreset(
     /** The automatic model before any check; null for [Custom], where the server's list decides. */
     val defaultModel: String? get() = autoModels.firstOrNull()
 
+    /** The automatic indexing/recap model before any check. */
+    val defaultUtilityModel: String? get() = utilityAutoModels.firstOrNull() ?: defaultModel
+
     /**
      * The model "Automatic" uses given the service's [available] model ids (null: not checked yet):
      * the first preferred one the service has, else a close match, else the first preferred one.
      */
-    fun autoModel(available: List<String>?): String? {
-        if (available.isNullOrEmpty()) return defaultModel
+    fun autoModel(available: List<String>?): String? = pickModel(available, autoModels, defaultModel)
+
+    /** The fast/low-cost automatic model for chapter indexing and recaps. */
+    fun autoUtilityModel(available: List<String>?): String? = pickModel(available, utilityAutoModels, defaultUtilityModel)
+
+    private fun pickModel(available: List<String>?, preferred: List<String>, default: String?): String? {
+        if (available.isNullOrEmpty()) return default
         val ids = available.map { it.removePrefix("models/") }
-        autoModels.firstOrNull { it in ids }?.let { return it }
+        preferred.firstOrNull { it in ids }?.let { return it }
         val fallback = when (this) {
-            OpenAI -> ids.filter { it.startsWith("gpt-") && it.contains("mini") && NOT_CHAT.none(it::contains) }.maxOrNull()
-            Gemini -> ids.filter { Regex("""gemini-[\d.]+-flash""").matches(it) }.maxOrNull()
+            OpenAI -> ids.filter { it.startsWith("gpt-") && (it.contains("mini") || it.contains("nano")) && NOT_CHAT.none(it::contains) }.maxOrNull()
+            Gemini -> ids.filter { Regex("""gemini-[\d.]+-flash(?:-lite)?""").matches(it) }.maxOrNull()
             Custom -> ids.firstOrNull { NOT_CHAT.none(it::contains) } ?: ids.first()
             else -> null
         }
-        return fallback ?: defaultModel
+        return fallback ?: default
     }
 
     companion object {
@@ -148,11 +171,12 @@ class LlmClient(
         temperature: Double = 0.3,
         maxTokens: Int? = null,
         feature: AiFeature = AiFeature.Other,
-        retries: Int = 1,
+        retries: Int = 2,
     ): LlmAnswer = withContext(Dispatchers.IO) {
         val options = ChatOptions(json, temperature, maxTokens)
         val refusedKey = "${config.baseUrl}|${config.model}"
-        var attempt = 0
+        var httpAttempts = 0
+        var ioRetried = false
         var answer: LlmAnswer? = null
         while (answer == null) {
             val dropped = refused[refusedKey].orEmpty()
@@ -163,9 +187,14 @@ class LlmClient(
                 // Each round drops at least one parameter that was sent, so this ends.
                 refused[refusedKey] = dropped + e.params
             } catch (e: ServiceHttpException) {
-                if (e.code !in RETRY_CODES || attempt >= retries) throw e
-                attempt++
-                delay((e.retryAfterMs ?: DEFAULT_RETRY_MS).coerceIn(0, MAX_RETRY_MS))
+                if (e.code !in RETRY_CODES || httpAttempts >= retries) throw e
+                val backoff = (2_000L * (1 shl httpAttempts)).coerceAtMost(MAX_RETRY_MS)
+                httpAttempts++
+                delay((e.retryAfterMs ?: backoff).coerceIn(0, MAX_RETRY_MS))
+            } catch (e: IOException) {
+                if (!isTransientNetworkError(e) || ioRetried) throw e
+                ioRetried = true
+                delay(2_000L)
             }
         }
         answer.usage?.let { u -> onUsage?.let { runCatching { it(feature, u) } } }
@@ -221,11 +250,13 @@ class LlmClient(
         }
     }
 
+    private fun isTransientNetworkError(e: IOException): Boolean =
+        e is java.net.SocketTimeoutException || e is java.net.ConnectException || e is java.io.EOFException
+
     private class ParamsRefused(val params: Set<String>) : IOException()
 
     private companion object {
         val RETRY_CODES = setOf(429, 502, 503, 504)
-        const val DEFAULT_RETRY_MS = 3_000L
         const val MAX_RETRY_MS = 20_000L
 
         /** Optional parameters a service or model refused, per base URL and model, for this run of the app. */
@@ -274,12 +305,13 @@ internal fun chatBody(
         LlmPreset.OpenAI -> if (openAiReasoning && allowed("reasoning_effort")) {
             put("reasoning_effort", if (model.startsWith("gpt-5")) "minimal" else "low")
         }
-        LlmPreset.Gemini -> if (model.contains("gemini-2.5") && allowed("reasoning_effort")) {
-            // Flash can think not at all; Pro can only think less.
+        LlmPreset.Gemini -> if ((model.contains("gemini-2.5") || model.contains("gemini-3")) && allowed("reasoning_effort")) {
+            // Flash/Flash-Lite can disable thinking; Pro lowers it.
             put("reasoning_effort", if (model.contains("flash")) "none" else "low")
         }
         LlmPreset.OpenRouter -> {
-            if (allowed("reasoning")) putJsonObject("reasoning") { put("effort", "low") }
+            // Disable thinking tokens by default so hybrid models don't waste tokens on translation/indexing.
+            if (allowed("reasoning")) putJsonObject("reasoning") { put("effort", "none") }
             if (allowed("usage")) putJsonObject("usage") { put("include", true) }
         }
         LlmPreset.DeepSeek, LlmPreset.Custom -> Unit

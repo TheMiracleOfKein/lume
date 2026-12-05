@@ -72,6 +72,13 @@ class TranslationMarkupTest {
     }
 
     @Test
+    fun marksCjkTermsWithoutSpaces() {
+        val cjk = listOf(GlossaryEntry("林风", "Лин Фэн"))
+        val html = TranslationMarkup.toHtml(para(Span("林风走进了大厅。")), cjk)
+        assertEquals("<span data-g=\"0\">林风</span>走进了大厅。", html)
+    }
+
+    @Test
     fun translatesFromTheReadingSpotFirst() {
         assertEquals(listOf(3, 4, 5, 2, 1, 0), readingOrderFrom(3, 6))
         assertEquals(listOf(0, 1, 2), readingOrderFrom(0, 3))

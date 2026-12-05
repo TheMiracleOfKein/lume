@@ -58,6 +58,12 @@ interface TranslationProvider {
      */
     val glossaryInCacheKey: Boolean get() = true
 
+    /**
+     * Whether glossary matches are wrapped in `<span data-g="N">` markers and overwritten post-hoc.
+     * True for MT engines (Bergamot, Google, DeepL); false for LLMs, which inflect names naturally.
+     */
+    val usesGlossaryMarks: Boolean get() = true
+
     /** Characters in the first request (about a screen, so reading starts soon) and in later ones. */
     val firstRunChars: Int get() = 1_000
     val runChars: Int get() = 3_000

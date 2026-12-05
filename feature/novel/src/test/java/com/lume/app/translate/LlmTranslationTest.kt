@@ -40,9 +40,9 @@ class LlmTranslationTest {
         assertNull(LlmConfig.from("openrouter", null, null, emptyMap()))
         val c = LlmConfig.from("openrouter", null, null, mapOf("openrouter" to "k"))!!
         assertEquals("https://openrouter.ai/api/v1", c.baseUrl)
-        assertEquals("deepseek/deepseek-v4-flash", c.model)
+        assertEquals("deepseek/deepseek-chat-v3-0324", c.model)
         // Without a picked model, a service uses its first automatic preference.
-        assertEquals("gpt-5-mini", LlmConfig.from("openai", null, null, mapOf("openai" to "k"))!!.model)
+        assertEquals("gpt-4.1-mini", LlmConfig.from("openai", null, null, mapOf("openai" to "k"))!!.model)
         // A custom server has no automatic model before a check.
         assertNull(LlmConfig.from("custom", "http://10.0.0.1/v1", null, emptyMap()))
         assertEquals("gpt-x", LlmConfig.from("openai", null, " gpt-x ", mapOf("openai" to "k"))!!.model)
@@ -96,8 +96,8 @@ class LlmTranslationTest {
         assertFalse(mini.containsKey("reasoning_effort"))
         assertEquals("none", body(LlmPreset.Gemini, "gemini-2.5-flash")["reasoning_effort"]!!.jsonPrimitive.content)
         assertFalse(body(LlmPreset.Gemini, "gemini-1.5-flash").containsKey("reasoning_effort"))
-        val or = body(LlmPreset.OpenRouter, "deepseek/deepseek-v4-flash")
-        assertEquals("low", or["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+        val or = body(LlmPreset.OpenRouter, "deepseek/deepseek-chat-v3-0324")
+        assertEquals("none", or["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
         assertEquals("true", or["usage"]!!.jsonObject["include"]!!.jsonPrimitive.content)
         // What a service refused once is left out.
         val without = body(LlmPreset.OpenRouter, "x", dropped = setOf("reasoning", "response_format"))
@@ -204,68 +204,124 @@ class LlmTranslationTest {
     }
 
     @Test
-    fun parsesParagraphsAndTerms() {
+    fun parsesDelimitedBlocksAndTerms() {
         val t = parseLlmTranslation(
-            """{"paragraphs":[{"id":1,"html":"<b>Б</b>"},{"id":"0","html":"<span data-g=\"0\">Кирито</span> пришёл."}],
+            """
+            [0] Кирито пришёл в таверну.
+            [1] <b>Привет</b>, — сказал он.
+            [TERMS]
+            Asuna = Асуна | character
+            Iron Sect -> Железная Секта | group
+            """.trimIndent(),
+        )
+        assertEquals(mapOf(0 to "Кирито пришёл в таверну.", 1 to "<b>Привет</b>, — сказал он."), t.paragraphs)
+        assertEquals(
+            listOf(
+                SuggestedTerm("Asuna", "Асуна", "character"),
+                SuggestedTerm("Iron Sect", "Железная Секта", "group"),
+            ),
+            t.terms,
+        )
+    }
+
+    @Test
+    fun parsesJsonFallbackWhenModelReturnsJson() {
+        val t = parseLlmTranslation(
+            """{"paragraphs":[{"id":1,"html":"<b>Б</b>"},{"id":"0","html":"Кирито пришёл."}],
                "terms":[{"source":"Asuna","target":"Асуна","kind":"character"},{"source":"x"}]}""",
         )
-        assertEquals(mapOf(0 to "<span data-g=\"0\">Кирито</span> пришёл.", 1 to "<b>Б</b>"), t.paragraphs)
+        assertEquals(mapOf(0 to "Кирито пришёл.", 1 to "<b>Б</b>"), t.paragraphs)
         assertEquals(listOf(SuggestedTerm("Asuna", "Асуна", "character")), t.terms)
     }
 
     @Test
-    fun userPromptCarriesGlossaryAndPrevious() {
-        val p = Json.parseToJsonElement(
-            userPrompt(listOf(3 to "Hi <span data-g=\"7\">Kirito</span>"), mapOf(7 to SuggestedTerm("Kirito", "Кирито", "character")), listOf("Раньше.")),
-        ).jsonObject
-        val g = p["glossary"]!!.jsonObject["7"]!!.jsonArray
-        assertEquals(listOf("Kirito", "Кирито"), g.map { it.jsonPrimitive.content })
-        assertEquals("Раньше.", p["previous_translated"]!!.jsonArray.single().jsonPrimitive.content)
-        assertEquals("3", p["paragraphs"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
-        assertFalse(Json.parseToJsonElement(userPrompt(listOf(0 to "x"), emptyMap(), emptyList())).jsonObject.containsKey("glossary"))
+    fun systemPromptCachesStyleAndCoreGlossary() {
+        val s = systemPrompt(
+            "en",
+            "ru",
+            "keep -san",
+            coreGlossary = listOf(SuggestedTerm("Kirito", "Кирито", "character")),
+        )
+        assertTrue(s.contains("from English into Russian"))
+        assertTrue(s.contains("keep -san"))
+        assertTrue(s.contains("Kirito -> Кирито (character)"))
+        assertFalse(systemPrompt("en", "ru", null).contains("Style guide:"))
     }
 
     @Test
-    fun eachRequestSendsOnlyTheGlossaryItsTextNeeds() = runBlocking {
+    fun userPromptCarriesExtraGlossaryAndPrevious() {
+        val p = userPrompt(
+            listOf(3 to "Hi Kirito"),
+            extraGlossary = listOf(SuggestedTerm("Asuna", "Асуна", "character")),
+            previous = listOf("Раньше."),
+        )
+        assertTrue(p.contains("Asuna -> Асуна"))
+        assertTrue(p.contains("> Раньше."))
+        assertTrue(p.contains("[3] Hi Kirito"))
+        assertFalse(userPrompt(listOf(0 to "x")).contains("glossary"))
+    }
+
+    @Test
+    fun partialTruncationRecoversCompletedParagraphsInsteadOfWastingAll() = runBlocking {
+        val calls = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer = okio.Buffer()
+            chain.request().body!!.writeTo(buffer)
+            val user = Json.parseToJsonElement(buffer.readUtf8()).jsonObject["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonPrimitive.content
+            calls += user
+            val (content, finish) = if (calls.size == 1) {
+                "[0] Первый абзац.\n[1] Второй абзац.\n[2] Третий оборва" to "length"
+            } else {
+                "[2] Третий абзац целиком." to "stop"
+            }
+            val reply = buildJsonObject {
+                putJsonArray("choices") {
+                    addJsonObject {
+                        putJsonObject("message") { put("content", content) }
+                        put("finish_reason", finish)
+                    }
+                }
+            }.toString()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(reply.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider = LlmProvider(LlmClient(http, LlmConfig(LlmPreset.Custom, "http://local/v1", "m", null)), emptyList(), emptyList(), null)
+        val out = provider.translate("en", "ru", listOf("First.", "Second.", "Third."))
+        assertEquals(listOf("Первый абзац.", "Второй абзац.", "Третий абзац целиком."), out)
+        assertEquals(2, calls.size)
+        assertFalse(calls[1].contains("[0]"))
+        assertTrue(calls[1].contains("[2] Third."))
+    }
+
+    @Test
+    fun newTermsExtractedDuringTranslationArePassedInLaterRequests() = runBlocking {
         val sent = mutableListOf<String>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val buffer = okio.Buffer()
             chain.request().body!!.writeTo(buffer)
             val user = Json.parseToJsonElement(buffer.readUtf8()).jsonObject["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonPrimitive.content
             sent += user
-            val ids = Json.parseToJsonElement(user).jsonObject["paragraphs"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content }
-            // The first answer also names a new character, used from then on.
-            val terms = if (sent.size == 1) ""","terms":[{"source":"Klein-san","target":"Кляйн-сан","kind":"character"}]""" else ""
-            val content = """{"paragraphs":[${ids.joinToString(",") { """{"id":$it,"html":"т"}""" }}]$terms}"""
+            val content = if (sent.size == 1) {
+                "[0] Кирито встретил Кляйна.\n[TERMS]\nKlein-san = Кляйн-сан | character"
+            } else {
+                "[0] Кляйн помахал Эгилю."
+            }
             val reply = buildJsonObject {
                 putJsonArray("choices") { addJsonObject { putJsonObject("message") { put("content", content) } } }
             }.toString()
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body(reply.toResponseBody("application/json".toMediaType())).build()
         }.build()
-        val glossary = listOf("Asuna" to "Асуна", "Kirito" to "Кирито", "Agil" to "Эгиль").map { (s, t) ->
+        val glossary = listOf("Kirito" to "Кирито", "Agil" to "Эгиль").map { (s, t) ->
             com.lume.app.data.db.GlossaryTermEntity("src", "t", s, t)
         }
         val saved = mutableListOf<SuggestedTerm>()
         val provider = LlmProvider(LlmClient(http, LlmConfig(LlmPreset.Custom, "http://local/v1", "m", null)), glossary, emptyList(), null) { saved += it }
-        provider.translate("en", "ru", listOf("<span data-g=\"1\">Kirito</span> met Klein-san."))
-        provider.translate("en", "ru", listOf("Klein waved at <span data-g=\"2\">Agil</span>."))
-        val first = Json.parseToJsonElement(sent[0]).jsonObject["glossary"]!!.jsonObject
-        assertEquals(setOf("1"), first.keys)
-        // The second request has the marked term and the name found in the first, not the rest.
-        val second = Json.parseToJsonElement(sent[1]).jsonObject["glossary"]!!.jsonObject
-        assertEquals(setOf("2", "3"), second.keys)
-        assertEquals(listOf("Klein", "Кляйн"), second["3"]!!.jsonArray.map { it.jsonPrimitive.content })
-        // "Klein-san" is kept as the base name.
+        provider.translate("en", "ru", listOf("Kirito met Klein-san."))
+        provider.translate("en", "ru", listOf("Klein waved at Agil."))
         assertEquals(listOf(SuggestedTerm("Klein", "Кляйн", "character")), saved)
-    }
-
-    @Test
-    fun systemPromptNamesLanguagesAndStyle() {
-        val s = systemPrompt("en", "ru", "keep -san")
-        assertTrue(s.contains("from English into Russian"))
-        assertTrue(s.contains("keep -san"))
-        assertFalse(systemPrompt("en", "ru", null).contains("Style notes"))
+        assertTrue(sent[1].contains("Klein -> Кляйн"))
+        assertTrue(provider.lastTranslated().last().contains("Кляйн"))
     }
 
     @Test
@@ -284,41 +340,6 @@ class LlmTranslationTest {
         )
         val kept = filterSuggestions(found, original, setOf("kirito"))
         assertEquals(listOf(SuggestedTerm("Asuna", "Асуна", "character"), SuggestedTerm("Klein", "Кляйн", null), SuggestedTerm("Town", "Город", "place")), kept)
-    }
-
-    @Test
-    fun notesComeWithTheTranslationInChapterOrder() = runBlocking {
-        var call = 0
-        val http = OkHttpClient.Builder().addInterceptor { chain ->
-            val buffer = okio.Buffer()
-            chain.request().body!!.writeTo(buffer)
-            val system = Json.parseToJsonElement(buffer.readUtf8()).jsonObject["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content
-            assertTrue(system.contains("\"notes\""))
-            call++
-            val content = if (call == 1) {
-                """{"paragraphs":[{"id":0,"html":"Позже."}],"notes":{"summary":"Second part.","names":[{"name":"Kirito","fact":"Wins."}]}}"""
-            } else {
-                """{"paragraphs":[{"id":0,"html":"Сначала."}],"notes":{"summary":"First part.","names":[{"name":"Nobody","fact":"Not in the text."}]}}"""
-            }
-            val reply = buildJsonObject {
-                putJsonArray("choices") { addJsonObject { putJsonObject("message") { put("content", content) } } }
-            }.toString()
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(reply.toResponseBody("application/json".toMediaType())).build()
-        }.build()
-        val glossary = listOf(com.lume.app.data.db.GlossaryTermEntity("src", "t", "Kirito", "Кирито"))
-        val provider = LlmProvider(LlmClient(http, LlmConfig(LlmPreset.Custom, "http://local/v1", "m", null)), glossary, emptyList(), null, notes = true)
-        // The part further on is translated first (the reader was there), then the start.
-        provider.position = 5
-        provider.translate("en", "ru", listOf("Kirito wins."))
-        provider.position = 0
-        provider.translate("en", "ru", listOf("It begins."))
-        val (notes, covered) = provider.takeNotes()!!
-        assertEquals("First part. Second part.", notes.summary)
-        assertEquals(listOf(com.lume.app.data.story.NoteName("Kirito", target = "Кирито", fact = "Wins.")), notes.names)
-        assertEquals(2, covered)
-        assertNull(provider.takeNotes())
-        assertFalse(systemPrompt("en", "ru", null).contains("\"notes\""))
     }
 
     @Test

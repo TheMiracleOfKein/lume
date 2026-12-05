@@ -17,14 +17,18 @@ import java.io.IOException
 class AiServicesTest {
     @Test
     fun autoModelPrefersTheListedFavourite() {
-        assertEquals("deepseek/deepseek-v4-flash", LlmPreset.OpenRouter.autoModel(null))
-        assertEquals("google/gemini-3.1-flash-lite", LlmPreset.OpenRouter.autoModel(listOf("openrouter/auto", "google/gemini-3.1-flash-lite")))
+        assertEquals("deepseek/deepseek-chat-v3-0324", LlmPreset.OpenRouter.autoModel(null))
+        assertEquals("google/gemini-2.5-flash", LlmPreset.OpenRouter.autoModel(listOf("openrouter/auto", "google/gemini-2.5-flash")))
         // OpenRouter's own router only when none of the cheap ones is offered.
         assertEquals("openrouter/auto", LlmPreset.OpenRouter.autoModel(listOf("openrouter/auto", "x/y")))
-        assertEquals("gpt-5-mini", LlmPreset.OpenAI.autoModel(null))
+        assertEquals("gpt-4.1-mini", LlmPreset.OpenAI.autoModel(null))
         assertEquals("gpt-4.1-mini", LlmPreset.OpenAI.autoModel(listOf("gpt-4o", "gpt-4.1-mini", "gpt-4o-mini")))
         // Gemini lists ids with a "models/" prefix.
         assertEquals("gemini-2.0-flash", LlmPreset.Gemini.autoModel(listOf("models/gemini-2.0-flash", "models/gemini-pro")))
+        // Utility model slot prefers faster, cheaper models.
+        assertEquals("google/gemini-2.5-flash-lite", LlmPreset.OpenRouter.autoUtilityModel(null))
+        assertEquals("gpt-4.1-nano", LlmPreset.OpenAI.autoUtilityModel(listOf("gpt-4.1-mini", "gpt-4.1-nano")))
+        assertEquals("gemini-2.5-flash-lite", LlmPreset.Gemini.autoUtilityModel(listOf("models/gemini-2.5-flash", "models/gemini-2.5-flash-lite")))
     }
 
     @Test
@@ -40,7 +44,7 @@ class AiServicesTest {
 
     @Test
     fun checkSurvivesStorage() {
-        val c = ServiceCheck(CheckStatus.Ok, 1234L, modelCount = 300, autoModel = "openrouter/auto")
+        val c = ServiceCheck(CheckStatus.Ok, 1234L, modelCount = 300, autoModel = "openrouter/auto", utilityAutoModel = "google/gemini-2.5-flash-lite")
         assertEquals(c, ServiceCheck.decode(c.encode()))
         val q = ServiceCheck(CheckStatus.NoCredits, 5L, used = 500_000, limit = 500_000)
         assertEquals(q, ServiceCheck.decode(q.encode()))

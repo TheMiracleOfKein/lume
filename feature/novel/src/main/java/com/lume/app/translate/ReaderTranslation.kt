@@ -4,15 +4,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.lume.app.AppContainer
+import com.lume.app.data.db.GLOSSARY_CONFIRMED
 import com.lume.app.data.db.GLOSSARY_SUGGESTED
 import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.data.db.TitlePrefsEntity
-import com.lume.app.data.prefs.STORY_NOTES_OFF
-import com.lume.app.data.story.StoryNotes
+import com.lume.app.data.story.saveCodexEntry
 import com.lume.app.llm.AiServices
 import com.lume.app.llm.LlmConfig
 import com.lume.app.llm.LlmPreset
 import com.lume.app.llm.ServiceHttpException
+import com.lume.app.llm.nameKey
 import com.lume.app.data.novel.NovelBlock
 import com.lume.app.ui.screens.LoadedNovelChapter
 import com.lume.translate.ModelPair
@@ -59,13 +60,16 @@ class ReaderTranslation(
     private val scope: CoroutineScope,
     val sourceId: String,
     val titleId: String,
-    /** Puts a chapter's new blocks into the reader (same count as the original). */
-    private val replace: (chapterId: String, blocks: List<NovelBlock>, original: List<NovelBlock>?) -> Unit,
+    /** Puts a chapter's new blocks into the reader (same count as the original), and optional translated title. */
+    private val replace: (chapterId: String, blocks: List<NovelBlock>, original: List<NovelBlock>?, translatedTitle: String?) -> Unit,
 ) {
     private val dao = app.dao
     private val translator = ChapterTranslator(app.app)
     private val queue = Mutex()
     private val jobs = HashMap<String, Job>()
+    private var rollingPrevious: List<String> = emptyList()
+    private var titlePrefs = TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
+    private var prioritizedGlossary: List<GlossaryTermEntity> = emptyList()
 
     /** The title's language (from its source); local books count as English. */
     val sourceLanguage: String? = app.sources.sourceById(sourceId)?.manifest?.language
@@ -147,8 +151,17 @@ class ReaderTranslation(
             TranslationEngine.Google -> GoogleProvider(app.http.okHttp)
             TranslationEngine.DeepL -> app.prefs.deeplKey.value?.takeIf { it.isNotBlank() }?.let { DeepLProvider(app.http.okHttp, it) }
             TranslationEngine.Llm -> llmConfig(app)?.let { config ->
-                val notes = app.prefs.storyNotes.value != STORY_NOTES_OFF && !app.prefs.incognito.value
-                LlmProvider(AiServices.client(app, config), glossary, knownSources, style, notes, ::saveSuggestions)
+                val extract = !app.prefs.incognito.value && titlePrefs.aiGlossaryAuto
+                val sortedGlossary = prioritizedGlossary.ifEmpty { glossary }
+                LlmProvider(
+                    AiServices.client(app, config),
+                    sortedGlossary,
+                    knownSources,
+                    style,
+                    extractTerms = extract,
+                    initialPrevious = rollingPrevious,
+                    onTerms = ::saveSuggestions,
+                )
             }
             null -> null
         } ?: return null
@@ -181,38 +194,44 @@ class ReaderTranslation(
     /** The reading order of the title's chapters (id to place), for story notes; set by the reader. */
     var chapterOrder: () -> Map<String, Int> = { emptyMap() }
 
-    private val storyNotes = StoryNotes(dao, sourceId, titleId)
-
-    /**
-     * Story notes that came with the translation of [chapterId] go to the codex and the digests.
-     * Notes of only part of the chapter (the rest was cached from an earlier try) give facts but
-     * no digest, so the recap still gets a whole one from the story pass.
-     */
-    private suspend fun saveNotes(chapterId: String, provider: LlmProvider, original: List<NovelBlock>, lang: String) {
-        val (notes, covered) = provider.takeNotes() ?: return
-        val total = original.count { it is NovelBlock.Paragraph || it is NovelBlock.Heading }.coerceAtLeast(1)
-        runCatching {
-            storyNotes.save(chapterId, lang, provider.model, notes, chapterOrder(), digest = covered * 10 >= total * 6)
-        }
-    }
-
     /** New terms from AI translation go to the glossary as suggestions, used from the next chapter part on. */
     private suspend fun saveSuggestions(terms: List<SuggestedTerm>) {
+        if (!titlePrefs.aiGlossaryAuto) return
         val now = System.currentTimeMillis()
         dao.insertGlossaryTermsIfNew(
             terms.map { GlossaryTermEntity(sourceId, titleId, it.source, it.target, now, GLOSSARY_SUGGESTED, it.kind) },
         )
     }
 
+    /** Refreshes [prioritizedGlossary] so core high-importance & confirmed entries sit first in the cached system prompt. */
+    private suspend fun refreshPrioritizedGlossary(list: List<GlossaryTermEntity>) {
+        val scores = runCatching { dao.codexOnce(sourceId, titleId) }.getOrNull().orEmpty()
+            .associate { nameKey(it.entry.name) to it.entry.importanceScore }
+        prioritizedGlossary = list.sortedWith(
+            compareByDescending<GlossaryTermEntity> { it.status == GLOSSARY_CONFIRMED }
+                .thenByDescending { scores[nameKey(it.source)] ?: 0.0 }
+                .thenBy { it.source.lowercase() },
+        )
+    }
+
     /**
-     * Follows the glossary and the engine setting. Call once. The reader opens in the original;
+     * Follows the glossary, title AI prefs and the engine setting. Call once. The reader opens in the original;
      * only a reader back within [TranslationSession.RESUME_MS] of leaving this title translated reads on translated.
      */
     fun start(loaded: () -> List<LoadedNovelChapter>, anchorBlock: () -> Int) {
         this.loaded = loaded
         this.anchorBlock = anchorBlock
         scope.launch {
+            dao.observeTitlePrefs(sourceId, titleId).collect { prefs ->
+                if (prefs != null) {
+                    titlePrefs = prefs
+                    style = prefs.translateStyle
+                }
+            }
+        }
+        scope.launch {
             val prefs = dao.getTitlePrefs(sourceId, titleId)
+            if (prefs != null) titlePrefs = prefs
             style = prefs?.translateStyle
             runCatching { tidyGlossary(dao, sourceId, titleId) }
             knownSources = dao.glossarySources(sourceId, titleId)
@@ -228,6 +247,7 @@ class ReaderTranslation(
             dao.glossary(sourceId, titleId).debounce(GLOSSARY_SETTLE_MS).collect { list ->
                 val old = glossary
                 glossary = list
+                refreshPrioritizedGlossary(list)
                 knownSources = dao.glossarySources(sourceId, titleId)
                 if (target != null && needsRetranslate(old, list)) retranslate()
             }
@@ -269,16 +289,18 @@ class ReaderTranslation(
     /** Turns translation on into [to] with the current engine (which must be ready). */
     fun enable(to: String) {
         target = to
-        save(to)
+        save(to, enableAiIfLlm = engine == TranslationEngine.Llm)
         retranslate()
     }
 
     /** Back to the original text. */
     fun disable() {
         target = null
+        rollingPrevious = emptyList()
         cancelAll()
         progress = TranslationProgress.Idle
-        for (lc in loaded()) lc.original?.let { replace(lc.chapter.id, it, null) }
+        save(null)
+        for (lc in loaded()) lc.original?.let { replace(lc.chapter.id, it, null, null) }
     }
 
     fun setEngine(engine: TranslationEngine) {
@@ -321,14 +343,24 @@ class ReaderTranslation(
         }
     }
 
-    /** A chapter joined the list (first load, next chapter): translate it if translation is on. */
+    /** A chapter joined the list (first load, next chapter): translate it if translation is on and allowed. */
     fun onChapterLoaded(lc: LoadedNovelChapter) {
-        if (target != null) translate(lc)
+        if (target == null) return
+        if (engine == TranslationEngine.Llm && lc.chapter.id != currentChapterId && !titlePrefs.aiPretranslateNext) return
+        translate(lc)
+    }
+
+    /** Called when the reader enters [chapterId]: ensures it starts translating if deferred earlier. */
+    fun onCurrentChapterChanged(chapterId: String) {
+        currentChapterId = chapterId
+        if (target == null) return
+        loaded().firstOrNull { it.chapter.id == chapterId }?.let { translate(it) }
     }
 
     /** The list was rebuilt (another chapter opened): old work is dropped. */
     fun onListReset() {
         cancelAll()
+        rollingPrevious = emptyList()
         progress = TranslationProgress.Idle
     }
 
@@ -339,14 +371,20 @@ class ReaderTranslation(
     private fun translateAll() {
         val list = loaded()
         val current = list.indexOfFirst { it.chapter.id == currentChapterId }.coerceAtLeast(0)
-        // The chapter being read first, then the ones after it.
-        (list.drop(current) + list.take(current)).forEach(::translate)
+        // Only translate the current chapter immediately when using LLM without pretranslate-next.
+        val targetsList = if (engine == TranslationEngine.Llm && !titlePrefs.aiPretranslateNext) {
+            listOfNotNull(list.getOrNull(current))
+        } else {
+            list.drop(current) + list.take(current)
+        }
+        targetsList.forEach(::translate)
     }
 
     private fun retranslate() {
         cancelAll()
+        rollingPrevious = emptyList()
         progress = TranslationProgress.Idle
-        for (lc in loaded()) lc.original?.let { replace(lc.chapter.id, it, null) }
+        for (lc in loaded()) lc.original?.let { replace(lc.chapter.id, it, null, null) }
         translateAll()
     }
 
@@ -363,8 +401,9 @@ class ReaderTranslation(
         val service = service()
         jobs[id] = scope.launch {
             // A chapter in the cache shows at once; others wait their turn.
-            translator.cached(original, route, glossaryNow)?.let {
-                replace(id, it, original)
+            translator.cached(original, route, glossaryNow)?.let { cachedBlocks ->
+                val cachedTitle = translator.cachedTitle(lc.chapter.title, route)
+                replace(id, cachedBlocks, original, cachedTitle)
                 if (id == currentChapterId) progress = TranslationProgress.Idle
                 return@launch
             }
@@ -373,12 +412,16 @@ class ReaderTranslation(
                 try {
                     val start = if (id == currentChapterId) anchorBlock() else 0
                     val result = translator.translate(original, route, glossaryNow, start) { partial, done, total ->
-                        replace(id, partial, original)
+                        replace(id, partial, original, lc.translatedTitle)
                         if (id == currentChapterId && service != null) progress = TranslationProgress.Working(done, total, service)
                     }
-                    replace(id, result, original)
+                    val translatedTitle = runCatching { translator.translateTitle(lc.chapter.title, route) }.getOrNull()
+                    replace(id, result, original, translatedTitle)
+                    (route.provider as? LlmProvider)?.let { llm ->
+                        val tail = llm.lastTranslated()
+                        if (tail.isNotEmpty()) rollingPrevious = tail
+                    }
                     if (id == currentChapterId) progress = TranslationProgress.Idle
-                    (route.provider as? LlmProvider)?.let { saveNotes(id, it, original, route.to) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -395,10 +438,15 @@ class ReaderTranslation(
         jobs.clear()
     }
 
-    private fun save(target: String?) {
+    private fun save(target: String?, enableAiIfLlm: Boolean = false) {
         scope.launch {
             val row = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
-            dao.upsertTitlePrefs(row.copy(novelTranslateTo = target))
+            val next = row.copy(
+                novelTranslateTo = target,
+                aiEnabled = if (enableAiIfLlm) true else row.aiEnabled,
+            )
+            titlePrefs = next
+            dao.upsertTitlePrefs(next)
         }
     }
 
