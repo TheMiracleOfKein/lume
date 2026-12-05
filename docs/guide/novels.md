@@ -69,7 +69,7 @@ The text scrolls vertically, or turns page by page (see below).
 - The next chapter follows right after the end of the current one.
 - The bottom bar has the chapter list, **Read aloud** (headphones), **auto-scroll** (▶, in scroll mode) and the reader settings. Auto-scroll moves the text at a steady speed. Tap the middle or drag the text to stop it.
 - While the bars are hidden, a small **status line** under the text shows the time, how far into the chapter you are and the battery.
-- The top bar has translate, the codex (book icon) and "Previously…" (⟲). Tap the title to open the title page.
+- The top bar has translate, **Title AI settings** (sparkle), **Glossary & Codex** (book icon) and, when AI recap is enabled for the title, **"Previously…"** (⟲). Tap the title to open the title page.
 
 The settings panel has **Text size**, **Line spacing**, **Side margins**, **Paragraph spacing**, **Font** (serif or sans-serif), **Justify text** (long words are hyphenated so lines don't get wide gaps), **Paragraph indent** (off, 1 or 2 em) and **Reader theme** (**App**, **Light**, **Sepia**, **Dark**, **Black**). **Page by page** turns the text into pages: swipe sideways, or tap the right or left edge, to turn them; a paragraph goes on over the next page, and each chapter starts on a new one. Changes show at once.
 
@@ -98,9 +98,9 @@ Names of several words ("Lin Feng") are picked up whole, and you can edit the se
 
 - **No spoilers.** Lookup only searches chapters up to the paragraph you pressed, even if later chapters are downloaded.
 - **Offline.** It searches an index of the chapters you have read or downloaded, kept on the phone (**Settings → Reader → Story index**; **Clear story index** empties it). Nothing is indexed in incognito.
-- **Codex.** Save a name from the sheet with its kind (character, place, group, item, term), other spellings and a note. Each title has its own codex screen (book icon in the top bar): search, sort, add, edit and delete. The codex is part of backups.
+- **Codex.** Save a name from the sheet with its kind (character, place, group, item, term), other spellings and a note. Each title has its own **Glossary & Codex** hub (book icon in the top bar) with four tabs (**Characters**, **Items**, **Organizations**, **Terms**): search, sort by importance, recent or name, pin important entries, filter minor characters or places, add, edit and delete. The codex is part of backups.
 
-With an AI service set up, story notes can fill the codex for you and write short summaries; see [AI story notes and the codex](translation-and-ai.md#previously-ai-story-notes-and-the-codex).
+With AI turned on for the title, chapter indexing fills the codex automatically and builds structured AI recaps; see [Translation and AI](translation-and-ai.md#previously-ai-chapter-indexing-and-the-codex).
 
 ### Saved words
 
@@ -113,11 +113,13 @@ The lookup sheet also translates the pressed word with your translation engine (
 
 Saved words are part of backups and sync. Not there yet: imported dictionaries (StarDict, Yomitan) and a direct `.apkg` file.
 
-## "Previously…"
+## "Previously…" (AI recap)
 
-When you come back to a title after a break (**Settings → Reader → "Previously…" recap**: 6 hours, 1 day or 3 days, or off), a small **Back after a break. Recall where you stopped?** bar offers **Recap**. It shows the last paragraphs before your spot. The ⟲ button in the top bar shows it any time. With AI story notes on, it also has **The story so far**.
+**"Previously…"** is AI-only and stays hidden until you turn AI on for the title (**Title AI settings** in the reader's top bar) with an AI service key configured.
 
-After a long break (**Settings → Reader → Open the recap by itself**: 7, 14 or 30 days, or off; 14 by default) the recap opens on its own. It says how long you were away and lists the codex names that come up just before your spot. **Don't show for this title** turns the recap off for that title. The ⟲ button still shows it, and the same button there turns it back on.
+When enabled for the title and you come back after a break (**Settings → AI and translation → "Previously…" recap**: 6 hours, 1 day or 3 days, or off), a small **Back after a break. Recall where you stopped?** bar offers **Recap**, showing **Key points**, **Main characters**, and **Where you left off** from your indexed chapters (last 5 chapters by default, customizable per title). The ⟲ button in the top bar opens it any time.
+
+After a long break (**Settings → AI and translation → Open the recap by itself**: 7, 14 or 30 days, or off; 14 by default) the AI recap opens on its own when AI recap is enabled for that title. **Don't show for this title** turns AI recap off for that title.
 
 ## Read aloud
 
