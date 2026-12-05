@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.22.1](releases/v1.22.1.md) | Novel tap zones | pending |
+| [v1.22.1](releases/v1.22.1.md) | Novel tap zones | 2026-12-05 |
 | [v1.22.0](releases/v1.22.0.md) | Com-X source | 2026-12-05 |
 | [v1.21.0](releases/v1.21.0.md) | Ahead and back | 2026-12-01 |
 | [v1.20.1](releases/v1.20.1.md) | Words and panel fixes | 2026-11-30 |
