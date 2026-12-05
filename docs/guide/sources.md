@@ -26,7 +26,7 @@ You can also open a title link from your browser, or share it to Lume.
 
 Lume's sources are built into the app; there is nothing to install. Each mode has its own:
 
-- **Manga mode**: MangaDex, MangaKatana, Asura Scans, MangaRead, HiveToons, Vortex Scans (English); MangaLib, SlashLib, YaoiLib, HentaiLib, ReManga, MangaBuff, InkStory (Russian); **Local files**.
+- **Manga mode**: MangaDex, MangaKatana, Asura Scans, MangaRead, HiveToons, Vortex Scans (English); MangaLib, SlashLib, YaoiLib, HentaiLib, ReManga, MangaBuff, InkStory, Com-X (Russian); **Local files**.
 - **Ranobe mode**: Royal Road, Scribble Hub, NovelFull, NOVGO (English); RanobeLib (Russian); **Local files** (EPUB and TXT books).
 - In both: packs you installed and servers you added.
 
@@ -45,7 +45,7 @@ On each source's row:
 
 ### Source settings
 
-Some sources have their own settings. MangaDex has **Chapter languages** (English and Russian by default), **Content rating** (Safe, Suggestive and Erotica by default) and **Data saver: smaller, lower-quality pages** (off). Sources without settings say **This source has no settings**.
+Some sources have their own settings. MangaDex has **Chapter languages** (English and Russian by default), **Content rating** (Safe, Suggestive and Erotica by default) and **Data saver: smaller, lower-quality pages** (off). Com-X has **Image server** (**Auto**, `img.com-x.life`, `rus.com-x.life`). Sources without settings say **This source has no settings**.
 
 ### JSON packs
 

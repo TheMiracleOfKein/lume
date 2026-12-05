@@ -138,6 +138,7 @@ Each APK also has a `.sha256` file next to it on the release page.
 | ReManga | Manga | Russian | `remanga` |
 | MangaBuff | Manga | Russian | `mangabuff` |
 | InkStory | Manga | Russian | `inkstory` |
+| Com-X | Manga | Russian | `comx` |
 | RanobeLib | Ranobe | Russian | `ranobelib` |
 | Royal Road | Ranobe | English | `royalroad` |
 | Scribble Hub | Ranobe | English | `scribblehub` |
