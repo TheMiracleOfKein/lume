@@ -1790,7 +1790,7 @@
     </plurals>
     <string name="title_ai_indexing_progress">Индексация глав: %1$d из %2$d…</string>
     <plurals name="title_ai_index_recent">
-        <item quantity="one">Проиндексировать последнюю главу</item>
+        <item quantity="one">Проиндексировать %d последнюю главу</item>
         <item quantity="few">Проиндексировать %d последние главы</item>
         <item quantity="many">Проиндексировать %d последних глав</item>
         <item quantity="other">Проиндексировать %d последние главы</item>
@@ -1811,7 +1811,7 @@
     <string name="ai_title_defaults_hint">Применяются только к тайтлам, в которых вы включили ИИ. По умолчанию у всех тайтлов ИИ выключен.</string>
 
     <plurals name="recap_chapters_scope">
-        <item quantity="one">По последней главе</item>
+        <item quantity="one">По %d последней главе</item>
         <item quantity="few">По последним %d главам</item>
         <item quantity="many">По последним %d главам</item>
         <item quantity="other">По последним %d главам</item>
