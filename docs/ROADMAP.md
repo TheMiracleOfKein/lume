@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.23.0](releases/v1.23.0.md) | Smarter AI & Codex | pending |
+| [v1.23.0](releases/v1.23.0.md) | Smarter AI & Codex | 2026-12-06 |
 | [v1.22.1](releases/v1.22.1.md) | Novel tap zones | 2026-12-05 |
 | [v1.22.0](releases/v1.22.0.md) | Com-X source | 2026-12-05 |
 | [v1.21.0](releases/v1.21.0.md) | Ahead and back | 2026-12-01 |
