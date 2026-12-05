@@ -32,6 +32,16 @@ class NetworkSupportTest {
     }
 
     @Test
+    fun customGateRedirectIsDetected() {
+        val gateBody = """<!DOCTYPE html><html><head><title></title></head><body><script>var targetUrl = "/"; var w = navigator.webdriver===true;</script></body></html>"""
+        assertTrue(AntiBot.isChallenge(404, "nginx", null, gateBody, "https://com-x.life/_c?t=abc&u=%2F"))
+        assertFalse(AntiBot.isChallenge(404, "nginx", null, "<html><body>Not found</body></html>", "https://com-x.life/missing.html"))
+        assertFalse(AntiBot.isChallenge(404, "nginx", null, "<html><body>Not found</body></html>", "https://com-x.life/_c?t=abc"))
+        assertTrue(AntiBot.isChallengeUrl("https://com-x.life/_c?t=abc&u=%2F"))
+        assertFalse(AntiBot.isChallengeUrl("https://com-x.life/"))
+    }
+
+    @Test
     fun refererComesFromSourceDomainsAndLearnedHosts() {
         val referers = ImageReferers()
         val asura = SourceManifest(

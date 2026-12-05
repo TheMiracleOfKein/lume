@@ -671,6 +671,8 @@
     <string name="search_history_remove">Remove from history</string>
     <string name="source_setting_languages">Chapter languages</string>
     <string name="source_setting_data_saver">Data saver: smaller, lower-quality pages</string>
+    <string name="source_setting_image_server">Image server</string>
+    <string name="source_setting_auto">Auto</string>
     <string name="source_settings_title">%1$s settings</string>
     <string name="source_settings_none">This source has no settings</string>
     <string name="source_settings_saved">Settings saved</string>

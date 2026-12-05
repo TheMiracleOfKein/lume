@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "comx",
+  "name": "Com-X",
+  "version": "1.0.0",
+  "mediaKind": "comics",
+  "language": "ru",
+  "engine": "comx",
+  "baseUrl": "https://com-x.life",
+  "headers": {
+    "Referer": "https://com-x.life/"
+  },
+  "engineConfig": {
+    "rateLimit": "2"
+  }
+}

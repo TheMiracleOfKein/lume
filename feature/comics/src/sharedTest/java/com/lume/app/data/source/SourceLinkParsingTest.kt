@@ -52,4 +52,20 @@ class SourceLinkParsingTest {
             MangaBuffEngine(manifest("mangabuff", "https://mangabuff.ru"), http).titleIdFromUrl("https://mangabuff.ru/manga/berserk/1/1"),
         )
     }
+
+    @Test
+    fun comX() {
+        val engine = ComXEngine(manifest("comx", "https://com-x.life"), http)
+        assertEquals(
+            "34820-ja-soderzhanec-treh-samyh-krasivyh-devochek-v-shkole.html",
+            engine.titleIdFromUrl("https://com-x.life/34820-ja-soderzhanec-treh-samyh-krasivyh-devochek-v-shkole.html"),
+        )
+        assertEquals(
+            "2789-berserk.html",
+            engine.titleIdFromUrl("https://com-x.life/comix/manga/2789-berserk.html"),
+        )
+        assertNull(engine.titleIdFromUrl("https://com-x.life/rules.html"))
+        assertNull(engine.titleIdFromUrl("https://com-x.life/comix-read/"))
+        assertNull(engine.titleIdFromUrl("https://example.org/34820-foo.html"))
+    }
 }

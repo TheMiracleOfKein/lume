@@ -24,5 +24,6 @@ object ComicsModule : ContentModule {
         SourceEngines.REMANGA to { m, d -> RemangaEngine(m, d.http) },
         SourceEngines.MANGABUFF to { m, d -> MangaBuffEngine(m, d.http) },
         SourceEngines.INKSTORY to { m, d -> InkStoryEngine(m, d.http) },
+        SourceEngines.COMX to { m, d -> ComXEngine(m, d.http) },
     )
 }

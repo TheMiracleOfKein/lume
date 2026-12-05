@@ -33,6 +33,7 @@ JSON pack ──► SourceRegistry ──► known engine id ──► Kotlin cl
 | `remanga` | ReManga API | no |
 | `mangabuff` | MangaBuff HTML | no |
 | `inkstory` | InkStory pages (data script) | no |
+| `comx` | Com-X.life DLE HTML + `window.__DATA__` / `window.__XFILTER__` | no |
 | `local` | Offline folders/CBZ | no |
 | `royalroad` | Royal Road HTML, chapter text; novel module only | no |
 | `scribblehub` | Scribble Hub HTML + `admin-ajax.php` chapter list, chapter text; novel module only | no |
@@ -55,6 +56,7 @@ JSON pack ──► SourceRegistry ──► known engine id ──► Kotlin cl
 | `remanga` | `remanga` | Russian API |
 | `mangabuff` | `mangabuff` | Russian HTML |
 | `inkstory` | `inkstory` | Russian, reads the site's pages |
+| `comx` | `comx` | Russian manga, manhwa, manhua and comics |
 | `local` | `local` | Injected in code |
 
 Optional Madara mirrors (Cloudflare-prone) live under [`packs/madara`](packs/madara/likemanga.json) — import via Sources UI if needed.
@@ -88,7 +90,13 @@ One engine, `novelfull`, for two sites on the same theme: NovelFull (`novelfull.
 
 One-site engines (`weebcentral`, `demonic`) remain in the binary for compatibility but are **not** in default assets and **cannot** be imported as JSON. Sample manifests: [`packs/site`](packs/site/weebcentral.json).
 
-**Not bundled:** Com-X.life, because its custom browser-fingerprint gate is not detected by the app's challenge flow.
+### Com-X
+
+[Com-X.life](https://com-x.life) is a DLE-based Russian catalogue of manga, manhwa, manhua and comics.
+
+- The site sits behind a custom `/_c` browser-fingerprint gate (HTTP `302` → `404` with empty title). `AntiBot` detects it and opens the app's challenge WebView so clearance cookies are shared with `OkHttp`.
+- Home (`/`) supplies spotlight and latest updates; popular and filtered browsing POST to `/ComicList/...` with sort parameters, and `loadFilters()` reads `window.__XFILTER__` from `/comix-read/`. Text search uses `/search/<query>/` and does not combine with catalogue filters (`filtersWithQuery = false`).
+- Title pages carry the chapter list in `window.__DATA__` (with `nav.chapters-ssr` as fallback); reader pages (`/reader/<newsId>/<chapterId>`) carry `images`, `host` (`img.com-x.life`) and `host_ru` (`rus.com-x.life`). A source setting lets the reader override the image server (`Auto` picks `rus.com-x.life` in Russian timezones and `img.com-x.life` elsewhere).
 
 ### InkStory
 

@@ -22,6 +22,7 @@ object SourceEngines {
     const val REMANGA = "remanga"
     const val MANGABUFF = "mangabuff"
     const val INKSTORY = "inkstory"
+    const val COMX = "comx"
     const val WEEBCENTRAL = "weebcentral"
     const val DEMONIC = "demonic"
     const val LOCAL = "local"
@@ -48,6 +49,7 @@ object SourceEngines {
         REMANGA,
         MANGABUFF,
         INKSTORY,
+        COMX,
         LOCAL,
         LOCAL_NOVEL,
         RANOBELIB,
@@ -106,6 +108,7 @@ object SourceEngines {
         REMANGA -> "ReManga"
         MANGABUFF -> "MangaBuff"
         INKSTORY -> "InkStory"
+        COMX -> "Com-X"
         WEEBCENTRAL -> "Weeb Central"
         DEMONIC -> "Demonic Scans"
         LOCAL -> "Local"

@@ -119,7 +119,7 @@ fun CloudflareChallengeOverlay(
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : GuardedWebViewClient(http.servers) {
                         override fun onPageFinished(view: WebView?, url: String?) {
-                            if (AntiBot.isChallengePageTitle(view?.title)) {
+                            if (AntiBot.isChallengePageTitle(view?.title) || AntiBot.isChallengeUrl(url)) {
                                 sawChallenge.value = true
                                 return
                             }
