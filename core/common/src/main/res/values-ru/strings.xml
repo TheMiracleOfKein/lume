@@ -674,6 +674,8 @@
     <string name="search_history_remove">Удалить из истории</string>
     <string name="source_setting_languages">Языки глав</string>
     <string name="source_setting_data_saver">Экономия трафика: страницы меньше и хуже</string>
+    <string name="source_setting_image_server">Сервер изображений</string>
+    <string name="source_setting_auto">Авто</string>
     <string name="source_settings_title">Настройки: %1$s</string>
     <string name="source_settings_none">У этого источника нет настроек</string>
     <string name="source_settings_saved">Настройки сохранены</string>
