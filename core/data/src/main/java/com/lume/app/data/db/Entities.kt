@@ -185,6 +185,22 @@ data class TitlePrefsEntity(
      * title); null = the global default, which covers the recently read titles.
      */
     val keepAhead: Int? = null,
+    /** Master per-title AI opt-in: all AI features (recap, indexing, glossary auto, pre-translation) stay off until enabled. */
+    @ColumnInfo(defaultValue = "0")
+    val aiEnabled: Boolean = false,
+    /** Per-title chapter indexing mode (`off`, `finished`, `manual`), or null to inherit the global default when AI is on. */
+    val aiIndexingMode: String? = null,
+    /** Whether the AI recap is enabled for this title (only effective when [aiEnabled] is true). */
+    @ColumnInfo(defaultValue = "1")
+    val aiRecapEnabled: Boolean = true,
+    /** How many recent chapters the AI recap covers for this title; null = inherit the global default. */
+    val aiRecapChapters: Int? = null,
+    /** Whether AI indexing/translation automatically updates the codex & glossary for this title. */
+    @ColumnInfo(defaultValue = "1")
+    val aiGlossaryAuto: Boolean = true,
+    /** Whether to automatically translate the next preloaded chapter before the reader enters it. */
+    @ColumnInfo(defaultValue = "0")
+    val aiPretranslateNext: Boolean = false,
 )
 
 /**
@@ -410,6 +426,9 @@ data class ChapterDigestEntity(
     val text: String,
     val model: String,
     val createdAt: Long,
+    /** Structured chapter index JSON (key points, character actions, open threads); empty for legacy digests. */
+    @ColumnInfo(defaultValue = "")
+    val structuredJson: String = "",
 )
 
 /**
@@ -459,6 +478,17 @@ data class CodexEntryEntity(
     @ColumnInfo(defaultValue = "user") val origin: String = CODEX_USER,
     /** For an AI entry, the chapter the name was first seen in; a reader before it doesn't see the entry. */
     val firstChapterId: String? = null,
+    /** User-pinned (starred) entry; pinned entries get an importance boost and stay visible. */
+    @ColumnInfo(defaultValue = "0")
+    val pinned: Boolean = false,
+    /** Display name in the reader's language (synced with glossary when available). */
+    val displayName: String? = null,
+    /** Cached hidden importance rating for sorting and prioritizing main characters/items/orgs. */
+    @ColumnInfo(defaultValue = "0.0")
+    val importanceScore: Double = 0.0,
+    /** Number of indexed chapters / mentions contributing to [importanceScore]. */
+    @ColumnInfo(defaultValue = "0")
+    val mentionCount: Int = 0,
 )
 
 const val CODEX_USER = "user"
@@ -480,6 +510,12 @@ data class CodexFactEntity(
     val text: String,
     val origin: String,
     val createdAt: Long,
+    /** How central the entity was in this chapter: 1 = mentioned, 2 = supporting, 3 = central/active. */
+    @ColumnInfo(defaultValue = "2")
+    val prominence: Int = 2,
+    /** Position of [chapterId] in reading order, for recency and spoiler-safe importance scoring. */
+    @ColumnInfo(defaultValue = "0")
+    val chapterOrder: Int = 0,
 )
 
 /** Another spelling of a [CodexEntryEntity]; removed with its entry. */

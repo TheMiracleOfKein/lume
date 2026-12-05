@@ -89,6 +89,7 @@ suspend fun saveCodexEntry(
     kind: String,
     note: String,
     aliases: List<String>,
+    displayName: String? = null,
 ) {
     val clean = name.trim()
     if (clean.isEmpty()) return
@@ -113,6 +114,10 @@ suspend fun saveCodexEntry(
         updatedAt = now,
         origin = CODEX_USER,
         firstChapterId = base?.firstChapterId,
+        pinned = base?.pinned == true,
+        displayName = displayName?.trim()?.ifEmpty { null } ?: base?.displayName,
+        importanceScore = base?.importanceScore ?: 0.0,
+        mentionCount = base?.mentionCount ?: 0,
     )
     dao.saveCodexEntry(entry, aliases.filter { !it.trim().equals(clean, ignoreCase = true) })
 }

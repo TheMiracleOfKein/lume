@@ -9,16 +9,22 @@ data class NovelAnchor(val chapterId: String, val block: Int, val fraction: Floa
 
 /**
  * A chapter whose text is loaded into the reader. When it is shown translated, [blocks] are the
- * translation and [original] the source text, block for block (same count).
+ * translation and [original] the source text, block for block (same count), and [translatedTitle]
+ * holds the translated chapter title when available.
  */
-class LoadedNovelChapter(val chapter: Chapter, val blocks: List<NovelBlock>, val original: List<NovelBlock>? = null)
+class LoadedNovelChapter(
+    val chapter: Chapter,
+    val blocks: List<NovelBlock>,
+    val original: List<NovelBlock>? = null,
+    val translatedTitle: String? = null,
+)
 
 /** One row of the reader's list: a chapter's title, or one of its blocks. */
 sealed interface NovelItem {
     /** Stable across appending a chapter, so the list keeps its place. */
     val key: String
 
-    data class Header(val chapter: Chapter) : NovelItem {
+    data class Header(val chapter: Chapter, val title: String = chapter.title) : NovelItem {
         override val key: String get() = "h:${chapter.id}"
     }
 
@@ -50,13 +56,14 @@ fun buildNovelItems(loaded: List<LoadedNovelChapter>, showTitles: Boolean = true
     for (lc in loaded) {
         // Decided on the original text, so the title row doesn't come and go as a translation arrives.
         val ownTitle = startsWithOwnTitle(lc.chapter, lc.original ?: lc.blocks)
-        if (showTitles && !ownTitle) out += NovelItem.Header(lc.chapter)
+        val headerTitle = lc.translatedTitle?.takeIf { it.isNotBlank() } ?: lc.chapter.title
+        if (showTitles && !ownTitle) out += NovelItem.Header(lc.chapter, headerTitle)
         val skipFirst = !showTitles && ownTitle && lc.blocks.size > 1
         lc.blocks.forEachIndexed { i, block ->
             if (i == 0 && skipFirst) return@forEachIndexed
             out += NovelItem.Block(lc.chapter.id, i, block)
         }
-        if (lc.blocks.isEmpty() && !showTitles) out += NovelItem.Header(lc.chapter)
+        if (lc.blocks.isEmpty() && !showTitles) out += NovelItem.Header(lc.chapter, headerTitle)
     }
     return out
 }

@@ -10,6 +10,9 @@ import com.lume.app.llm.extractJsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,22 +24,51 @@ import kotlinx.serialization.json.putJsonArray
 import java.io.File
 import java.security.MessageDigest
 
-/** The AI part of "Previously…": being written, written, or failed with a message. */
+/** Structured AI recap payload shown in the reader's recap sheet. */
+@Serializable
+data class RecapResult(
+    val keyPoints: List<String> = emptyList(),
+    val characterActions: List<CharacterAction> = emptyList(),
+    val currentSituation: String = "",
+    val chaptersCovered: Int = 0,
+    val rawText: String = "",
+) {
+    /** Plain-text fallback when structured sections are empty. */
+    val summaryText: String
+        get() = rawText.ifBlank {
+            buildString {
+                if (keyPoints.isNotEmpty()) append(keyPoints.joinToString("\n• ", prefix = "• "))
+                if (currentSituation.isNotBlank()) {
+                    if (isNotEmpty()) append("\n\n")
+                    append(currentSituation)
+                }
+            }
+        }
+
+    fun encode(): String = json.encodeToString(this)
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun decode(text: String): RecapResult? =
+            runCatching { json.decodeFromString<RecapResult>(text) }.getOrNull()
+    }
+}
+
+/** The AI "Previously…" state: loading, structured result, or failed with a message. */
 sealed interface AiRecapState {
     data object Loading : AiRecapState
-    data class Ready(val text: String) : AiRecapState
+    data class Ready(val result: RecapResult) : AiRecapState
     data class Failed(val message: String) : AiRecapState
 }
 
 /**
- * AI recap of a title. Each read chapter gets a short digest, written once from that chapter's
- * text only and kept in `chapter_digests`. "Previously…" then joins the digests of the last few
- * chapters before the reading spot and the current chapter's text up to the spot into a short
- * summary. Nothing after the spot is ever sent, so the summary can't spoil.
+ * AI chapter indexer and recap generator.
  *
- * To keep requests few: a digest in any language serves (the summary is written in the wanted
- * one anyway), missing digests are written together in one request, the same digest is never
- * asked for twice at once ([AiQueue]), and a summary is kept until the reader moves on.
+ * Each chapter is indexed once into a compact [StructuredChapterIndex] (key plot points, main
+ * character actions, open threads, entities with prominence). "Previously…" synthesizes ONLY the
+ * indexed summaries of the last N chapters plus the top-ranked main entities—never dumping N raw
+ * chapters into the LLM prompt.
  */
 class AiRecap(app: AppContainer, private val sourceId: String, private val titleId: String) {
     private val dao = app.dao
@@ -44,29 +76,30 @@ class AiRecap(app: AppContainer, private val sourceId: String, private val title
     private val notes = StoryNotes(app.dao, sourceId, titleId)
 
     /**
-     * The digest of [chapter]: a stored one in any language, or new story notes in [lang] from
-     * [text] (the chapter's paragraphs; null when its text can't be had), which also bring its
-     * names into the codex. Null when there is nothing to digest. [order] is the reading order of
-     * the title's chapters (see [StoryNotes.save]).
+     * Indexes [chapter] once (or returns its stored digest) using [client].
      */
     suspend fun digest(
         client: LlmClient,
         chapter: Chapter,
         lang: String,
         order: Map<String, Int> = emptyMap(),
+        saveCodex: Boolean = true,
+        syncGlossary: Boolean = true,
         text: suspend () -> List<String>?,
-    ): String? = digests(client, listOf(chapter), lang, order) { text() }[chapter.id]
+    ): String? = digests(client, listOf(chapter), lang, order, saveCodex, syncGlossary) { text() }[chapter.id]
 
     /**
-     * Digests of [chapters] by chapter id: the stored ones, and the missing ones written now as
-     * story notes, several chapters per request (up to [BATCH_CHARS] of text). Chapters whose text
-     * can't be had, or that a request failed for, are left out.
+     * Indexes [chapters] in batches up to [BATCH_CHARS], returning digests by chapter id.
+     * Already-indexed chapters are reused at zero API cost.
      */
     suspend fun digests(
         client: LlmClient,
         chapters: List<Chapter>,
         lang: String,
         order: Map<String, Int> = emptyMap(),
+        saveCodex: Boolean = true,
+        syncGlossary: Boolean = true,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
         text: suspend (Chapter) -> List<String>?,
     ): Map<String, String> {
         if (chapters.isEmpty()) return emptyMap()
@@ -74,126 +107,200 @@ class AiRecap(app: AppContainer, private val sourceId: String, private val title
         val missing = chapters.filter { it.id !in stored }
         if (missing.isEmpty()) return stored
         val made = AiQueue.serial("digest|$sourceId|$titleId") {
-            // A job that ran before this one may have written some.
             val again = storedDigests(missing.map { it.id }, lang)
-            val inputs = missing.filter { it.id !in again }.mapNotNull { ch ->
+            val todo = missing.filter { it.id !in again }
+            val inputs = todo.mapNotNull { ch ->
                 text(ch)?.let(::digestInput)?.takeIf { it.isNotBlank() }?.let { ch to it }
             }
-            again + writeNotes(client, inputs, lang, order)
+            again + writeNotes(client, inputs, lang, order, saveCodex, syncGlossary, onProgress)
         }
         return stored + made
     }
 
-    /** Stored digests of [ids], the one in [lang] where there are several. */
+    /** Stored digests of [ids], preferring [lang]. */
     private suspend fun storedDigests(ids: List<String>, lang: String): Map<String, String> =
         dao.digestsAnyLang(sourceId, titleId, ids)
             .groupBy { it.chapterId }
             .mapValues { (_, list) -> (list.firstOrNull { it.lang == lang } ?: list.maxBy { it.createdAt }).text }
 
-    /** Story notes of [inputs] (chapter and its text) in batches; their digests by chapter id. */
+    /** Stored structured indexes + plain fallback of [ids], preferring [lang]. */
+    private suspend fun storedIndexEntries(ids: List<String>, lang: String): Map<String, IndexedChapterInput> =
+        dao.digestsAnyLang(sourceId, titleId, ids)
+            .groupBy { it.chapterId }
+            .mapValues { (chId, list) ->
+                val best = list.firstOrNull { it.lang == lang } ?: list.maxBy { it.createdAt }
+                val structured = StructuredChapterIndex.decode(best.structuredJson)
+                IndexedChapterInput(chId, best.text, structured)
+            }
+
+    /** Story notes of [inputs] in batches; falls back to single-chapter requests on batch error instead of silent drops. */
     private suspend fun writeNotes(
         client: LlmClient,
         inputs: List<Pair<Chapter, String>>,
         lang: String,
         order: Map<String, Int>,
+        saveCodex: Boolean,
+        syncGlossary: Boolean,
+        onProgress: ((done: Int, total: Int) -> Unit)?,
     ): Map<String, String> {
         val out = HashMap<String, String>()
+        var done = 0
+        val total = inputs.size
+        onProgress?.invoke(0, total)
         for (batch in digestBatches(inputs.map { it.second.length }, BATCH_CHARS)) {
             val part = batch.map { inputs[it] }
             try {
-                val answer = client.chat(
-                    digestSystemPrompt(lang),
-                    digestUserPrompt(part.mapIndexed { i, (_, t) -> (i + 1).toString() to t }),
-                    maxTokens = NOTES_TOKENS * part.size + 200,
-                    feature = AiFeature.Notes,
-                )
-                val parsed = parseChapterNotes(answer.content)
-                part.forEachIndexed { i, (ch, text) ->
-                    val chapterNotes = parsed[(i + 1).toString()] ?: return@forEachIndexed
-                    val digest = chapterNotes.summary?.trim()?.take(MAX_DIGEST_CHARS)?.takeIf { it.isNotEmpty() } ?: return@forEachIndexed
-                    notes.save(ch.id, lang, client.config.cacheId, chapterNotes.copy(summary = digest), order, original = text)
-                    out[ch.id] = digest
-                }
+                writeBatch(client, part, lang, order, saveCodex, syncGlossary, out)
+                done += part.size
+                onProgress?.invoke(done, total)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // One failed batch leaves a gap; a single chapter's failure is the caller's.
-                if (inputs.size == 1) throw e
+                if (part.size == 1) {
+                    if (inputs.size == 1 || out.isEmpty()) throw e
+                } else {
+                    // Retry each chapter individually so one oversized/bad response doesn't drop the whole batch.
+                    for (single in part) {
+                        try {
+                            writeBatch(client, listOf(single), lang, order, saveCodex, syncGlossary, out)
+                        } catch (inner: CancellationException) {
+                            throw inner
+                        } catch (inner: Exception) {
+                            if (out.isEmpty() && single == part.last()) throw inner
+                        }
+                        done++
+                        onProgress?.invoke(done, total)
+                    }
+                }
             }
         }
         return out
     }
 
+    private suspend fun writeBatch(
+        client: LlmClient,
+        part: List<Pair<Chapter, String>>,
+        lang: String,
+        order: Map<String, Int>,
+        saveCodex: Boolean,
+        syncGlossary: Boolean,
+        out: MutableMap<String, String>,
+    ) {
+        val answer = client.chat(
+            digestSystemPrompt(lang),
+            digestUserPrompt(part.mapIndexed { i, (_, t) -> (i + 1).toString() to t }),
+            maxTokens = NOTES_TOKENS * part.size + 250,
+            feature = AiFeature.Notes,
+        )
+        val parsed = parseChapterNotes(answer.content)
+        part.forEachIndexed { i, (ch, text) ->
+            val chapterNotes = parsed[(i + 1).toString()] ?: return@forEachIndexed
+            val digest = chapterNotes.summary?.trim()?.take(MAX_DIGEST_CHARS)?.takeIf { it.isNotEmpty() }
+                ?: chapterNotes.structured?.toPlainDigest()?.take(MAX_DIGEST_CHARS)?.takeIf { it.isNotEmpty() }
+                ?: return@forEachIndexed
+            notes.save(
+                chapterId = ch.id,
+                lang = lang,
+                model = client.config.cacheId,
+                notes = chapterNotes.copy(summary = digest),
+                order = order,
+                digest = true,
+                original = text,
+                saveCodex = saveCodex,
+                syncGlossary = syncGlossary,
+            )
+            out[ch.id] = digest
+        }
+    }
+
     /**
-     * The "Previously…" summary for a reader in [current] at the paragraphs [currentSoFar]: the
-     * digests of up to [RECAP_CHAPTERS] chapters of [chapters] before it (made now when missing)
-     * and the end of the text so far. Null when there is nothing to summarize. A summary written
-     * for the same spot (within [ANCHOR_BUCKET] paragraphs) and the same digests is reused.
+     * Synthesizes a structured AI recap from the indexed summaries of up to [lookbackChapters]
+     * chapters before [current] plus the top-ranked main entities up to [current].
+     * Missing chapter indexes in that window are indexed in compact batches first.
      */
     suspend fun recap(
         client: LlmClient,
         chapters: List<Chapter>,
         current: Chapter,
-        currentSoFar: List<String>,
         lang: String,
+        lookbackChapters: Int = DEFAULT_RECAP_CHAPTERS,
+        saveCodex: Boolean = true,
+        syncGlossary: Boolean = true,
+        forceRefresh: Boolean = false,
         text: suspend (Chapter) -> List<String>?,
-    ): String? {
+    ): RecapResult? {
         val ordered = chapters.inReadingOrder()
+        val order = ordered.withIndex().associate { (i, c) -> c.id to i }
         val at = ordered.indexOfFirst { it.id == current.id }
-        val before = if (at <= 0) emptyList() else ordered.subList((at - RECAP_CHAPTERS).coerceAtLeast(0), at)
-        val found = try {
-            digests(client, before, lang, ordered.withIndex().associate { (i, c) -> c.id to i }, text)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // A missing digest leaves a gap; the summary is still useful without it.
-            emptyMap()
+        val window = lookbackChapters.coerceIn(1, 20)
+        val before = if (at <= 0) emptyList() else ordered.subList((at - window).coerceAtLeast(0), at)
+        if (before.isEmpty()) return null
+
+        digests(client, before, lang, order, saveCodex, syncGlossary, text = text)
+        val indexMap = storedIndexEntries(before.map { it.id }, lang)
+        val chapterInputs = before.mapNotNull { ch ->
+            indexMap[ch.id]?.let { entry -> chapterLabel(ch) to entry }
         }
-        val digests = before.mapNotNull { ch -> found[ch.id]?.let { chapterLabel(ch) to it } }
-        val soFar = currentTail(currentSoFar)
-        if (digests.isEmpty() && soFar.isBlank()) return null
-        val file = recapFile(current.id, currentSoFar.size / ANCHOR_BUCKET, lang, client.config.cacheId, digests)
-        withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }?.takeIf { it.isNotBlank() }?.let { return it }
+        if (chapterInputs.isEmpty()) return null
+
+        val codex = dao.codexOnce(sourceId, titleId)
+        val allFacts = dao.titleFacts(sourceId, titleId)
+        val ranked = rankEntities(codex, allFacts, currentOrder = at)
+        val mainEntities = topMainEntities(ranked, kinds = setOf("character", "group", "item"), limit = 8)
+
+        val file = recapFile(current.id, window, lang, client.config.cacheId, chapterInputs.map { it.first to it.second.plainDigest })
+        if (!forceRefresh) {
+            withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
+                ?.let { RecapResult.decode(it) }
+                ?.let { return it }
+        }
+
         val answer = client.chat(
-            recapSystemPrompt(lang), recapUserPrompt(digests, chapterLabel(current), soFar),
-            json = false, temperature = 0.4, maxTokens = RECAP_TOKENS, feature = AiFeature.Recap,
+            recapSystemPrompt(lang),
+            recapUserPrompt(chapterInputs, mainEntities, chapterLabel(current)),
+            json = true,
+            temperature = 0.3,
+            maxTokens = RECAP_TOKENS,
+            feature = AiFeature.Recap,
         )
-        val recap = answer.content.trim().takeIf { it.isNotEmpty() } ?: return null
+        val parsed = parseRecapResult(answer.content, chapterInputs.size) ?: return null
         withContext(Dispatchers.IO) {
             runCatching {
                 cacheDir.mkdirs()
-                file.writeText(recap)
-                // Only the newest few matter: a reader comes back to one spot per title.
+                file.writeText(parsed.encode())
                 cacheDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(MAX_CACHED_RECAPS)?.forEach { it.delete() }
             }
         }
-        return recap
+        return parsed
     }
 
-    private fun recapFile(chapterId: String, bucket: Int, lang: String, model: String, digests: List<Pair<String, String>>): File {
+    private fun recapFile(chapterId: String, window: Int, lang: String, model: String, digests: List<Pair<String, String>>): File {
         val md = MessageDigest.getInstance("SHA-256")
-        listOf(sourceId, titleId, chapterId, bucket.toString(), lang, model).forEach { md.update((it + "\u0000").toByteArray()) }
+        listOf("v2", sourceId, titleId, chapterId, window.toString(), lang, model).forEach { md.update((it + "\u0000").toByteArray()) }
         digests.forEach { (c, d) -> md.update((c + "\u0001" + d + "\u0000").toByteArray()) }
-        return File(cacheDir, md.digest().joinToString("") { "%02x".format(it) } + ".txt")
+        return File(cacheDir, md.digest().joinToString("") { "%02x".format(it) } + ".json")
     }
 
     companion object {
-        /** How many earlier chapters the summary looks back on. */
-        const val RECAP_CHAPTERS = 4
+        /** Default lookback window for AI recaps and indexing. */
+        const val RECAP_CHAPTERS = 5
+        const val DEFAULT_RECAP_CHAPTERS = 5
         private const val MAX_DIGEST_CHARS = 1_500
 
         /** Chapter text per digest request; a longer single chapter still goes alone. */
         internal const val BATCH_CHARS = 40_000
 
-        /** Answer room per chapter's notes (a summary of about 120 words, 8 names with a fact, 5 relations) and for the recap. */
-        private const val NOTES_TOKENS = 1_100
-        private const val RECAP_TOKENS = 500
-
-        /** Paragraphs a reader may move and still get the same summary. */
-        private const val ANCHOR_BUCKET = 10
+        private const val NOTES_TOKENS = 1_200
+        private const val RECAP_TOKENS = 700
         private const val MAX_CACHED_RECAPS = 50
     }
 }
+
+internal data class IndexedChapterInput(
+    val chapterId: String,
+    val plainDigest: String,
+    val structured: StructuredChapterIndex?,
+)
 
 private fun chapterLabel(c: Chapter): String = c.title.ifBlank { c.number?.let { "Chapter $it" } ?: c.id }
 
@@ -223,15 +330,6 @@ internal fun digestBatches(lengths: List<Int>, maxChars: Int): List<List<Int>> {
     return out
 }
 
-/** The end of the current chapter up to the spot, at most [maxChars], starting at a paragraph where it can. */
-internal fun currentTail(paragraphs: List<String>, maxChars: Int = 4_000): String {
-    val text = paragraphs.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
-    if (text.length <= maxChars) return text
-    val cut = text.takeLast(maxChars)
-    val nl = cut.indexOf('\n')
-    return if (nl in 0 until maxChars / 2) cut.substring(nl + 1) else cut
-}
-
 private fun langName(code: String): String = when (code.lowercase()) {
     "ru" -> "Russian"
     "en" -> "English"
@@ -244,13 +342,13 @@ private fun langName(code: String): String = when (code.lowercase()) {
 }
 
 internal fun digestSystemPrompt(lang: String): String =
-    "You write story notes on chapters of a novel for a reader who has already read them. For each chapter, by its id, give: " +
+    "You index chapters of a novel for a reader who has already read them. For each chapter, by its id, extract: " +
         notesInstructions(
             langName(lang),
-            "what happened in the chapter, who was involved, what changed and any open question it ends on, 3 to 6 sentences, under 120 words",
+            "only key plot events, no filler",
         ) +
-        " Each chapter's notes use only that chapter. In the summary and facts, write names as a ${langName(lang)} reader would expect them. " +
-        "Answer with only this JSON object: {\"chapters\":[{\"id\":\"1\",\"summary\":\"…\",\"names\":[],\"relations\":[]}]}"
+        " Each chapter's index uses only that chapter. Write display_name and text in ${langName(lang)}. " +
+        "Answer with only this JSON object: {\"chapters\":[{\"id\":\"1\",\"key_points\":[],\"character_actions\":[],\"open_threads\":[],\"entities\":[],\"relations\":[]}]}"
 
 internal fun digestUserPrompt(chapters: List<Pair<String, String>>): String = buildJsonObject {
     putJsonArray("chapters") { chapters.forEach { (id, text) -> addJsonObject { put("id", id); put("text", text) } } }
@@ -266,16 +364,75 @@ internal fun parseChapterNotes(text: String): Map<String, ChapterNotes> {
     }?.toMap().orEmpty()
 }
 
-internal fun recapSystemPrompt(lang: String): String =
-    "You help a reader come back to a novel after a break. From the chapter digests and the text the reader read last, " +
-        "write a short \"Previously…\" in ${langName(lang)}: 4 to 7 sentences, under 150 words, plain text. " +
-        "Start with the bigger picture and end with exactly where the reader stopped, so they can read on. " +
-        "Use only what is given; never guess what happens next."
+internal fun recapSystemPrompt(lang: String): String {
+    val l = langName(lang)
+    return "You help a reader catch up on a novel from indexed chapter summaries and main character profiles. " +
+        "Write in $l, concisely and clearly, focusing ONLY on key plot developments, main character actions, and the current situation. " +
+        "Use only what is given; never guess what happens next. " +
+        "Answer with only this JSON object: " +
+        "{\"key_points\":[\"3 to 5 short bullet strings\"],\"character_actions\":[{\"name\":\"Main character\",\"action\":\"what they did / current goal\"}],\"current_situation\":\"1 to 2 sentences on where the story stands now\"}"
+}
 
-internal fun recapUserPrompt(digests: List<Pair<String, String>>, currentChapter: String, soFar: String): String = buildJsonObject {
-    putJsonArray("earlier_chapters") {
-        digests.forEach { (chapter, digest) -> addJsonObject { put("chapter", chapter); put("digest", digest) } }
+internal fun recapUserPrompt(
+    chapters: List<Pair<String, IndexedChapterInput>>,
+    mainEntities: List<ScoredEntity>,
+    currentChapter: String,
+): String = buildJsonObject {
+    if (mainEntities.isNotEmpty()) {
+        putJsonArray("main_entities") {
+            mainEntities.forEach { s ->
+                addJsonObject {
+                    put("name", s.entry.entry.displayName ?: s.entry.entry.name)
+                    put("kind", s.entry.entry.kind)
+                    s.entry.entry.summary?.take(220)?.let { put("known_role", it) }
+                }
+            }
+        }
     }
-    put("current_chapter", currentChapter)
-    put("read_so_far_in_current_chapter", JsonPrimitive(soFar))
+    putJsonArray("recent_chapters") {
+        chapters.forEach { (label, input) ->
+            addJsonObject {
+                put("chapter", label)
+                val st = input.structured
+                if (st != null && !st.isEmpty) {
+                    if (st.keyPoints.isNotEmpty()) {
+                        putJsonArray("key_points") { st.keyPoints.forEach { add(JsonPrimitive(it)) } }
+                    }
+                    if (st.characterActions.isNotEmpty()) {
+                        putJsonArray("character_actions") {
+                            st.characterActions.forEach { a -> addJsonObject { put("name", a.name); put("action", a.action) } }
+                        }
+                    }
+                    if (st.openThreads.isNotEmpty()) {
+                        putJsonArray("open_threads") { st.openThreads.forEach { add(JsonPrimitive(it)) } }
+                    }
+                } else {
+                    put("summary", input.plainDigest)
+                }
+            }
+        }
+    }
+    put("next_chapter", currentChapter)
 }.toString()
+
+internal fun parseRecapResult(text: String, chaptersCovered: Int): RecapResult? {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return null
+    val obj = runCatching { extractJsonObject(trimmed) }.getOrNull()
+    if (obj != null) {
+        val keyPoints = (obj["key_points"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+            .orEmpty()
+        val actions = (obj["character_actions"] as? JsonArray)?.mapNotNull { el ->
+            val a = el as? JsonObject ?: return@mapNotNull null
+            val name = (a["name"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+            val action = (a["action"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+            CharacterAction(name, action)
+        }.orEmpty()
+        val situation = (obj["current_situation"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (keyPoints.isNotEmpty() || actions.isNotEmpty() || situation.isNotEmpty()) {
+            return RecapResult(keyPoints, actions, situation, chaptersCovered)
+        }
+    }
+    return RecapResult(chaptersCovered = chaptersCovered, rawText = trimmed)
+}

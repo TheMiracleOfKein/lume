@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.23.0](releases/v1.23.0.md) | Smarter AI & Codex | pending |
 | [v1.22.1](releases/v1.22.1.md) | Novel tap zones | 2026-12-05 |
 | [v1.22.0](releases/v1.22.0.md) | Com-X source | 2026-12-05 |
 | [v1.21.0](releases/v1.21.0.md) | Ahead and back | 2026-12-01 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.19.0](releases/v1.19.0.md) | Page enhance | 2026-11-30 |
 | [v1.18.0](releases/v1.18.0.md) | Reader parity and library | 2026-11-29 |
 | [v1.17.0](releases/v1.17.0.md) | Reach and order | 2026-11-27 |
-| [v1.16.0](releases/v1.16.0.md) | Code cleanup | 2026-11-27 |
 
 Every older version: [docs/releases/](releases/).
 
@@ -60,7 +60,7 @@ Every older version: [docs/releases/](releases/).
   - **MangaUpdates novels**: its database has a "Novel" type, so it can serve Ranobe mode with the same account once its search keeps only novels.
   - Not planned: Kitsu (few novels, entries mixed with manga).
 - 🟡 **Translated-novel sites** (M): Royal Road and Scribble Hub (1.4–1.5), NovelFull and NOVGO (1.14) are done. Still open: bigger light-novel sites such as NovelBin, NovelFire, FreeWebNovel and Ranobes, which answered plain requests with a Cloudflare block when checked. A selector-driven engine with one JSON pack per site can come with those.
-- 🟡 **Translation** (1.7–1.11): still open are the chapter title row (it stays in the original), more offline language pairs than English → Russian, and offline speed measured on more arm64 phones.
+- 🟡 **Translation** (1.7–1.11): still open are more offline language pairs than English → Russian, and offline speed measured on more arm64 phones.
 - 🟡 **AI features** (1.9–1.12): a full check with a real key (device checks so far used a fake key and covered setup and error paths); "Sign in with OpenRouter" (OAuth PKCE), if OpenRouter accepts Lume's link scheme as a callback.
 - **Codex in sync** (M): needs a sync collection with nested aliases, like the glossary's.
 - Read aloud: a real headset's buttons with the screen off (keys injected on the emulator didn't arrive).

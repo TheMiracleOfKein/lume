@@ -118,6 +118,12 @@ interface DigestQueries {
     /** Chapter ids of the title that have a digest in any language. */
     @Query("SELECT DISTINCT chapterId FROM chapter_digests WHERE sourceId = :sourceId AND titleId = :titleId")
     suspend fun digestedChapters(sourceId: String, titleId: String): List<String>
+
+    @Query("SELECT COUNT(DISTINCT chapterId) FROM chapter_digests WHERE sourceId = :sourceId AND titleId = :titleId")
+    fun observeDigestedChapterCount(sourceId: String, titleId: String): Flow<Int>
+
+    @Query("DELETE FROM chapter_digests WHERE sourceId = :sourceId AND titleId = :titleId")
+    suspend fun deleteTitleDigests(sourceId: String, titleId: String)
 }
 
 interface CodexFactQueries {
@@ -127,6 +133,12 @@ interface CodexFactQueries {
 
     @Query("SELECT * FROM codex_facts WHERE sourceId = :sourceId AND titleId = :titleId AND nameKey IN (:keys)")
     suspend fun factsFor(sourceId: String, titleId: String, keys: List<String>): List<CodexFactEntity>
+
+    @Query("SELECT * FROM codex_facts WHERE sourceId = :sourceId AND titleId = :titleId")
+    fun observeTitleFacts(sourceId: String, titleId: String): Flow<List<CodexFactEntity>>
+
+    @Query("SELECT * FROM codex_facts WHERE sourceId = :sourceId AND titleId = :titleId")
+    suspend fun titleFacts(sourceId: String, titleId: String): List<CodexFactEntity>
 
     /** Facts of [fromKey] become facts of [toKey] (entries merged or renamed); a chapter [toKey] already has keeps its own. */
     @Query("UPDATE OR IGNORE codex_facts SET nameKey = :toKey WHERE sourceId = :sourceId AND titleId = :titleId AND nameKey = :fromKey")
@@ -143,6 +155,9 @@ interface CodexRelationQueries {
             "AND (fromName = :name COLLATE NOCASE OR toName = :name COLLATE NOCASE) ORDER BY createdAt",
     )
     suspend fun relationsOf(sourceId: String, titleId: String, name: String): List<CodexRelationEntity>
+
+    @Query("SELECT * FROM codex_relations WHERE sourceId = :sourceId AND titleId = :titleId ORDER BY createdAt")
+    fun observeTitleRelations(sourceId: String, titleId: String): Flow<List<CodexRelationEntity>>
 
     /** Relations from [fromName] that a summary wrote; those from story notes stay. */
     @Query(
@@ -207,6 +222,12 @@ interface CodexQueries {
 
     @Query("DELETE FROM codex_entries WHERE id = :id")
     suspend fun deleteCodexEntry(id: Long)
+
+    @Query("UPDATE codex_entries SET importanceScore = :score, mentionCount = :mentions WHERE id = :id")
+    suspend fun updateCodexImportance(id: Long, score: Double, mentions: Int)
+
+    @Query("UPDATE codex_entries SET pinned = :pinned, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setCodexPinned(id: Long, pinned: Boolean, updatedAt: Long)
 
     /** Inserts the entry (id 0) or updates it, and makes [aliases] its aliases. Returns the entry id. */
     @Transaction

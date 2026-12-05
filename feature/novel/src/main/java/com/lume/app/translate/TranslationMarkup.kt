@@ -121,11 +121,25 @@ internal class GlossaryMatcher(glossary: List<GlossaryEntry>) {
         .sortedByDescending { it.value.source.trim().length }
     private val regex: Regex? = terms.takeIf { it.isNotEmpty() }?.let { list ->
         Regex(
-            list.joinToString("|", prefix = "(?<![\\p{L}\\p{N}])(?:", postfix = ")(?![\\p{L}\\p{N}])") { Regex.escape(it.value.source.trim()) },
+            list.joinToString("|") { indexed ->
+                val s = indexed.value.source.trim()
+                val left = if (isCjkStartOrEnd(s.first())) "" else "(?<![\\p{L}\\p{N}])"
+                val right = if (isCjkStartOrEnd(s.last())) "" else "(?![\\p{L}\\p{N}])"
+                left + Regex.escape(s) + right
+            },
             setOf(RegexOption.IGNORE_CASE),
         )
     }
     private val bySource = terms.associate { it.value.source.trim().lowercase() to it.index }
+
+    private fun isCjkStartOrEnd(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
+        Character.UnicodeScript.HAN,
+        Character.UnicodeScript.HIRAGANA,
+        Character.UnicodeScript.KATAKANA,
+        Character.UnicodeScript.HANGUL,
+        -> true
+        else -> false
+    }
 
     fun mark(text: String, out: StringBuilder) {
         val r = regex

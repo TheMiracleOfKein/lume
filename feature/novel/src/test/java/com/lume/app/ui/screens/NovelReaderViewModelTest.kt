@@ -406,6 +406,30 @@ class NovelReaderViewModelTest {
         assertEquals(2, titlePrefs()!!.readerMode)
     }
 
+    @Test
+    fun aiFeaturesAndRecapStartDisabledPerTitleByDefault() {
+        val vm = open("Book/1")
+        vm.awaitLoaded()
+        assertFalse(vm.aiEnabled)
+        assertFalse(vm.canShowRecap)
+        assertFalse(vm.recapOpen)
+        assertFalse(vm.recapOffered)
+
+        // Calling recapNow while AI is off for the title does not show raw last-read text.
+        vm.recapNow()
+        settle()
+        assertFalse(vm.recapOpen)
+
+        // Turning AI on enables per-title recap and persists customization.
+        vm.setTitleAiEnabled(true)
+        vm.setTitleRecapChapters(8)
+        awaitUntil(what = "title AI saved") {
+            titlePrefs()?.aiEnabled == true && titlePrefs()?.aiRecapChapters == 8 && vm.canShowRecap && vm.effectiveRecapChapters == 8
+        }
+        assertTrue(vm.canShowRecap)
+        assertEquals(8, vm.effectiveRecapChapters)
+    }
+
     private companion object {
         const val LONG = 40
     }

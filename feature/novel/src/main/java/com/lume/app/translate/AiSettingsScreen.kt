@@ -43,6 +43,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lume.app.AppContainer
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
+import com.lume.app.data.prefs.STORY_NOTES_FINISHED
+import com.lume.app.data.prefs.STORY_NOTES_MANUAL
+import com.lume.app.data.prefs.STORY_NOTES_OFF
 import com.lume.app.llm.AiFeature
 import com.lume.app.llm.AiServices
 import com.lume.app.llm.AiUsage
@@ -51,11 +54,14 @@ import com.lume.app.llm.UsageTotals
 import com.lume.app.llm.LlmConfig
 import com.lume.app.llm.LlmPreset
 import com.lume.app.llm.ServiceCheck
+import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.screens.settings.SettingItem
 import com.lume.app.ui.screens.settings.SettingsGroup
 import com.lume.app.ui.screens.settings.SettingsLabel
 import com.lume.app.ui.screens.settings.SettingsNote
 import com.lume.app.ui.theme.AppColors
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import kotlinx.coroutines.launch
 
 /**
@@ -64,6 +70,7 @@ import kotlinx.coroutines.launch
  * summaries alike; the reader's translate sheet can switch between set-up services, but keys and
  * addresses are only entered here.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiSettingsScreen() {
     val app = LocalAppContainer.current
@@ -72,8 +79,13 @@ internal fun AiSettingsScreen() {
     val keys by app.prefs.llmKeys.collectAsStateWithLifecycle()
     val url by app.prefs.llmBaseUrl.collectAsStateWithLifecycle()
     val models by app.prefs.llmModels.collectAsStateWithLifecycle()
+    val utilityModels by app.prefs.llmUtilityModels.collectAsStateWithLifecycle()
     val checks by app.prefs.aiChecks.collectAsStateWithLifecycle()
     val deeplKey by app.prefs.deeplKey.collectAsStateWithLifecycle()
+    val recapHours by app.prefs.recapAfterHours.collectAsStateWithLifecycle()
+    val longBreakDays by app.prefs.recapLongBreakDays.collectAsStateWithLifecycle()
+    val recapChapters by app.prefs.recapChapters.collectAsStateWithLifecycle()
+    val storyNotes by app.prefs.storyNotes.collectAsStateWithLifecycle()
     val active = LlmPreset.fromId(presetId)
     /** The service (or DeepL) being checked right now. */
     var checking by remember { mutableStateOf<String?>(null) }
@@ -161,6 +173,87 @@ internal fun AiSettingsScreen() {
                     }
                 },
             )
+        }
+        Spacer(Modifier.height(10.dp))
+        SettingItem("ai_utility_model") {
+            UtilityModelChoice(
+                app = app,
+                preset = active,
+                picked = utilityModels[active.id]?.takeIf { it.isNotBlank() },
+                autoUtility = AiServices.autoUtilityModel(app, active),
+                canList = ready,
+                onModel = { model ->
+                    scope.launch { app.prefs.setLlmUtilityModel(active.id, model) }
+                },
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    // ---- Defaults for AI-enabled titles ----
+    SettingsGroup {
+        SettingsLabel(stringResource(R.string.ai_title_defaults))
+        SettingsNote(stringResource(R.string.ai_title_defaults_hint), Modifier.padding(bottom = 8.dp))
+        SettingItem("story_ai_recap") {
+            SettingsLabel(stringResource(R.string.title_ai_indexing_section))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                INDEXING_MODE_CHOICES.forEach { (mode, label) ->
+                    ChoiceChip(
+                        label = stringResource(label),
+                        selected = mode == storyNotes,
+                        onClick = { scope.launch { app.prefs.setStoryNotes(mode) } },
+                    )
+                }
+            }
+            SettingsNote(
+                stringResource(
+                    when (storyNotes) {
+                        STORY_NOTES_FINISHED -> R.string.settings_story_notes_finished_hint
+                        STORY_NOTES_MANUAL -> R.string.settings_story_notes_needed_hint
+                        else -> R.string.settings_story_ai_recap_hint
+                    },
+                ),
+                Modifier.padding(top = 6.dp, bottom = 8.dp),
+            )
+        }
+        SettingItem("ai_recap_chapters") {
+            SettingsLabel(stringResource(R.string.title_ai_recap_chapters))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RECAP_CHAPTER_CHOICES.forEach { count ->
+                    ChoiceChip(
+                        label = count.toString(),
+                        selected = count == recapChapters,
+                        onClick = { scope.launch { app.prefs.setRecapChapters(count) } },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        SettingItem("story_recap") {
+            SettingsLabel(stringResource(R.string.settings_story_recap))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RECAP_HOUR_CHOICES.forEach { (hours, label) ->
+                    ChoiceChip(
+                        label = stringResource(label),
+                        selected = hours == recapHours,
+                        onClick = { scope.launch { app.prefs.setRecapAfterHours(hours) } },
+                    )
+                }
+            }
+            SettingsNote(stringResource(R.string.settings_story_recap_hint), Modifier.padding(top = 6.dp, bottom = 8.dp))
+        }
+        SettingItem("story_long_break") {
+            SettingsLabel(stringResource(R.string.settings_story_long_break))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LONG_BREAK_CHOICES.forEach { (days, label) ->
+                    ChoiceChip(
+                        label = stringResource(label),
+                        selected = days == longBreakDays,
+                        onClick = { scope.launch { app.prefs.setRecapLongBreakDays(days) } },
+                    )
+                }
+            }
+            SettingsNote(stringResource(R.string.settings_story_long_break_hint), Modifier.padding(top = 6.dp))
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -334,6 +427,74 @@ private fun ConnectionCheckRow(status: String?, enabled: Boolean, onCheck: () ->
         Text(status, color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
     OutlinedButton(onClick = onCheck, enabled = enabled, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.ai_check)) }
+}
+
+private val INDEXING_MODE_CHOICES = listOf(
+    STORY_NOTES_FINISHED to R.string.settings_story_notes_finished,
+    STORY_NOTES_MANUAL to R.string.title_ai_indexing_manual,
+    STORY_NOTES_OFF to R.string.settings_story_recap_off,
+)
+
+private val RECAP_CHAPTER_CHOICES = listOf(3, 5, 8, 10)
+
+private val RECAP_HOUR_CHOICES = listOf(
+    0 to R.string.settings_story_recap_off,
+    6 to R.string.settings_story_recap_6h,
+    24 to R.string.settings_story_recap_1d,
+    72 to R.string.settings_story_recap_3d,
+)
+
+private val LONG_BREAK_CHOICES = listOf(
+    0 to R.string.settings_story_recap_off,
+    7 to R.string.settings_story_long_break_7d,
+    14 to R.string.settings_story_long_break_14d,
+    30 to R.string.settings_story_long_break_30d,
+)
+
+/** Indexing & recap model: same as translation, automatic fast/cheap, or a picked model. */
+@Composable
+private fun UtilityModelChoice(
+    app: AppContainer,
+    preset: LlmPreset,
+    picked: String?,
+    autoUtility: String?,
+    canList: Boolean,
+    onModel: (String?) -> Unit,
+) {
+    var picking by remember { mutableStateOf(false) }
+    SettingsLabel(stringResource(R.string.ai_utility_model_label))
+    ServiceRow(
+        name = stringResource(R.string.ai_utility_same_as_translation),
+        status = stringResource(R.string.ai_utility_same_hint),
+        selected = picked == null,
+        onSelect = { onModel(null) },
+    )
+    ServiceRow(
+        name = autoUtility?.let { stringResource(R.string.ai_model_auto_named, it) } ?: stringResource(R.string.ai_model_auto),
+        status = stringResource(R.string.ai_utility_auto_hint),
+        selected = picked == AiServices.UTILITY_MODEL_AUTO,
+        onSelect = { onModel(AiServices.UTILITY_MODEL_AUTO) },
+    )
+    if (picked != null && picked != AiServices.UTILITY_MODEL_AUTO) {
+        ServiceRow(name = picked, status = stringResource(R.string.ai_model_picked_hint), selected = true, onSelect = {})
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { picking = true }, enabled = canList) { Text(stringResource(R.string.ai_model_choose)) }
+    }
+    if (picking) {
+        val notSetUp = stringResource(R.string.translate_needs_llm)
+        ModelPicker(
+            load = {
+                LlmConfig.from(preset.id, app.prefs.llmBaseUrl.value, "-", app.prefs.llmKeys.value)
+                    ?.let { LlmClient(app.http.okHttp, it).models() } ?: error(notSetUp)
+            },
+            onPick = {
+                onModel(it)
+                picking = false
+            },
+            onDismiss = { picking = false },
+        )
+    }
 }
 
 /** Automatic or a picked model, with a way back to automatic that says what it means. */

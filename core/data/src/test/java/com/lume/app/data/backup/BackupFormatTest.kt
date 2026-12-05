@@ -2,6 +2,7 @@ package com.lume.app.data.backup
 
 import kotlinx.serialization.descriptors.SerialDescriptor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -149,6 +150,32 @@ class BackupFormatTest {
     }
 
     @Test
+    fun `version 11 adds per-title AI settings, structured chapter indexes and importance`() {
+        val p = load(11)
+        val prefs = p.titlePrefs.single()
+        assertTrue(prefs.aiEnabled)
+        assertEquals("finished", prefs.aiIndexingMode)
+        assertTrue(prefs.aiRecapEnabled)
+        assertEquals(5, prefs.aiRecapChapters)
+        assertTrue(prefs.aiGlossaryAuto)
+        assertFalse(prefs.aiPretranslateNext)
+        assertEquals("{\"key_points\":[\"Entered.\"]}", p.chapterDigests.single().structuredJson)
+        assertEquals(3, p.codexFacts.single { it.nameKey == "kirito" }.prominence)
+        assertEquals(0, p.codexFacts.single { it.nameKey == "kirito" }.chapterOrder)
+        val kirito = p.codexEntries.single { it.name == "Kirito" }
+        assertTrue(kirito.pinned)
+        assertEquals("Кирито", kirito.displayName)
+        assertEquals(12.5, kirito.importanceScore, 0.0)
+        assertEquals(4, kirito.mentionCount)
+        // Older files default per-title AI to off.
+        val old = load(10)
+        assertFalse(old.titlePrefs.single().aiEnabled)
+        assertEquals("", old.chapterDigests.single().structuredJson)
+        assertEquals(2, old.codexFacts.first().prominence)
+        assertFalse(old.codexEntries.first().pinned)
+    }
+
+    @Test
     fun `the newest saved file round-trips unchanged`() {
         val p = load(BackupPayload.CURRENT_VERSION)
         val again = BackupPayload.parse(BackupPayload.json.encodeToString(BackupPayload.serializer(), p))
@@ -203,7 +230,7 @@ class BackupFormatTest {
             ProgressEntityDto: sourceId, titleId, titleName, coverUrl?, typeLabel?, chapterId, chapterName, chapterUrl, pageIndex?, pageCount?, updatedAt?, pageOffset?, mediaKind?
             CategoryEntityDto: id?, name, sortOrder?, skipUpdates?
             SourcePackDto: id, json, installedAt?
-            TitlePrefsDto: sourceId, titleId, readerMode?, readerTheme?, gap?, chapterFilter?, chapterSortAsc?, branch?, showDuplicates?, autoDownload?, novelFontSize?, novelTheme?, novelPaged?, novelTranslateTo?, translateStyle?, skipUpdates?, keepAhead?
+            TitlePrefsDto: sourceId, titleId, readerMode?, readerTheme?, gap?, chapterFilter?, chapterSortAsc?, branch?, showDuplicates?, autoDownload?, novelFontSize?, novelTheme?, novelPaged?, novelTranslateTo?, translateStyle?, skipUpdates?, keepAhead?, aiEnabled?, aiIndexingMode?, aiRecapEnabled?, aiRecapChapters?, aiGlossaryAuto?, aiPretranslateNext?
             TrackerLinkDto: sourceId, titleId, tracker, remoteId, remoteUrl?, status?, score?, lastSync?
             ChapterProgressDto: sourceId, titleId, chapterId, pageIndex?, pageOffset?, pageCount?, completed?, pageAspectsJson?, updatedAt?
             PageBookmarkDto: sourceId, titleId, chapterId, chapterName, pageIndex, pageOffset?, pageImageUrl?, note?, createdAt?
@@ -212,9 +239,9 @@ class BackupFormatTest {
             TitleSourceDto: sourceId, titleId, linkSourceId, linkTitleId, linkTitleName, coverUrl?, state?, priority?, addedAt?
             ReadingSessionDto: sourceId, titleId, titleName?, chapterId, startedAt, durationMs?, pagesRead?
             GlossaryTermDto: sourceId, titleId, source, target, updatedAt?, status?, kind?
-            CodexEntryDto: sourceId, titleId, name, kind?, note?, aliases?, createdAt?, updatedAt?, origin?, firstChapterId?, summary?, summaryOrigin?, summaryUpToChapterId?
-            ChapterDigestDto: sourceId, titleId, chapterId, lang, text, model?, createdAt?
-            CodexFactDto: sourceId, titleId, nameKey, chapterId, lang, text, origin?, createdAt?
+            CodexEntryDto: sourceId, titleId, name, kind?, note?, aliases?, createdAt?, updatedAt?, origin?, firstChapterId?, summary?, summaryOrigin?, summaryUpToChapterId?, pinned?, displayName?, importanceScore?, mentionCount?
+            ChapterDigestDto: sourceId, titleId, chapterId, lang, text, model?, createdAt?, structuredJson?
+            CodexFactDto: sourceId, titleId, nameKey, chapterId, lang, text, origin?, createdAt?, prominence?, chapterOrder?
             CodexRelationDto: sourceId, titleId, fromName, toName, label, upToChapterId, origin?, createdAt?
             SavedWordDto: sourceId, titleId, word, lemma?, titleName?, chapterId?, sentence?, translation?, lang?, createdAt?
         """.trimIndent()

@@ -67,7 +67,14 @@ internal fun languageName(code: String): String {
  * glossary. Keys live in Settings → AI and translation; the sheet links there.
  */
 @Composable
-fun TranslateSheet(translation: ReaderTranslation, onOpenGlossary: () -> Unit, onOpenSettings: () -> Unit, onClose: () -> Unit) {
+fun TranslateSheet(
+    translation: ReaderTranslation,
+    onOpenGlossary: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenTitleAi: (() -> Unit)? = null,
+    aiEnabled: Boolean = false,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
@@ -178,6 +185,11 @@ fun TranslateSheet(translation: ReaderTranslation, onOpenGlossary: () -> Unit, o
             TranslationEngine.Llm -> {
                 LlmQuickChoice(onPreset = translation::setLlmPreset, onModel = translation::setLlmModel, onOpenSettings = onOpenSettings)
                 StyleNote(saved = translation.style, onSave = translation::setStyleNote)
+                if (onOpenTitleAi != null) {
+                    TextButton(onClick = onOpenTitleAi) {
+                        Text(stringResource(if (aiEnabled) R.string.title_ai_configure else R.string.title_ai_enable))
+                    }
+                }
                 if (translation.target != null) {
                     TextButton(onClick = translation::translateCurrentAgain) { Text(stringResource(R.string.translate_again)) }
                 }

@@ -1696,4 +1696,58 @@
     <string name="recap_mute_title">Don’t show for this title</string>
     <string name="recap_unmute_title">Show for this title again</string>
     <string name="recap_muted">The recap won’t open for this title. The ⟲ button still shows it.</string>
+
+    <!-- Per-title AI, dual models & unified Codex hub -->
+    <string name="title_ai_open">Title AI settings</string>
+    <string name="title_ai_title">AI for this title</string>
+    <string name="title_ai_configure">AI settings for title</string>
+    <string name="title_ai_enable">Enable AI for this title</string>
+    <string name="title_ai_enable_hint">All AI recap, chapter indexing and auto-glossary features stay off for each title until you turn this on.</string>
+    <string name="title_ai_no_key">Set up an AI service with a key in Settings → AI and translation to use indexing and AI recaps.</string>
+    <string name="title_ai_indexing_section">Chapter indexing</string>
+    <string name="title_ai_default_choice">Default</string>
+    <string name="title_ai_indexing_manual">Manual only</string>
+    <plurals name="title_ai_indexed_count">
+        <item quantity="one">%d chapter indexed</item>
+        <item quantity="other">%d chapters indexed</item>
+    </plurals>
+    <string name="title_ai_indexing_progress">Indexing chapters: %1$d of %2$d…</string>
+    <plurals name="title_ai_index_recent">
+        <item quantity="one">Index last chapter</item>
+        <item quantity="other">Index last %d chapters</item>
+    </plurals>
+    <string name="title_ai_recap_enable">AI recap (“Previously…”)</string>
+    <string name="title_ai_recap_enable_hint">Shows key plot points and main character actions from indexed chapters when returning after a break or on demand.</string>
+    <string name="title_ai_recap_chapters">Chapters in recap</string>
+    <string name="title_ai_glossary_auto">Auto-update glossary &amp; codex</string>
+    <string name="title_ai_glossary_auto_hint">Extracts characters, important items and organizations with hidden importance scores and suggests translation spellings.</string>
+    <string name="title_ai_pretranslate_next">Pre-translate next chapter</string>
+    <string name="title_ai_pretranslate_next_hint">Translates the next chapter automatically before you scroll into it. Keep off to avoid spending API credits ahead.</string>
+
+    <string name="ai_utility_model_label">Indexing &amp; recap model</string>
+    <string name="ai_utility_same_as_translation">Same as translation model</string>
+    <string name="ai_utility_same_hint">Uses the same model picked above for translation.</string>
+    <string name="ai_utility_auto_hint">Uses a fast, low-cost model for indexing chapters and writing recaps.</string>
+    <string name="ai_title_defaults">Defaults for AI-enabled titles</string>
+    <string name="ai_title_defaults_hint">Applied only to titles where you turn AI on. Every title starts with AI turned off.</string>
+
+    <plurals name="recap_chapters_scope">
+        <item quantity="one">Based on the last chapter</item>
+        <item quantity="other">Based on the last %d chapters</item>
+    </plurals>
+    <string name="recap_section_key_points">Key points</string>
+    <string name="recap_section_characters">Main characters</string>
+    <string name="recap_section_situation">Where you left off</string>
+    <string name="recap_refresh">Refresh</string>
+
+    <string name="codex_hub_title">Glossary &amp; Codex</string>
+    <string name="codex_tab_characters">Characters</string>
+    <string name="codex_tab_items">Items</string>
+    <string name="codex_tab_orgs">Organizations</string>
+    <string name="codex_tab_terms">Terms</string>
+    <string name="codex_sort_cycle">Change sort order</string>
+    <string name="codex_show_minor">Show minor</string>
+    <string name="codex_include_places">Include places</string>
+    <string name="codex_pin">Pin</string>
+    <string name="codex_unpin">Unpin</string>
 </resources>

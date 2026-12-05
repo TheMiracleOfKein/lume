@@ -57,13 +57,19 @@ class StoryKnowledge(app: AppContainer, private val sourceId: String, private va
         val order = ordered.withIndex().associate { (i, c) -> c.id to i }
         val at = ordered.indexOfFirst { it.id == current.id }
         val before = if (at <= 0) emptyList() else ordered.subList(0, at)
-        // The last [fill] chapters get story notes now if they have none (several per request); older ones count only when they have them.
-        try {
-            recap.digests(client, before.takeLast(fill), lang, order, text)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // A gap in the notes still leaves the rest.
+        // Only index up to a small cap of chapters that actually mention this entry (or none if fill == 0) to avoid surprise API spend.
+        if (fill > 0) {
+            val mentionIds = mentions.map { it.chapter.id }.toSet()
+            val targets = before.filter { it.id in mentionIds }.takeLast(fill.coerceAtMost(MAX_ON_DEMAND_FILL))
+            if (targets.isNotEmpty()) {
+                try {
+                    recap.digests(client, targets, lang, order, text = text)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A gap in the notes still leaves the rest.
+                }
+            }
         }
         // Story notes already say what each chapter showed about the name: a summary of those is a small request.
         val facts = factsBefore(dao.factsFor(sourceId, titleId, entryKeys(entry)), order, current.id)
@@ -128,13 +134,16 @@ class StoryKnowledge(app: AppContainer, private val sourceId: String, private va
         )
     }
 
-    private companion object {
+    companion object {
         /** Room for the summary and up to 8 relations. */
         const val SUMMARY_TOKENS = 700
         const val FACTS_SUMMARY_TOKENS = 350
 
         /** Origin prefix of a summary written from story-note facts. */
         const val FACTS_ORIGIN = "facts:"
+
+        /** Maximum missing chapters indexed on-demand when summarizing a single codex entry. */
+        const val MAX_ON_DEMAND_FILL = 5
     }
 }
 

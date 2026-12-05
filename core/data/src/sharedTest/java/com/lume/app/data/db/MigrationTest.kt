@@ -514,6 +514,44 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate26To27AddsPerTitleAiStructuredDigestsAndImportance() {
+        helper.createDatabase(dbName, 26).use { db ->
+            db.execSQL("INSERT INTO title_prefs (sourceId, titleId, chapterFilter, chapterSortAsc, showDuplicates, autoDownload, skipUpdates) VALUES ('s', 't', 0, 0, 0, 0, 0)")
+            db.execSQL("INSERT INTO chapter_digests (sourceId, titleId, chapterId, lang, text, model, createdAt) VALUES ('s', 't', 'c1', 'ru', 'Summary', 'm', 1)")
+            db.execSQL("INSERT INTO codex_facts (sourceId, titleId, nameKey, chapterId, lang, text, origin, createdAt) VALUES ('s', 't', 'hero', 'c1', 'ru', 'Fact', 'm', 1)")
+            db.execSQL("INSERT INTO codex_entries (sourceId, titleId, name, kind, createdAt, updatedAt, origin) VALUES ('s', 't', 'Hero', 'character', 1, 1, 'ai')")
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 27, true, LumeDatabase.MIGRATION_26_27)
+
+        db.query("SELECT aiEnabled, aiIndexingMode, aiRecapEnabled, aiRecapChapters, aiGlossaryAuto, aiPretranslateNext FROM title_prefs").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+            assertTrue(it.isNull(1))
+            assertEquals(1, it.getInt(2))
+            assertTrue(it.isNull(3))
+            assertEquals(1, it.getInt(4))
+            assertEquals(0, it.getInt(5))
+        }
+        db.query("SELECT structuredJson FROM chapter_digests").use {
+            it.moveToFirst()
+            assertEquals("", it.getString(0))
+        }
+        db.query("SELECT prominence, chapterOrder FROM codex_facts").use {
+            it.moveToFirst()
+            assertEquals(2, it.getInt(0))
+            assertEquals(0, it.getInt(1))
+        }
+        db.query("SELECT pinned, displayName, importanceScore, mentionCount FROM codex_entries").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+            assertTrue(it.isNull(1))
+            assertEquals(0.0, it.getDouble(2), 0.0)
+            assertEquals(0, it.getInt(3))
+        }
+    }
+
+    @Test
     fun freshDatabaseOpensWithAllMigrations() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         helper.createDatabase(dbName, 7).close()

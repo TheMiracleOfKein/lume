@@ -1,10 +1,6 @@
 package com.lume.app.translate
 
 import com.lume.app.data.db.GlossaryTermEntity
-import com.lume.app.data.story.ChapterNotes
-import com.lume.app.data.story.intakeNames
-import com.lume.app.data.story.notesInstructions
-import com.lume.app.data.story.parseNotes
 import com.lume.app.llm.AiFeature
 import com.lume.app.llm.LlmClient
 import com.lume.app.llm.baseName
@@ -31,65 +27,65 @@ import java.io.IOException
 data class SuggestedTerm(val source: String, val target: String, val kind: String?)
 
 /**
- * Translates with a chat model through [client]. Each request carries the glossary items its text
- * contains (so names are written as the user wants, without sending the whole glossary every
- * time), the last translated paragraphs (so tone and pronouns
- * carry on) and the style note. The model also lists new names it met; those that pass
- * [filterSuggestions] go to [onTerms] and into the glossary of the following requests, so a
- * name keeps its first rendering for the rest of the chapter and, once saved, the book.
+ * Translates with a chat model through [client].
  *
- * [glossary] must be in the same order as the entries the input HTML was marked with, because the
- * `data-g` numbers point into it. [knownSources] are every glossary source of the title, rejected
- * ones included, so those aren't proposed again.
- *
- * With [notes] on, each answer also brings story notes on its paragraphs (a summary, the names in
- * them with a fact each, relations), in the target language: the chapter's digest and codex
- * knowledge come with the translation, without a request of their own. [takeNotes] hands them over.
+ * Design goals:
+ * - Prompt caching: static instructions, title [style], and the prioritized core [glossary] sit
+ *   in the system prompt so repeated chunks & chapters reuse cached prefix tokens.
+ * - Natural inflections: LLMs receive clean text (`<b>`/`<i>` only, no `<span data-g>` wrappers)
+ *   and their grammatical inflections are preserved rather than overwritten.
+ * - Low latency & cost: compact `[N]` block format instead of bloated JSON escaping, partial
+ *   truncation recovery (only missing/cut blocks are retried), and no heavy codex-notes
+ *   piggybacking.
  */
 class LlmProvider(
     private val client: LlmClient,
     glossary: List<GlossaryTermEntity>,
     knownSources: Collection<String>,
     private val style: String?,
-    private val notes: Boolean = false,
+    private val extractTerms: Boolean = true,
+    initialPrevious: List<String> = emptyList(),
     private val onTerms: suspend (List<SuggestedTerm>) -> Unit = {},
 ) : TranslationProvider {
     // The style note shapes the whole text, so another note is another cache entry.
     override val cacheId: String = "llm:${client.config.cacheId}:p$PROMPT_VERSION" +
         (style?.trim()?.takeIf { it.isNotEmpty() }?.let { ":s" + it.hashCode().toUInt().toString(16) } ?: "")
     override val glossaryInCacheKey: Boolean = false
-    // Fewer, larger parts: each request repeats the instructions and the previous paragraphs.
-    override val firstRunChars: Int = 1_500
+    override val usesGlossaryMarks: Boolean = false
+
+    // Larger chunks reduce repeated prompt overhead while keeping first-screen latency low.
+    override val firstRunChars: Int = 1_800
     override val runChars: Int = 10_000
 
     private val terms = glossary.map { SuggestedTerm(it.source, it.target, it.kind) }.toMutableList()
-
-    /** How many of [terms] the input HTML was marked with; later ones were found during this session. */
-    private val marked = glossary.size
+    private val coreGlossary = terms.take(CORE_GLOSSARY_LIMIT)
+    private val coreKeys = coreGlossary.map { nameKey(it.source) }.toSet()
     private val known = (knownSources + glossary.map { it.source }).map(::nameKey).toMutableSet()
-    private val previous = ArrayDeque<String>()
+    private val previous = ArrayDeque<String>().apply {
+        initialPrevious.takeLast(PREVIOUS_PARAGRAPHS).forEach { addLast(it.take(PREVIOUS_CHARS)) }
+    }
     private val lock = Mutex()
 
-    /** The service and model, for what the notes were written by. */
+    /** The service and model. */
     val model: String get() = client.config.cacheId
 
-    /** Where in the chapter the next [translate] call's paragraphs start; set by [ChapterTranslator], orders the notes. */
-    internal var position: Int = 0
+    /** Last few translated paragraphs (plain text), for cross-chapter continuity. */
+    fun lastTranslated(): List<String> = previous.toList()
 
-    /** Notes of the parts translated so far: their position in the chapter, how many paragraphs, the notes. */
-    private val partNotes = mutableListOf<Triple<Int, Int, ChapterNotes>>()
-
-    /**
-     * The notes of everything translated since the last call, as one in chapter order, and how many
-     * paragraphs they cover; null when there are none. Names get their glossary translation.
-     */
-    fun takeNotes(): Pair<ChapterNotes, Int>? {
-        if (partNotes.isEmpty()) return null
-        val parts = partNotes.sortedBy { it.first }
-        partNotes.clear()
-        val targets = terms.associate { nameKey(it.source) to it.target }
-        val joined = ChapterNotes.join(parts.map { it.third })
-        return joined.copy(names = joined.names.map { n -> n.copy(target = n.target ?: targets[nameKey(n.name)]) }) to parts.sumOf { it.second }
+    /** Translates a single chapter title string, reusing the cached system prompt prefix. */
+    suspend fun translateTitle(from: String, to: String, title: String): String? = lock.withLock {
+        val clean = title.trim()
+        if (clean.isEmpty()) return@withLock null
+        val answer = client.chat(
+            systemPrompt(from, to, style, coreGlossary, extractTerms = false),
+            userPrompt(listOf(0 to clean), extraGlossaryFor(clean), previous.toList()),
+            json = false,
+            temperature = 0.3,
+            maxTokens = 250,
+            feature = AiFeature.Translation,
+        )
+        val parsed = parseLlmTranslation(answer.content)
+        parsed.paragraphs[0]?.let(::plain)?.takeIf { it.isNotBlank() }
     }
 
     override suspend fun translate(from: String, to: String, html: List<String>): List<String> = lock.withLock {
@@ -98,28 +94,33 @@ class LlmProvider(
         out.map { it ?: throw IOException("The AI answer missed a paragraph") }.also { remember(it) }
     }
 
-    /**
-     * The glossary items this request needs: those marked in its HTML, and the terms found earlier
-     * in this session (not marked, as the chapter was marked before) that occur in its text.
-     */
-    private fun glossaryFor(html: List<String>, plainText: String): Map<Int, SuggestedTerm> {
-        val ids = sortedSetOf<Int>()
-        for (h in html) GLOSSARY_MARK.findAll(h).forEach { m -> m.groupValues[1].toIntOrNull()?.let(ids::add) }
-        for (i in marked until terms.size) if (containsWord(plainText, terms[i].source)) ids += i
-        return ids.filter { it in terms.indices }.associateWith { terms[it] }
-    }
+    /** Extra glossary entries (outside [coreGlossary]) that actually appear in this chunk. */
+    private fun extraGlossaryFor(plainText: String): List<SuggestedTerm> =
+        terms.filter { nameKey(it.source) !in coreKeys && containsWord(plainText, it.source) }
 
-    /** Translates the paragraphs [ids] of [html] into [out]; splits a part that was cut off. */
+    /** Translates the paragraphs [ids] of [html] into [out]; recovers completed blocks on truncation. */
     private suspend fun request(from: String, to: String, ids: List<Int>, html: List<String>, out: Array<String?>, retried: Boolean) {
         val parts = ids.map { html[it] }
         val plainText = parts.joinToString("\n") { plain(it) }
         val answer = client.chat(
-            systemPrompt(from, to, style, notes),
-            userPrompt(ids.map { it to html[it] }, glossaryFor(parts, plainText), previous.toList()),
-            maxTokens = answerTokens(parts.sumOf { it.length }) + if (notes) NOTES_TOKENS else 0,
+            systemPrompt(from, to, style, coreGlossary, extractTerms),
+            userPrompt(ids.map { it to html[it] }, extraGlossaryFor(plainText), previous.toList()),
+            json = false,
+            temperature = 0.3,
+            maxTokens = answerTokens(parts.sumOf { it.length }, from, to),
             feature = AiFeature.Translation,
         )
         if (answer.truncated) {
+            // Recover completed blocks before the cut-off point instead of throwing away the whole chunk.
+            val partial = parseDelimitedBlocks(answer.content, dropLastBlock = true)
+            for ((id, text) in partial.paragraphs) {
+                if (id in ids && text.isNotBlank()) out[id] = text
+            }
+            val remaining = ids.filter { out[it] == null }
+            if (remaining.size < ids.size && remaining.isNotEmpty()) {
+                request(from, to, remaining, html, out, retried)
+                return
+            }
             if (ids.size == 1) throw IOException("The paragraph is too long for this model's answer limit")
             request(from, to, ids.take(ids.size / 2), html, out, retried)
             request(from, to, ids.drop(ids.size / 2), html, out, retried)
@@ -127,11 +128,7 @@ class LlmProvider(
         }
         val parsed = parseLlmTranslation(answer.content)
         for ((id, text) in parsed.paragraphs) if (id in ids && text.isNotBlank()) out[id] = text
-        intake(parsed.terms, plainText)
-        // A second try for missed paragraphs would only repeat notes the first answer gave.
-        if (notes && !retried && !parsed.notes.isEmpty) {
-            partNotes += Triple(position + ids.min(), ids.size, parsed.notes.copy(names = intakeNames(parsed.notes.names, plainText)))
-        }
+        if (extractTerms) intake(parsed.terms, plainText)
         val missing = ids.filter { out[it] == null }
         if (missing.isEmpty()) return
         if (retried) throw IOException("The AI answered ${ids.size - missing.size} of ${ids.size} paragraphs")
@@ -155,26 +152,27 @@ class LlmProvider(
 
     companion object {
         /**
-         * Raise when the prompt changes what a translation looks like, so older cached answers
-         * aren't reused. Not for changes that only save tokens (v1.11.0's per-request glossary):
-         * raising it makes every cached chapter cost a new request.
+         * Version 2: clean delimited output with natural name inflections and prompt-cached core glossary.
          */
-        const val PROMPT_VERSION = 1
+        const val PROMPT_VERSION = 2
         private const val PREVIOUS_PARAGRAPHS = 3
         private const val PREVIOUS_CHARS = 400
-        private val GLOSSARY_MARK = Regex("""data-g="(\d+)"""")
-
-        /** Answer room for a part's notes. */
-        private const val NOTES_TOKENS = 800
+        private const val CORE_GLOSSARY_LIMIT = 60
     }
 }
 
 /**
- * The answer cap for [inputChars] of HTML: room for a translation somewhat longer than the
- * original, in a script that may take more tokens (about a token per character at most), plus the
- * term list. It only stops a runaway answer; a cut-off answer is split and asked again.
+ * Sensible output token cap for [inputChars] of HTML from [from] to [to], scaled for script
+ * expansion and clamped within common model output limits (`1200..7500`).
  */
-internal fun answerTokens(inputChars: Int): Int = inputChars + 1_000
+internal fun answerTokens(inputChars: Int, from: String = "en", to: String = "ru"): Int {
+    val expansion = when (from.lowercase()) {
+        "zh", "ja", "ko" -> 2.4f
+        else -> if (to.lowercase() in setOf("ru", "uk", "de", "fr", "es")) 1.35f else 1.2f
+    }
+    val estimated = ((inputChars * expansion) / 2.2f).toInt() + 500
+    return estimated.coerceIn(1_200, 7_500)
+}
 
 private fun plain(html: String): String = Jsoup.parseBodyFragment(html).text()
 
@@ -192,28 +190,58 @@ private fun promptLanguageName(code: String): String = when (code.lowercase()) {
     else -> code
 }
 
-internal fun systemPrompt(from: String, to: String, style: String?, notes: Boolean = false): String = buildString {
-    append("You translate web novels from ${promptLanguageName(from)} into ${promptLanguageName(to)}. ")
-    append("Write natural, fluent ${promptLanguageName(to)} prose that keeps the meaning, tone and voice of the original. ")
-    append("Keep names and terms consistent with the glossary and with the previous paragraphs.\n")
+internal fun systemPrompt(
+    from: String,
+    to: String,
+    style: String?,
+    coreGlossary: List<SuggestedTerm> = emptyList(),
+    extractTerms: Boolean = true,
+): String = buildString {
+    val targetLang = promptLanguageName(to)
+    append("You are an expert literary translator of web novels from ${promptLanguageName(from)} into $targetLang.\n")
+    append("Produce natural, idiomatic, expressive $targetLang prose that preserves meaning, tone, pacing, dialogue voice, and character nuance.\n")
     append("Rules:\n")
-    append("- Each input paragraph has an id. Return exactly one translated paragraph per id. Never merge, split, skip or add paragraphs, and add no comments of your own to them.\n")
-    append("- Keep the HTML tags <b> and <i> around the same words. Keep every <span data-g=\"N\">…</span> element with the same number N, and write glossary item N's target inside it.\n")
-    append("- The glossary maps N to [source, target]. Write every glossary source as its target, with grammatical endings where the language needs them.\n")
-    append("- In \"terms\", list the proper names and special terms in these paragraphs that are not in the glossary (characters, places, groups and organizations, items, techniques, titles), each with the translation you used and a kind: character, place, group, item or term. Give each name once, in its base form without honorifics or possessive endings (\"Yu San A\", not \"Yu San A-san\" or \"Yu San A's\"). Leave out ordinary words.\n")
-    if (notes) {
-        append("- In \"notes\", for the reader's story notes on these paragraphs: ")
-        append(notesInstructions(promptLanguageName(to), "what happens in these paragraphs, 1 to 3 sentences"))
-        append("\n")
+    append("- Each input paragraph begins with `[id]`. Return one translated paragraph per id in the exact format `[id] translated text`.\n")
+    append("- Never merge, split, skip, summarize, or add paragraphs or commentary.\n")
+    append("- Keep inline `<b>` and `<i>` tags around the corresponding translated phrases.\n")
+    append("- Use glossary renderings consistently, inflecting names/terms grammatically where $targetLang requires it.\n")
+    if (extractTerms) {
+        append("- If new proper names or key terms (not already in the glossary) appear in these paragraphs, append a trailing `[TERMS]` section with one line per term: `Original = Translation | kind` where kind is character, group, item, place, or term (base form without honorifics/possessives). Omit `[TERMS]` if none.\n")
     }
-    if (!style.isNullOrBlank()) append("Style notes from the reader: ${style.trim()}\n")
-    append("Answer with only this JSON object: {\"paragraphs\":[{\"id\":0,\"html\":\"…\"}],\"terms\":[{\"source\":\"…\",\"target\":\"…\",\"kind\":\"character\"}]")
-    if (notes) append(",\"notes\":{\"summary\":\"…\",\"names\":[],\"relations\":[]}")
-    append("}")
+    if (!style.isNullOrBlank()) append("Style guide: ${style.trim()}\n")
+    if (coreGlossary.isNotEmpty()) {
+        append("Glossary:\n")
+        coreGlossary.forEach { t ->
+            append("- ${t.source} -> ${t.target}")
+            if (!t.kind.isNullOrBlank()) append(" (${t.kind})")
+            append('\n')
+        }
+    }
 }
 
-/** The request: only the [glossary] items it needs, by their `data-g` number, as `"N":[source, target]`. */
-internal fun userPrompt(paragraphs: List<Pair<Int, String>>, glossary: Map<Int, SuggestedTerm>, previous: List<String>): String = buildJsonObject {
+/** User prompt carrying optional [extraGlossary], rolling [previous] context, and `[id]` paragraphs. */
+internal fun userPrompt(
+    paragraphs: List<Pair<Int, String>>,
+    extraGlossary: List<SuggestedTerm> = emptyList(),
+    previous: List<String> = emptyList(),
+): String = buildString {
+    if (extraGlossary.isNotEmpty()) {
+        append("Additional glossary:\n")
+        extraGlossary.forEach { t -> append("- ${t.source} -> ${t.target}\n") }
+        append('\n')
+    }
+    if (previous.isNotEmpty()) {
+        append("Previous context (for tone & pronouns, do not re-translate):\n")
+        previous.forEach { append("> ").append(it).append('\n') }
+        append('\n')
+    }
+    paragraphs.forEach { (id, html) ->
+        append('[').append(id).append("] ").append(html).append('\n')
+    }
+}.trimEnd()
+
+/** Legacy JSON prompt helper kept only for any callers constructing JSON glossary maps. */
+internal fun userPromptJson(paragraphs: List<Pair<Int, String>>, glossary: Map<Int, SuggestedTerm>, previous: List<String>): String = buildJsonObject {
     if (glossary.isNotEmpty()) {
         putJsonObject("glossary") {
             glossary.forEach { (n, t) -> putJsonArray(n.toString()) { add(t.source); add(t.target) } }
@@ -225,10 +253,81 @@ internal fun userPrompt(paragraphs: List<Pair<Int, String>>, glossary: Map<Int, 
     }
 }.toString()
 
-/** What the model answered: translated paragraphs by id, the new terms it listed, and its story notes (if asked). */
-internal data class LlmTranslation(val paragraphs: Map<Int, String>, val terms: List<SuggestedTerm>, val notes: ChapterNotes = ChapterNotes())
+/** What the model answered: translated paragraphs by id and the new terms it listed. */
+internal data class LlmTranslation(val paragraphs: Map<Int, String>, val terms: List<SuggestedTerm>)
+
+private val BLOCK_HEADER = Regex("""^\[(\d+)]\s*(.*)$""")
+private val TERMS_HEADER = Regex("""^\[TERMS]\s*$""", RegexOption.IGNORE_CASE)
+private val TERM_SPLITTERS = listOf(" = ", "=", " → ", "→", " -> ", "->")
 
 internal fun parseLlmTranslation(text: String): LlmTranslation {
+    val trimmed = stripCodeFence(text)
+    // Support JSON responses if a model fell back to JSON.
+    if (trimmed.startsWith("{")) {
+        runCatching { return parseJsonTranslation(trimmed) }
+    }
+    val parsed = parseDelimitedBlocks(trimmed, dropLastBlock = false)
+    if (parsed.paragraphs.isEmpty()) throw IOException("The AI answer had no paragraphs")
+    return parsed
+}
+
+internal fun parseDelimitedBlocks(text: String, dropLastBlock: Boolean): LlmTranslation {
+    val cleaned = stripCodeFence(text)
+    val paragraphs = LinkedHashMap<Int, String>()
+    val terms = mutableListOf<SuggestedTerm>()
+    var currentId: Int? = null
+    val currentBuf = StringBuilder()
+    var inTerms = false
+
+    fun flushBlock() {
+        val id = currentId ?: return
+        val content = currentBuf.toString().trim()
+        if (content.isNotEmpty()) paragraphs[id] = content
+        currentId = null
+        currentBuf.clear()
+    }
+
+    for (rawLine in cleaned.lines()) {
+        val line = rawLine.trimEnd()
+        if (TERMS_HEADER.matches(line.trim())) {
+            flushBlock()
+            inTerms = true
+            continue
+        }
+        if (inTerms) {
+            parseTermLine(line)?.let(terms::add)
+            continue
+        }
+        val match = BLOCK_HEADER.matchEntire(line.trimStart())
+        if (match != null) {
+            flushBlock()
+            currentId = match.groupValues[1].toIntOrNull()
+            currentBuf.append(match.groupValues[2])
+        } else if (currentId != null) {
+            if (currentBuf.isNotEmpty()) currentBuf.append('\n')
+            currentBuf.append(line)
+        }
+    }
+    if (!dropLastBlock) flushBlock() else currentBuf.clear()
+    return LlmTranslation(paragraphs, terms)
+}
+
+private fun parseTermLine(raw: String): SuggestedTerm? {
+    val line = raw.trim().removePrefix("-").removePrefix("*").trim()
+    if (line.isEmpty()) return null
+    val (body, kind) = line.lastIndexOf('|').let { pipe ->
+        if (pipe > 0) line.substring(0, pipe).trim() to line.substring(pipe + 1).trim().ifEmpty { null }
+        else line to null
+    }
+    val split = TERM_SPLITTERS.mapNotNull { s -> body.indexOf(s).takeIf { it > 0 }?.let { it to s } }.minByOrNull { it.first }
+        ?: return null
+    val source = body.substring(0, split.first).trim()
+    val target = body.substring(split.first + split.second.length).trim()
+    if (source.isEmpty() || target.isEmpty()) return null
+    return SuggestedTerm(source, target, kind)
+}
+
+private fun parseJsonTranslation(text: String): LlmTranslation {
     val root = extractJsonObject(text)
     val paragraphs = (root["paragraphs"] as? JsonArray)?.mapNotNull { el ->
         val o = el as? JsonObject ?: return@mapNotNull null
@@ -242,7 +341,13 @@ internal fun parseLlmTranslation(text: String): LlmTranslation {
         val target = (o["target"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
         SuggestedTerm(source, target, (o["kind"] as? JsonPrimitive)?.contentOrNull)
     }.orEmpty()
-    return LlmTranslation(paragraphs, terms, parseNotes(root["notes"] as? JsonObject))
+    return LlmTranslation(paragraphs, terms)
+}
+
+private fun stripCodeFence(text: String): String {
+    val trimmed = text.trim()
+    val fenced = Regex("^```(?:[a-zA-Z0-9_-]+)?\\s*([\\s\\S]*?)```$").find(trimmed)?.groupValues?.get(1)
+    return (fenced ?: trimmed).trim()
 }
 
 private val SUGGESTION_KINDS = setOf("character", "place", "group", "item", "term")

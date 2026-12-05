@@ -11,21 +11,25 @@ import com.lume.app.data.security.SecretSealer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 
-/** AI story notes are off: nothing is sent. */
+/** AI story notes / chapter indexing are off: nothing is sent. */
 const val STORY_NOTES_OFF = "off"
 
-/** AI story notes are written as each chapter is finished. */
+/** AI chapter indexing runs as each chapter is finished. */
 const val STORY_NOTES_FINISHED = "finished"
 
-/** AI story notes are written only when the recap or the codex needs them, several chapters per request. */
+/** AI chapter indexing runs only when triggered manually (legacy "needed" maps here too). */
+const val STORY_NOTES_MANUAL = "manual"
+
+/** Legacy alias for [STORY_NOTES_MANUAL]. */
 const val STORY_NOTES_NEEDED = "needed"
 
-private val STORY_NOTES_MODES = setOf(STORY_NOTES_OFF, STORY_NOTES_FINISHED, STORY_NOTES_NEEDED)
+private val STORY_NOTES_MODES = setOf(STORY_NOTES_OFF, STORY_NOTES_FINISHED, STORY_NOTES_MANUAL, STORY_NOTES_NEEDED)
 
 // "secret" in the name keeps these keys private and encrypted.
 private const val LLM_KEY_PREFIX = "translate_llm_"
 private const val LLM_KEY_SUFFIX = "_secret"
 private const val LLM_MODEL_PREFIX = "ai_model_"
+private const val LLM_UTILITY_MODEL_PREFIX = "ai_utility_model_"
 private const val AI_CHECK_PREFIX = "ai_check_"
 
 /** The service used before the user picks one (`LlmPreset.DEFAULT` in the novel module). */
@@ -37,6 +41,7 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
     private val storyIndexKey = booleanPreferencesKey("story_index")
     private val recapAfterHoursKey = intPreferencesKey("recap_after_hours")
     private val recapLongBreakKey = intPreferencesKey("recap_long_break_days")
+    private val recapChaptersKey = intPreferencesKey("recap_chapters")
     private val recapMutedKey = stringSetPreferencesKey("recap_muted_titles")
     private val aiRecapKey = booleanPreferencesKey("story_ai_recap")
     private val storyNotesKey = stringPreferencesKey("story_notes_mode")
@@ -64,6 +69,11 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
 
     suspend fun setRecapLongBreakDays(value: Int) = put(recapLongBreakKey, value.coerceAtLeast(0))
 
+    /** Default number of recent chapters included in an AI recap (1..20, default 5). */
+    val recapChapters: StateFlow<Int> = state { (it[recapChaptersKey] ?: 5).coerceIn(1, 20) }
+
+    suspend fun setRecapChapters(value: Int) = put(recapChaptersKey, value.coerceIn(1, 20))
+
     /** Titles (`sourceId` + NUL + `titleId`) whose recap is neither offered nor opened by itself. */
     val recapMutedTitles: StateFlow<Set<String>> = state { it[recapMutedKey].orEmpty() }
 
@@ -78,24 +88,24 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
     fun recapTitleKey(sourceId: String, titleId: String) = "$sourceId\u0000$titleId"
 
     /**
-     * AI story notes: read chapters get a digest, the names in them and a fact about each from the
-     * active AI service, for "Previously…" and the codex. [STORY_NOTES_OFF] by default, as it sends
-     * chapter text there; [STORY_NOTES_FINISHED] writes them as each chapter is finished,
-     * [STORY_NOTES_NEEDED] only when the recap or the codex needs them, several chapters per
-     * request. Up to v1.11.0 a switch, "AI recap"; on counts as [STORY_NOTES_FINISHED].
+     * Global default chapter indexing mode for titles where AI is enabled: [STORY_NOTES_FINISHED]
+     * by default (each title starts with AI turned off until the user opts in).
      */
     val storyNotes: StateFlow<String> = state { storyNotesOf(it) }
 
-    /** Whether AI story notes are on in either mode (the AI recap with them). */
+    /** Whether global AI indexing default is not off. */
     val aiRecap: StateFlow<Boolean> = state { storyNotesOf(it) != STORY_NOTES_OFF }
 
-    private fun storyNotesOf(prefs: Preferences): String =
-        prefs[storyNotesKey]?.takeIf { it in STORY_NOTES_MODES }
-            ?: if (prefs[aiRecapKey] == true) STORY_NOTES_FINISHED else STORY_NOTES_OFF
+    private fun storyNotesOf(prefs: Preferences): String {
+        val raw = prefs[storyNotesKey]?.takeIf { it in STORY_NOTES_MODES }
+            ?: if (prefs[aiRecapKey] == true) STORY_NOTES_FINISHED else STORY_NOTES_FINISHED
+        return if (raw == STORY_NOTES_NEEDED) STORY_NOTES_MANUAL else raw
+    }
 
     suspend fun setStoryNotes(mode: String) {
         if (mode !in STORY_NOTES_MODES) return
-        put(storyNotesKey, mode)
+        val normalized = if (mode == STORY_NOTES_NEEDED) STORY_NOTES_MANUAL else mode
+        put(storyNotesKey, normalized)
     }
 
     /**
@@ -155,6 +165,25 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
             val key = stringPreferencesKey(LLM_MODEL_PREFIX + preset)
             if (model.isNullOrBlank()) prefs.remove(key) else prefs[key] = model.trim()
             if ((prefs[llmPresetKey] ?: LLM_DEFAULT_PRESET) == preset) prefs.remove(llmModelKey)
+        }
+    }
+
+    /**
+     * Indexing & recap model picked for each service id; absent/blank = same as translation model,
+     * `"__auto__"` = the service's automatic fast/cheap model, or an explicit model id.
+     */
+    val llmUtilityModels: StateFlow<Map<String, String>> = state { prefs ->
+        prefs.asMap().mapNotNull { (k, v) ->
+            if (!k.name.startsWith(LLM_UTILITY_MODEL_PREFIX) || v !is String || v.isBlank()) return@mapNotNull null
+            k.name.removePrefix(LLM_UTILITY_MODEL_PREFIX) to v
+        }.toMap()
+    }
+
+    /** The indexing & recap model for [preset]; null uses the same model as translation. */
+    suspend fun setLlmUtilityModel(preset: String, model: String?) {
+        context.appDataStore.edit { prefs ->
+            val key = stringPreferencesKey(LLM_UTILITY_MODEL_PREFIX + preset)
+            if (model.isNullOrBlank()) prefs.remove(key) else prefs[key] = model.trim()
         }
     }
 

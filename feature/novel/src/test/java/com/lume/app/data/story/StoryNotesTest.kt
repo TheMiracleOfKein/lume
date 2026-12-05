@@ -68,6 +68,42 @@ class StoryNotesTest {
     }
 
     @Test
+    fun inflectedRussianNamesAreKeptInsteadOfDropped() = runBlocking {
+        notes.save(
+            "c1",
+            "ru",
+            "m",
+            ChapterNotes(
+                names = listOf(NoteName("Иван", emptyList(), null, "character", "Вошёл в зал.", prominence = 3)),
+            ),
+            order,
+            original = "Ивана встретили у входа в секту.",
+            syncGlossary = false,
+        )
+        val saved = dao.codexOnce("s", "t").single().entry
+        assertEquals("Иван", saved.name)
+        assertTrue(saved.importanceScore > 0.0)
+        assertEquals(1, saved.mentionCount)
+    }
+
+    @Test
+    fun saveCodexFalseOnlyWritesDigest() = runBlocking {
+        notes.save(
+            "c1",
+            "ru",
+            "m",
+            ChapterNotes(
+                summary = "Сводка.",
+                names = listOf(NoteName("Kirito", target = "Кирито", kind = "character", fact = "Идёт вперёд.")),
+            ),
+            order,
+            saveCodex = false,
+        )
+        assertEquals(1, dao.digestsAnyLang("s", "t", listOf("c1")).size)
+        assertTrue(dao.codexOnce("s", "t").isEmpty())
+    }
+
+    @Test
     fun theReadersEntriesGetNewSpellingsAndRemovedOnesStayAway() = runBlocking {
         dao.saveCodexEntry(CodexEntryEntity(sourceId = "s", titleId = "t", name = "Lin Feng", kind = "character", origin = CODEX_USER), listOf("Лин Фэн"))
         dao.saveCodexEntry(CodexEntryEntity(sourceId = "s", titleId = "t", name = "Klein", kind = "character", origin = CODEX_IGNORED), emptyList())

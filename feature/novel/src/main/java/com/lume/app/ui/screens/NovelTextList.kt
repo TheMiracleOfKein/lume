@@ -64,7 +64,7 @@ internal fun NovelTextList(
         items(items, key = { it.key }) { item ->
             when (item) {
                 is NovelItem.Header -> Text(
-                    text = item.chapter.title,
+                    text = item.title,
                     style = body.copy(
                         fontSize = (settings.fontSize * 1.3f).sp,
                         lineHeight = (settings.fontSize * 1.3f * 1.3f).sp,

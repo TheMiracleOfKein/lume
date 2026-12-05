@@ -122,13 +122,15 @@ object SettingsCatalog {
         SettingInfo("novel_warm_filter", SettingsPage.Reader, R.string.novel_warm_filter, R.string.novel_warm_filter_summary, R.string.settings_kw_novel_night, modes = NOVEL_ONLY),
         SettingInfo("novel_theme", SettingsPage.Reader, R.string.novel_theme, keywordsRes = R.string.settings_kw_novel_theme, modes = NOVEL_ONLY),
         SettingInfo("story_index", SettingsPage.Reader, R.string.settings_story_index, R.string.settings_story_index_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
-        SettingInfo("story_recap", SettingsPage.Reader, R.string.settings_story_recap, R.string.settings_story_recap_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
-        SettingInfo("story_long_break", SettingsPage.Reader, R.string.settings_story_long_break, R.string.settings_story_long_break_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
-        SettingInfo("story_ai_recap", SettingsPage.Reader, R.string.settings_story_ai_recap, R.string.settings_story_ai_recap_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("story_index_clear", SettingsPage.Reader, R.string.settings_story_index_clear, R.string.settings_story_index_clear_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
 
         SettingInfo("ai_service", SettingsPage.Ai, R.string.ai_active_service, R.string.ai_active_service_hint, R.string.settings_kw_ai),
         SettingInfo("ai_model", SettingsPage.Ai, R.string.translate_llm_model, R.string.ai_model_settings_hint, R.string.settings_kw_ai),
+        SettingInfo("ai_utility_model", SettingsPage.Ai, R.string.ai_utility_model_label, R.string.ai_utility_auto_hint, R.string.settings_kw_ai),
+        SettingInfo("story_ai_recap", SettingsPage.Ai, R.string.title_ai_indexing_section, R.string.settings_story_ai_recap_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
+        SettingInfo("ai_recap_chapters", SettingsPage.Ai, R.string.title_ai_recap_chapters, keywordsRes = R.string.settings_kw_story, modes = NOVEL_ONLY),
+        SettingInfo("story_recap", SettingsPage.Ai, R.string.settings_story_recap, R.string.settings_story_recap_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
+        SettingInfo("story_long_break", SettingsPage.Ai, R.string.settings_story_long_break, R.string.settings_story_long_break_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("deepl_key", SettingsPage.Ai, R.string.translate_deepl_key, R.string.ai_deepl_hint, R.string.settings_kw_ai),
 
         SettingInfo("library_check", SettingsPage.Library, R.string.settings_library_auto_check, R.string.settings_library_auto_check_hint, R.string.settings_kw_library_check),

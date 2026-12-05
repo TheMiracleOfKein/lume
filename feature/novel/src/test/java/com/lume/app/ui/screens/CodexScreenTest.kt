@@ -3,18 +3,23 @@ package com.lume.app.ui.screens
 import com.lume.app.data.db.CodexAliasEntity
 import com.lume.app.data.db.CodexEntryEntity
 import com.lume.app.data.db.CodexEntryWithAliases
+import com.lume.app.data.story.ImportanceTier
+import com.lume.app.data.story.ScoredEntity
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CodexScreenTest {
-    private fun entry(id: Long, name: String, note: String? = null, vararg aliases: String) = CodexEntryWithAliases(
-        CodexEntryEntity(id = id, sourceId = "s", titleId = "t", name = name, note = note),
+    private fun entry(id: Long, name: String, kind: String = "character", note: String? = null, vararg aliases: String) = CodexEntryWithAliases(
+        CodexEntryEntity(id = id, sourceId = "s", titleId = "t", name = name, kind = kind, note = note),
         aliases.map { CodexAliasEntity(id, it) },
     )
 
     private val all = listOf(
-        entry(1, "Kirito", "Black swordsman", "Kirigaya"),
-        entry(2, "Асуна", null, "Асуна Юки"),
+        entry(1, "Kirito", "character", "Black swordsman", "Kirigaya"),
+        entry(2, "Асуна", "character", null, "Асуна Юки"),
+        entry(3, "Elucidator", "item"),
+        entry(4, "Knights of the Blood", "group"),
+        entry(5, "Aincrad", "place"),
     )
 
     @Test
@@ -26,6 +31,15 @@ class CodexScreenTest {
 
     @Test
     fun blankQueryKeepsEverything() {
-        assertEquals(2, filterCodex(all, "  ").size)
+        assertEquals(5, filterCodex(all, "  ").size)
+    }
+
+    @Test
+    fun filterByTabSeparatesCharactersItemsAndOrganizations() {
+        val ranked = all.mapIndexed { i, e -> ScoredEntity(e, score = (10 - i).toDouble(), mentionCount = 1, tier = ImportanceTier.Supporting, lastSeenOrder = i) }
+        assertEquals(listOf(1L, 2L), filterByTab(ranked, CodexTab.Characters).map { it.entry.entry.id })
+        assertEquals(listOf(3L), filterByTab(ranked, CodexTab.Items).map { it.entry.entry.id })
+        assertEquals(listOf(4L, 5L), filterByTab(ranked, CodexTab.Organizations, includePlaces = true).map { it.entry.entry.id })
+        assertEquals(listOf(4L), filterByTab(ranked, CodexTab.Organizations, includePlaces = false).map { it.entry.entry.id })
     }
 }
