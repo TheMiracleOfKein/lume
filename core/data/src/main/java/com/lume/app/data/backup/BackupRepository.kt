@@ -81,7 +81,7 @@ data class BackupPayload(
     val savedWords: List<SavedWordDto> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_VERSION = 10
+        const val CURRENT_VERSION = 11
 
         val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
@@ -220,6 +220,13 @@ data class TitlePrefsDto(
     val skipUpdates: Boolean = false,
     /** "Keep chapters ahead" for this title; null = the global default. */
     val keepAhead: Int? = null,
+    /** Per-title AI opt-in & customization (version 11). */
+    val aiEnabled: Boolean = false,
+    val aiIndexingMode: String? = null,
+    val aiRecapEnabled: Boolean = true,
+    val aiRecapChapters: Int? = null,
+    val aiGlossaryAuto: Boolean = true,
+    val aiPretranslateNext: Boolean = false,
 )
 
 @Serializable
@@ -251,6 +258,10 @@ data class CodexEntryDto(
     val summary: String? = null,
     val summaryOrigin: String? = null,
     val summaryUpToChapterId: String? = null,
+    val pinned: Boolean = false,
+    val displayName: String? = null,
+    val importanceScore: Double = 0.0,
+    val mentionCount: Int = 0,
 )
 
 /** An AI digest of one chapter (version 9): it costs a request to write again. */
@@ -263,6 +274,7 @@ data class ChapterDigestDto(
     val text: String,
     val model: String = "",
     val createdAt: Long = 0L,
+    val structuredJson: String = "",
 )
 
 /** What one chapter showed about a name, from AI story notes (version 9). */
@@ -276,6 +288,8 @@ data class CodexFactDto(
     val text: String,
     val origin: String = "",
     val createdAt: Long = 0L,
+    val prominence: Int = 2,
+    val chapterOrder: Int = 0,
 )
 
 /** A word saved from the novel reader's lookup (version 10). */
@@ -464,6 +478,12 @@ class BackupRepository(
                     translateStyle = it.translateStyle,
                     skipUpdates = it.skipUpdates,
                     keepAhead = it.keepAhead,
+                    aiEnabled = it.aiEnabled,
+                    aiIndexingMode = it.aiIndexingMode,
+                    aiRecapEnabled = it.aiRecapEnabled,
+                    aiRecapChapters = it.aiRecapChapters,
+                    aiGlossaryAuto = it.aiGlossaryAuto,
+                    aiPretranslateNext = it.aiPretranslateNext,
                 )
             },
             trackerLinks = dao.allTrackerLinks().map {
@@ -533,11 +553,16 @@ class BackupRepository(
                     CodexEntryDto(
                         it.sourceId, it.titleId, it.name, it.kind, it.note, aliases[it.id].orEmpty().sorted(), it.createdAt, it.updatedAt,
                         it.origin, it.firstChapterId, it.summary, it.summaryOrigin, it.summaryUpToChapterId,
+                        it.pinned, it.displayName, it.importanceScore, it.mentionCount,
                     )
                 }
             },
-            chapterDigests = dao.allDigests().map { ChapterDigestDto(it.sourceId, it.titleId, it.chapterId, it.lang, it.text, it.model, it.createdAt) },
-            codexFacts = dao.allFacts().map { CodexFactDto(it.sourceId, it.titleId, it.nameKey, it.chapterId, it.lang, it.text, it.origin, it.createdAt) },
+            chapterDigests = dao.allDigests().map {
+                ChapterDigestDto(it.sourceId, it.titleId, it.chapterId, it.lang, it.text, it.model, it.createdAt, it.structuredJson)
+            },
+            codexFacts = dao.allFacts().map {
+                CodexFactDto(it.sourceId, it.titleId, it.nameKey, it.chapterId, it.lang, it.text, it.origin, it.createdAt, it.prominence, it.chapterOrder)
+            },
             codexRelations = dao.allRelations().map {
                 CodexRelationDto(it.sourceId, it.titleId, it.fromName, it.toName, it.label, it.upToChapterId, it.origin, it.createdAt)
             },
@@ -914,6 +939,12 @@ class BackupRepository(
                     translateStyle = t.translateStyle,
                     skipUpdates = t.skipUpdates,
                     keepAhead = t.keepAhead,
+                    aiEnabled = t.aiEnabled,
+                    aiIndexingMode = t.aiIndexingMode,
+                    aiRecapEnabled = t.aiRecapEnabled,
+                    aiRecapChapters = t.aiRecapChapters,
+                    aiGlossaryAuto = t.aiGlossaryAuto,
+                    aiPretranslateNext = t.aiPretranslateNext,
                 ),
             )
         }
@@ -954,16 +985,28 @@ class BackupRepository(
                     updatedAt = c.updatedAt,
                     origin = c.origin,
                     firstChapterId = c.firstChapterId ?: existing?.firstChapterId,
+                    pinned = c.pinned || existing?.pinned == true,
+                    displayName = c.displayName ?: existing?.displayName,
+                    importanceScore = maxOf(c.importanceScore, existing?.importanceScore ?: 0.0),
+                    mentionCount = maxOf(c.mentionCount, existing?.mentionCount ?: 0),
                 ),
                 c.aliases,
             )
         }
         // AI story knowledge: digests and facts replace the phone's for the same chapter; relations are added once.
         if (payload.chapterDigests.isNotEmpty()) {
-            dao.upsertDigests(payload.chapterDigests.map { ChapterDigestEntity(it.sourceId, it.titleId, it.chapterId, it.lang, it.text, it.model, it.createdAt) })
+            dao.upsertDigests(
+                payload.chapterDigests.map {
+                    ChapterDigestEntity(it.sourceId, it.titleId, it.chapterId, it.lang, it.text, it.model, it.createdAt, it.structuredJson)
+                },
+            )
         }
         if (payload.codexFacts.isNotEmpty()) {
-            dao.upsertFacts(payload.codexFacts.map { CodexFactEntity(it.sourceId, it.titleId, it.nameKey, it.chapterId, it.lang, it.text, it.origin, it.createdAt) })
+            dao.upsertFacts(
+                payload.codexFacts.map {
+                    CodexFactEntity(it.sourceId, it.titleId, it.nameKey, it.chapterId, it.lang, it.text, it.origin, it.createdAt, it.prominence, it.chapterOrder)
+                },
+            )
         }
         for ((title, relations) in payload.codexRelations.groupBy { it.sourceId to it.titleId }) {
             val seen = dao.titleRelations(title.first, title.second)

@@ -29,7 +29,7 @@ loads one saved sample file per version from `core/data/src/test/resources/backu
 
 | Field | Type | Since | Notes |
 | --- | --- | --- | --- |
-| `version` | int | 1 | Format version, currently **10**. Always written since v0.9.10; files from before that often leave it out, and a missing value reads as the current version. |
+| `version` | int | 1 | Format version, currently **11**. Always written since v0.9.10; files from before that often leave it out, and a missing value reads as the current version. |
 | `createdAt` | long | 1 | When the backup was made, in milliseconds since 1970 (UTC). Always written since v0.9.10. |
 | `bookmarks` | list | 1 | Titles in the library. |
 | `progress` | list | 1 | The "Continue" point of each title. |
@@ -173,6 +173,7 @@ A small version 7 file:
 | 8 | v1.9.0 | `glossaryTerms.status`, `glossaryTerms.kind`, `titlePrefs.translateStyle` |
 | 9 | v1.12.0 | `codexEntries.origin`, `firstChapterId` and summary fields, `chapterDigests`, `codexFacts`, `codexRelations` |
 | 10 | v1.20.0 | `savedWords` |
+| 11 | next | per-title AI opt-in (`titlePrefs.aiEnabled`, …), `chapterDigests.structuredJson`, `codexFacts.prominence`/`chapterOrder`, `codexEntries.pinned`/`displayName`/`importanceScore`/`mentionCount` |
 
 Some optional fields inside the lists (for example `titlePrefs.branch`, `showDuplicates` and
 `autoDownload`) came between version bumps. Following rule 1, older files without them load with

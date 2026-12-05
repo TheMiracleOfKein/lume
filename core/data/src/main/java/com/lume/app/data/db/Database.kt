@@ -35,7 +35,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CodexFactEntity::class,
         SavedWordEntity::class,
     ],
-    version = 26,
+    version = 27,
     exportSchema = true,
 )
 abstract class LumeDatabase : RoomDatabase() {
@@ -411,12 +411,31 @@ abstract class LumeDatabase : RoomDatabase() {
             }
         }
 
+        /** Per-title AI opt-in, structured chapter indexes, and hidden entity importance scoring. Additive. */
+        val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE title_prefs ADD COLUMN aiEnabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE title_prefs ADD COLUMN aiIndexingMode TEXT")
+                db.execSQL("ALTER TABLE title_prefs ADD COLUMN aiRecapEnabled INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE title_prefs ADD COLUMN aiRecapChapters INTEGER")
+                db.execSQL("ALTER TABLE title_prefs ADD COLUMN aiGlossaryAuto INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE title_prefs ADD COLUMN aiPretranslateNext INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE chapter_digests ADD COLUMN structuredJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE codex_facts ADD COLUMN prominence INTEGER NOT NULL DEFAULT 2")
+                db.execSQL("ALTER TABLE codex_facts ADD COLUMN chapterOrder INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE codex_entries ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE codex_entries ADD COLUMN displayName TEXT")
+                db.execSQL("ALTER TABLE codex_entries ADD COLUMN importanceScore REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE codex_entries ADD COLUMN mentionCount INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val MIGRATIONS: Array<Migration> get() = arrayOf(
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
             MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
             MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24,
-            MIGRATION_24_25, MIGRATION_25_26,
+            MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
         )
     }
 }
