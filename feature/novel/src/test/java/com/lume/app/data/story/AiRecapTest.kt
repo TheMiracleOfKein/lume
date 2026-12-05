@@ -1,10 +1,13 @@
 package com.lume.app.data.story
 
+import com.lume.app.data.db.CodexEntryEntity
+import com.lume.app.data.db.CodexEntryWithAliases
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,16 +28,6 @@ class AiRecapTest {
     }
 
     @Test
-    fun currentTailStartsAtAParagraph() {
-        val paragraphs = (1..50).map { "Line number $it of the chapter." }
-        val tail = currentTail(paragraphs, maxChars = 200)
-        assertTrue(tail, tail.startsWith("Line number "))
-        assertTrue(tail.endsWith("Line number 50 of the chapter."))
-        assertTrue(tail.length <= 200)
-        assertEquals("A\nB", currentTail(listOf("A", "B")))
-    }
-
-    @Test
     fun promptsNameTheLanguage() {
         assertTrue(digestSystemPrompt("ru").contains("Russian"))
         assertTrue(recapSystemPrompt("en").contains("English"))
@@ -50,37 +43,59 @@ class AiRecapTest {
     }
 
     @Test
-    fun notesAreReadByChapter() {
+    fun structuredNotesAreReadByChapter() {
         val answer = "```json\n{\"chapters\":[" +
-            "{\"id\":\"1\",\"summary\":\"Первая.\",\"names\":[{\"name\":\"Lin Feng\",\"variants\":[\"Lin-san\"],\"kind\":\"Character\",\"fact\":\"Входит в секту.\"}]," +
+            "{\"id\":\"1\",\"key_points\":[\"Entered the sect.\"],\"character_actions\":[{\"name\":\"Lin Feng\",\"action\":\"Passed trial\"}],\"open_threads\":[\"Who betrayed him?\"]," +
+            "\"entities\":[{\"name\":\"Lin Feng\",\"display_name\":\"Лин Фэн\",\"aliases\":[\"Lin-san\"],\"kind\":\"character\",\"prominence\":3,\"fact\":\"Входит в секту.\"}]," +
             "\"relations\":[{\"a\":\"Lin Feng\",\"b\":\"Iron Sect\",\"label\":\"секта\"},{\"a\":\"x\"}]}," +
             "{\"id\":2,\"digest\":\"Вторая.\"},{\"id\":\"3\"}]}\n```"
         val notes = parseChapterNotes(answer)
-        assertEquals("Первая.", notes.getValue("1").summary)
-        assertEquals(listOf(NoteName("Lin Feng", listOf("Lin-san"), null, "character", "Входит в секту.")), notes.getValue("1").names)
-        assertEquals(listOf(NoteRelation("Lin Feng", "Iron Sect", "секта")), notes.getValue("1").relations)
-        // An older answer shape ("digest") still reads; a chapter without anything is empty.
+        val n1 = notes.getValue("1")
+        assertNotNull(n1.structured)
+        assertEquals(listOf("Entered the sect."), n1.structured!!.keyPoints)
+        assertEquals(listOf(CharacterAction("Lin Feng", "Passed trial")), n1.structured!!.characterActions)
+        assertEquals(listOf(NoteName("Lin Feng", listOf("Lin-san"), "Лин Фэн", "character", "Входит в секту.", prominence = 3)), n1.names)
+        assertEquals(listOf(NoteRelation("Lin Feng", "Iron Sect", "секта")), n1.relations)
+        // Legacy "digest" field still reads; an empty chapter stays empty.
         assertEquals("Вторая.", notes.getValue("2").summary)
         assertTrue(notes.getValue("3").isEmpty)
-        assertTrue(digestSystemPrompt("ru").contains("\"names\""))
         val p = Json.parseToJsonElement(digestUserPrompt(listOf("1" to "Text one", "2" to "Text two"))).jsonObject
         assertEquals(listOf("1", "2"), p["chapters"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
     }
 
     @Test
-    fun aSummaryGetsTheDigestsThatNameTheEntry() {
-        val all = (1..20).map { "Ch $it" to if (it % 5 == 0) "Lin Feng fights." else "Others talk." }
-        val picked = relevantDigests(all, listOf("Lin Feng", "Лин Фэн"))
-        // Chapters 5, 10 and 15 name him; the last four are kept for where the story is now.
-        assertEquals(listOf("Ch 5", "Ch 10", "Ch 15", "Ch 17", "Ch 18", "Ch 19", "Ch 20"), picked.map { it.first })
+    fun recapPromptUsesIndexedChaptersAndMainEntities() {
+        val chapters = listOf(
+            "Ch 1" to IndexedChapterInput("c1", "Summary 1", StructuredChapterIndex(keyPoints = listOf("Point A"), characterActions = listOf(CharacterAction("Hero", "Left town")))),
+            "Ch 2" to IndexedChapterInput("c2", "Legacy summary 2", null),
+        )
+        val main = listOf(
+            ScoredEntity(
+                CodexEntryWithAliases(CodexEntryEntity(id = 1, sourceId = "s", titleId = "t", name = "Hero", kind = "character", displayName = "Герой"), emptyList()),
+                score = 20.0,
+                mentionCount = 5,
+                tier = ImportanceTier.Major,
+                lastSeenOrder = 1,
+            ),
+        )
+        val p = Json.parseToJsonElement(recapUserPrompt(chapters, main, "Ch 3")).jsonObject
+        assertEquals("Герой", p["main_entities"]!!.jsonArray.single().jsonObject["name"]!!.jsonPrimitive.content)
+        val recent = p["recent_chapters"]!!.jsonArray
+        assertEquals(listOf("Ch 1", "Ch 2"), recent.map { it.jsonObject["chapter"]!!.jsonPrimitive.content })
+        assertEquals("Ch 3", p["next_chapter"]!!.jsonPrimitive.content)
     }
 
     @Test
-    fun recapPromptListsDigestsInOrder() {
-        val p = Json.parseToJsonElement(recapUserPrompt(listOf("Ch 1" to "A", "Ch 2" to "B"), "Ch 3", "So far.")).jsonObject
-        val earlier = p["earlier_chapters"]!!.jsonArray
-        assertEquals(listOf("Ch 1", "Ch 2"), earlier.map { it.jsonObject["chapter"]!!.jsonPrimitive.content })
-        assertEquals("Ch 3", p["current_chapter"]!!.jsonPrimitive.content)
-        assertEquals("So far.", p["read_so_far_in_current_chapter"]!!.jsonPrimitive.content)
+    fun parsesStructuredAndFallbackRecapResults() {
+        val jsonReply = """{"key_points":["Battle won."],"character_actions":[{"name":"Kirito","action":"Defeated boss"}],"current_situation":"Heading to floor 2."}"""
+        val structured = parseRecapResult(jsonReply, 5)!!
+        assertEquals(listOf("Battle won."), structured.keyPoints)
+        assertEquals(listOf(CharacterAction("Kirito", "Defeated boss")), structured.characterActions)
+        assertEquals("Heading to floor 2.", structured.currentSituation)
+        assertEquals(5, structured.chaptersCovered)
+
+        val plain = parseRecapResult("Plain recap text.", 3)!!
+        assertEquals("Plain recap text.", plain.rawText)
+        assertEquals(3, plain.chaptersCovered)
     }
 }

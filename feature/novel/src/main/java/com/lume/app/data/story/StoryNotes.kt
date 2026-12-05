@@ -8,37 +8,83 @@ import com.lume.app.data.db.CodexEntryEntity
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.CodexFactEntity
 import com.lume.app.data.db.CodexRelationEntity
+import com.lume.app.data.db.GLOSSARY_SUGGESTED
+import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.data.db.LibraryDao
 import com.lume.app.llm.baseName
 import com.lume.app.llm.nameKey
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
-/** A name the AI met in a text: its base form, other forms, translation (when translating), kind and a fact. */
+/** A named character's concrete action in an indexed chapter. */
+@Serializable
+data class CharacterAction(val name: String, val action: String)
+
+/**
+ * Structured per-chapter index produced once per chapter and stored in `chapter_digests.structuredJson`.
+ * Lets AI Recap synthesize 5+ chapters cleanly without sending raw chapter text again.
+ */
+@Serializable
+data class StructuredChapterIndex(
+    val keyPoints: List<String> = emptyList(),
+    val characterActions: List<CharacterAction> = emptyList(),
+    val openThreads: List<String> = emptyList(),
+) {
+    val isEmpty: Boolean get() = keyPoints.isEmpty() && characterActions.isEmpty() && openThreads.isEmpty()
+
+    fun encode(): String = json.encodeToString(this)
+
+    /** Concise plain-text digest derived from the structured points. */
+    fun toPlainDigest(): String = buildString {
+        if (keyPoints.isNotEmpty()) append(keyPoints.joinToString(" "))
+        if (characterActions.isNotEmpty()) {
+            if (isNotEmpty()) append(' ')
+            append(characterActions.joinToString("; ") { "${it.name}: ${it.action}" })
+        }
+        if (openThreads.isNotEmpty()) {
+            if (isNotEmpty()) append(' ')
+            append(openThreads.joinToString(" "))
+        }
+    }.trim()
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun decode(raw: String?): StructuredChapterIndex? =
+            raw?.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString<StructuredChapterIndex>(it) }.getOrNull() }
+    }
+}
+
+/** A name the AI met in a text: its base form, other forms, display name/translation, kind, prominence, and a fact. */
 data class NoteName(
     val name: String,
     val variants: List<String> = emptyList(),
     val target: String? = null,
     val kind: String? = null,
     val fact: String? = null,
+    val prominence: Int = 2,
 )
 
 /** How [b] relates to [a] ("sister", "member of"), as a text shows it. */
 data class NoteRelation(val a: String, val b: String, val label: String)
 
 /**
- * What the AI noted about a text (a chapter, or part of one): a short [summary], the [names] that
- * matter in it with a fact each, and [relations] between them. Translation brings these with each
- * part; the story pass with each chapter.
+ * What the AI indexed about a chapter: structured key points / actions / threads, a plain [summary],
+ * the [names] (characters, important items, organizations, places) with prominence & facts, and [relations].
  */
 data class ChapterNotes(
     val summary: String? = null,
     val names: List<NoteName> = emptyList(),
     val relations: List<NoteRelation> = emptyList(),
+    val structured: StructuredChapterIndex? = null,
 ) {
-    val isEmpty: Boolean get() = summary.isNullOrBlank() && names.isEmpty() && relations.isEmpty()
+    val isEmpty: Boolean get() = summary.isNullOrBlank() && names.isEmpty() && relations.isEmpty() && (structured?.isEmpty != false)
 
     companion object {
         /** Notes of a chapter's parts, in reading order, as one: summaries joined, names and relations together. */
@@ -55,50 +101,74 @@ private const val MAX_NAME_LENGTH = 60
 private const val MAX_FACT_CHARS = 300
 private const val MAX_LABEL_LENGTH = 80
 
-/** Notes from the model's `{"summary", "names", "relations"}` object; missing parts are empty. */
+/** Notes from the model's structured JSON object; supports both new structured fields and legacy `summary`/`names`. */
 internal fun parseNotes(o: JsonObject?): ChapterNotes {
     o ?: return ChapterNotes()
     fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-    val names = (o["names"] as? JsonArray)?.mapNotNull { el ->
+    fun strList(key: String): List<String> = (o[key] as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+        .orEmpty()
+
+    val keyPoints = strList("key_points")
+    val characterActions = (o["character_actions"] as? JsonArray)?.mapNotNull { el ->
+        val a = el as? JsonObject ?: return@mapNotNull null
+        val name = a.str("name") ?: return@mapNotNull null
+        val action = a.str("action") ?: return@mapNotNull null
+        CharacterAction(name, action)
+    }.orEmpty()
+    val openThreads = strList("open_threads")
+    val structured = StructuredChapterIndex(keyPoints, characterActions, openThreads).takeUnless { it.isEmpty }
+
+    val entityArray = (o["entities"] as? JsonArray) ?: (o["names"] as? JsonArray)
+    val names = entityArray?.mapNotNull { el ->
         val n = el as? JsonObject ?: return@mapNotNull null
         val name = n.str("name") ?: return@mapNotNull null
-        val variants = (n["variants"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
-        NoteName(name, variants, n.str("target"), n.str("kind")?.lowercase(), n.str("fact"))
+        val variants = ((n["aliases"] as? JsonArray) ?: (n["variants"] as? JsonArray))
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }
+            .orEmpty()
+        val display = n.str("display_name") ?: n.str("target")
+        val prominence = (n["prominence"] as? JsonPrimitive)?.intOrNull?.coerceIn(1, 3) ?: 2
+        val kind = when (val rawKind = n.str("kind")?.lowercase()) {
+            "organization", "org", "faction", "sect", "guild" -> "group"
+            else -> rawKind
+        }
+        NoteName(name, variants, display, kind, n.str("fact"), prominence)
     }.orEmpty()
+
     val relations = (o["relations"] as? JsonArray)?.mapNotNull { el ->
         val r = el as? JsonObject ?: return@mapNotNull null
         NoteRelation(r.str("a") ?: return@mapNotNull null, r.str("b") ?: return@mapNotNull null, (r.str("label") ?: r.str("relation")) ?: return@mapNotNull null)
     }.orEmpty()
-    return ChapterNotes(o.str("summary") ?: o.str("digest"), names, relations)
+
+    val summary = o.str("summary") ?: o.str("digest") ?: structured?.toPlainDigest()?.takeIf { it.isNotEmpty() }
+    return ChapterNotes(summary, names, relations, structured)
 }
 
 /**
- * The part of a prompt that asks for notes, written in [langName]. [summary] says how long the
- * summary is (a chapter's or a part's).
+ * Prompt instructions for structured chapter indexing in [langName].
  */
 internal fun notesInstructions(langName: String, summary: String): String =
-    "\"summary\": $summary, in $langName, plain text. " +
-        "\"names\": up to 8 characters, places, groups or organizations and items that matter in this text, each " +
-        "{\"name\": as the original text writes it, in its base form without honorifics or possessive endings, " +
-        "\"variants\": other forms of it the text uses, \"kind\": character, place, group or item, " +
+    "\"key_points\": 2 to 4 concise plot bullet strings in $langName ($summary). " +
+        "\"character_actions\": up to 5 main character actions {\"name\": canonical name, \"action\": one short phrase in $langName}. " +
+        "\"open_threads\": 0 to 2 unresolved cliffhangers or goals in $langName. " +
+        "\"entities\": up to 8 characters, important items, organizations/groups, or key places that matter here, each " +
+        "{\"name\": base name as the original text writes it without honorifics or possessives, " +
+        "\"display_name\": how the name should read in $langName, " +
+        "\"aliases\": other forms in the text, \"kind\": character, group, item, or place, " +
+        "\"prominence\": 3 (central/active here), 2 (supporting), or 1 (briefly mentioned), " +
         "\"fact\": one sentence in $langName on what this text shows about it}. " +
-        "\"relations\": up to 5 between those names, each {\"a\": name, \"b\": name, \"label\": a few words in $langName saying what b is to a, " +
-        "such as \"sister\", \"mentor\", \"member of\" or \"home town\"}. " +
-        "Use only this text; don't guess what comes later."
+        "\"relations\": up to 5 between those entities, each {\"a\": name, \"b\": name, \"label\": a few words in $langName saying what b is to a}. " +
+        "Use only this text; never guess what comes later."
 
 /**
- * Stores AI story notes of a title: a chapter's digest, the names it met (into the codex, as
- * entries found by AI, without asking), a fact per name and chapter, and relations. Names are
- * matched by [nameKey] against every codex name and other spelling, so forms of one name meet in
- * one entry; a name whose entry the reader removed isn't added again.
+ * Stores AI chapter index data of a title: structured digest, entities into the codex (with
+ * prominence & hidden importance score), facts, relations, and optional glossary suggestions.
  */
 class StoryNotes(private val dao: LibraryDao, private val sourceId: String, private val titleId: String) {
     /**
-     * Saves [notes] of [chapterId], written in [lang] by [model] (a service and model id). [order]
-     * gives each chapter's place in reading order, so an entry first met further on (a chapter
-     * translated ahead) moves back when an earlier chapter names it. [digest] stores the summary as
-     * the chapter's digest; false when the notes cover only part of the chapter. [original] is the
-     * chapter's text when known: a name not in it is dropped.
+     * Saves [notes] of [chapterId], written in [lang] by [model].
+     * [saveCodex] controls whether entities/facts/relations update the codex (per-title `aiGlossaryAuto`).
+     * [syncGlossary] controls whether `display_name` pairs are proposed to `glossary_terms`.
      */
     suspend fun save(
         chapterId: String,
@@ -108,28 +178,96 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
         order: Map<String, Int>,
         digest: Boolean = true,
         original: String? = null,
+        saveCodex: Boolean = true,
+        syncGlossary: Boolean = true,
     ) {
         val now = System.currentTimeMillis()
         if (digest) {
-            notes.summary?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                dao.upsertDigest(ChapterDigestEntity(sourceId, titleId, chapterId, lang, it.take(MAX_DIGEST_CHARS), model, now))
+            val digestText = notes.summary?.trim()?.takeIf { it.isNotEmpty() }
+                ?: notes.structured?.toPlainDigest()?.takeIf { it.isNotEmpty() }
+            if (digestText != null) {
+                dao.upsertDigest(
+                    ChapterDigestEntity(
+                        sourceId = sourceId,
+                        titleId = titleId,
+                        chapterId = chapterId,
+                        lang = lang,
+                        text = digestText.take(MAX_DIGEST_CHARS),
+                        model = model,
+                        createdAt = now,
+                        structuredJson = notes.structured?.encode().orEmpty(),
+                    ),
+                )
             }
         }
+        if (!saveCodex) return
+
         val codex = dao.codexWithIgnored(sourceId, titleId).toMutableList()
-        val names = intakeNames(notes.names, original)
-        val facts = LinkedHashMap<String, MutableList<String>>()
+        val knownKeys = codex.flatMap { e -> listOf(e.entry.name) + e.aliases.map { it.alias } }.map(::nameKey).toSet()
+        val names = intakeNames(notes.names, original, knownKeys)
+        val chapterOrd = order[chapterId] ?: 0
+        val factsByKey = LinkedHashMap<String, MutableList<Pair<String, Int>>>()
+        val affectedEntries = LinkedHashSet<Long>()
+        val glossaryProposals = mutableListOf<GlossaryTermEntity>()
+
         for (n in names) {
             val entry = upsertEntry(codex, n, chapterId, order, now) ?: continue
-            n.fact?.let { facts.getOrPut(nameKey(entry.name)) { mutableListOf() } += it }
+            affectedEntries += entry.id
+            n.fact?.let { fact ->
+                factsByKey.getOrPut(nameKey(entry.name)) { mutableListOf() } += fact to n.prominence
+            }
+            val display = n.target?.trim()
+            if (syncGlossary && !display.isNullOrEmpty() && !display.equals(n.name, ignoreCase = false)) {
+                glossaryProposals += GlossaryTermEntity(
+                    sourceId = sourceId,
+                    titleId = titleId,
+                    source = n.name,
+                    target = display,
+                    updatedAt = now,
+                    status = GLOSSARY_SUGGESTED,
+                    kind = n.kind,
+                )
+            }
         }
-        if (facts.isNotEmpty()) {
+        if (factsByKey.isNotEmpty()) {
             dao.upsertFacts(
-                facts.map { (key, list) ->
-                    CodexFactEntity(sourceId, titleId, key, chapterId, lang, list.distinct().joinToString(" ").take(MAX_FACT_CHARS), model, now)
+                factsByKey.map { (key, list) ->
+                    val combinedText = list.map { it.first }.distinct().joinToString(" ").take(MAX_FACT_CHARS)
+                    val maxProm = list.maxOf { it.second }.coerceIn(1, 3)
+                    CodexFactEntity(
+                        sourceId = sourceId,
+                        titleId = titleId,
+                        nameKey = key,
+                        chapterId = chapterId,
+                        lang = lang,
+                        text = combinedText,
+                        origin = model,
+                        createdAt = now,
+                        prominence = maxProm,
+                        chapterOrder = chapterOrd,
+                    )
                 },
             )
         }
+        if (glossaryProposals.isNotEmpty()) {
+            dao.insertGlossaryTermsIfNew(glossaryProposals)
+        }
         saveRelations(notes.relations, codex, chapterId, model, now)
+        recomputeImportance(affectedEntries, codex)
+    }
+
+    /** Recomputes and stores hidden importance ratings for [entryIds]. */
+    private suspend fun recomputeImportance(entryIds: Set<Long>, codex: List<CodexEntryWithAliases>) {
+        if (entryIds.isEmpty()) return
+        val allFacts = dao.titleFacts(sourceId, titleId)
+        val factsByKey = allFacts.groupBy { it.nameKey }
+        for (entryWithAliases in codex) {
+            if (entryWithAliases.entry.id !in entryIds) continue
+            val keys = (listOf(entryWithAliases.entry.name) + entryWithAliases.aliases.map { it.alias }).map(::nameKey).distinct()
+            val facts = keys.flatMap { factsByKey[it].orEmpty() }.distinctBy { it.chapterId to it.text }
+            val scored = scoreEntity(entryWithAliases, facts, currentOrder = null)
+            dao.updateCodexImportance(entryWithAliases.entry.id, scored.score, scored.mentionCount)
+        }
     }
 
     /** The entry for [n]: an existing one (with its new spellings added) or a new AI entry; null for a removed name. */
@@ -140,13 +278,14 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
         order: Map<String, Int>,
         now: Long,
     ): CodexEntryEntity? {
-        val keys = (listOf(n.name) + n.variants).map(::nameKey).toSet()
+        val keys = (listOf(n.name) + n.variants + listOfNotNull(n.target)).map(::nameKey).toSet()
         val spellings = (n.variants + listOfNotNull(n.target)).map { it.trim() }.filter { it.isNotEmpty() && it.length <= MAX_NAME_LENGTH }
         val found = codex.indexOfFirst { e -> (listOf(e.entry.name) + e.aliases.map { it.alias }).any { nameKey(it) in keys } }
         if (found < 0) {
             val entry = CodexEntryEntity(
                 sourceId = sourceId, titleId = titleId, name = n.name, kind = n.kind ?: "other",
                 createdAt = now, updatedAt = now, origin = CODEX_AI, firstChapterId = chapterId,
+                displayName = n.target,
             )
             val aliases = spellings.filter { !it.equals(n.name, ignoreCase = true) }.distinctBy { it.lowercase() }
             val id = dao.saveCodexEntry(entry, aliases)
@@ -160,8 +299,15 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
         val added = spellings.filter { known.add(it.lowercase()) }
         val earlier = e.entry.origin == CODEX_AI && e.entry.firstChapterId != chapterId &&
             (order[chapterId] ?: Int.MAX_VALUE) < (order[e.entry.firstChapterId] ?: Int.MAX_VALUE)
-        if (added.isEmpty() && !earlier) return e.entry
-        val entry = if (earlier) e.entry.copy(firstChapterId = chapterId, updatedAt = now) else e.entry
+        val fillDisplay = e.entry.displayName == null && n.target != null
+        val upgradeKind = e.entry.kind == "other" && n.kind != null
+        if (added.isEmpty() && !earlier && !fillDisplay && !upgradeKind) return e.entry
+        val entry = e.entry.copy(
+            firstChapterId = if (earlier) chapterId else e.entry.firstChapterId,
+            displayName = e.entry.displayName ?: n.target,
+            kind = if (upgradeKind) n.kind!! else e.entry.kind,
+            updatedAt = now,
+        )
         val aliases = e.aliases.map { it.alias } + added
         dao.saveCodexEntry(entry, aliases)
         codex[found] = CodexEntryWithAliases(entry, aliases.map { CodexAliasEntity(entry.id, it) })
@@ -188,7 +334,6 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
             val to = canonical(r.b)
             val label = r.label.trim().take(MAX_LABEL_LENGTH)
             if (nameKey(from) == nameKey(to) || label.isEmpty() || from.length > MAX_NAME_LENGTH || to.length > MAX_NAME_LENGTH) return@mapNotNull null
-            // The first chapter that shows a relation is the one it is visible from.
             if (!seen.add(Triple(nameKey(from), nameKey(to), label.lowercase()))) return@mapNotNull null
             CodexRelationEntity(
                 sourceId = sourceId, titleId = titleId, fromName = from, toName = to, label = label,
@@ -207,34 +352,50 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
 
 /**
  * The names worth keeping from [found]: in the codex kinds, a name (capital letter or CJK) of
- * sane length in its base form, present in [original] when that is known, one per [nameKey]
- * (facts and forms of repeats are joined).
+ * sane length in its base form, matched against [original] (including variants or inflected stems)
+ * or already present in [knownKeys], one per [nameKey].
  */
-internal fun intakeNames(found: List<NoteName>, original: String?): List<NoteName> {
+internal fun intakeNames(found: List<NoteName>, original: String?, knownKeys: Set<String> = emptySet()): List<NoteName> {
     val byKey = LinkedHashMap<String, NoteName>()
     for (raw in found) {
         val name = baseName(raw.name)
         if (name.isEmpty() || name.length > MAX_NAME_LENGTH) continue
         val first = name.first()
         if (!first.isUpperCase() && !isCjk(first)) continue
-        if (original != null && !original.contains(name, ignoreCase = true)) continue
+        val key = nameKey(name)
+        if (original != null && key !in knownKeys && !appearsInOriginal(name, raw.variants, original)) continue
         val kind = raw.kind?.takeIf { it in NOTE_KINDS }
         val variants = (raw.variants + raw.name).map { it.trim() }.filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) && it.length <= MAX_NAME_LENGTH }
         val target = raw.target?.let(::baseName)?.takeIf { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }
-        val key = nameKey(name)
         val prev = byKey[key]
         byKey[key] = if (prev == null) {
-            NoteName(name, variants.distinctBy { it.lowercase() }, target, kind, raw.fact?.trim()?.takeIf { it.isNotEmpty() })
+            NoteName(name, variants.distinctBy { it.lowercase() }, target, kind, raw.fact?.trim()?.takeIf { it.isNotEmpty() }, raw.prominence.coerceIn(1, 3))
         } else {
             prev.copy(
                 variants = (prev.variants + variants).distinctBy { it.lowercase() },
                 target = prev.target ?: target,
                 kind = prev.kind ?: kind,
+                prominence = maxOf(prev.prominence, raw.prominence.coerceIn(1, 3)),
                 fact = listOfNotNull(prev.fact, raw.fact?.trim()?.takeIf { it.isNotEmpty() }).distinct().joinToString(" ").ifEmpty { null },
             )
         }
     }
     return byKey.values.toList()
+}
+
+/**
+ * Checks whether [name] or any of [variants] appears in [original], supporting inflected forms
+ * (e.g., "Иван" matching "Ивана" in Russian) by checking a stem prefix of >=4 characters.
+ */
+internal fun appearsInOriginal(name: String, variants: List<String>, original: String): Boolean {
+    if (original.contains(name, ignoreCase = true)) return true
+    if (variants.any { it.length >= 2 && original.contains(it, ignoreCase = true) }) return true
+    val parts = name.split(' ').map { it.trim() }.filter { it.length >= 4 && !isCjk(it.first()) }
+    return parts.any { word ->
+        val stemLen = (word.length * 3 / 4).coerceAtLeast(4)
+        val stem = word.take(stemLen)
+        original.contains(stem, ignoreCase = true)
+    }
 }
 
 private fun isCjk(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
