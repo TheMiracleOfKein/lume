@@ -115,7 +115,7 @@ object SettingsCatalog {
         SettingInfo("novel_brightness_swipe", SettingsPage.Reader, R.string.novel_brightness_swipe, R.string.novel_brightness_swipe_summary, R.string.settings_kw_novel_brightness, modes = NOVEL_ONLY),
         SettingInfo("novel_volume_keys", SettingsPage.Reader, R.string.novel_volume_keys, R.string.novel_volume_keys_summary, R.string.settings_kw_novel_volume, modes = NOVEL_ONLY),
         SettingInfo("novel_status_line", SettingsPage.Reader, R.string.novel_status_line, R.string.novel_status_line_summary, R.string.settings_kw_novel_status, modes = NOVEL_ONLY),
-        SettingInfo("novel_tap_zones", SettingsPage.Reader, R.string.reader_tap_zones, R.string.novel_tap_zones_summary, R.string.settings_kw_novel_screen, modes = NOVEL_ONLY),
+        SettingInfo("novel_tap_zones", SettingsPage.Reader, R.string.novel_tap_zones, R.string.novel_tap_zones_summary, R.string.settings_kw_novel_screen, modes = NOVEL_ONLY),
         SettingInfo("novel_keep_screen_on", SettingsPage.Reader, R.string.reader_keep_screen_on, R.string.reader_keep_screen_on_hint, R.string.settings_kw_novel_screen, modes = NOVEL_ONLY),
         SettingInfo("novel_orientation", SettingsPage.Reader, R.string.reader_orientation, keywordsRes = R.string.settings_kw_novel_screen, modes = NOVEL_ONLY),
         SettingInfo("novel_dim", SettingsPage.Reader, R.string.novel_dim, keywordsRes = R.string.settings_kw_novel_night, modes = NOVEL_ONLY),

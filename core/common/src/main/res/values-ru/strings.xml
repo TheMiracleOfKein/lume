@@ -220,7 +220,8 @@
     <string name="novel_volume_keys_summary">Громкость вниз — вперёд, громкость вверх — назад</string>
     <string name="novel_status_line">Строка состояния</string>
     <string name="novel_status_line_summary">Время, прогресс главы и заряд под текстом, пока панели скрыты</string>
-    <string name="novel_tap_zones_summary">Только постранично: левая и правая трети листают, середина показывает панели</string>
+    <string name="novel_tap_zones">Листать касанием края экрана</string>
+    <string name="novel_tap_zones_summary">Верхняя и нижняя трети прокручивают текст, а постранично — левая и правая листают. Выкл.: любое касание показывает панели</string>
     <string name="novel_dim">Доп. затемнение</string>
     <string name="novel_warm_filter">Тёплый фильтр</string>
     <string name="novel_warm_filter_summary">Меньше синего света для чтения ночью</string>

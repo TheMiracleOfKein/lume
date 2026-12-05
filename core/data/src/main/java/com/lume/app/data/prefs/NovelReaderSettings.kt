@@ -42,7 +42,7 @@ data class NovelReaderSettings(
     val keepScreenOn: Boolean = true,
     /** [ReaderSettings.ORIENTATION_AUTO], [ReaderSettings.ORIENTATION_PORTRAIT] or [ReaderSettings.ORIENTATION_LANDSCAPE]. */
     val orientation: Int = ReaderSettings.ORIENTATION_AUTO,
-    /** Page by page: tap the left / right third to turn pages; the middle toggles the bars. */
+    /** Tap the top/bottom thirds to scroll (or left/right thirds to turn pages); the middle toggles the bars. */
     val tapZones: Boolean = true,
     /** Extra darkening over the text for night reading, 0 (off) .. [AppPreferences.MAX_DIM]. */
     val dim: Float = 0f,
