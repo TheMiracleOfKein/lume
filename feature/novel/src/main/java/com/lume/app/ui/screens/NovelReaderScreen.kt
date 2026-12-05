@@ -142,6 +142,7 @@ fun NovelReaderScreen(
     var translationsOpen by rememberSaveable { mutableStateOf(false) }
     var readAloudOpen by rememberSaveable { mutableStateOf(false) }
     var translateOpen by rememberSaveable { mutableStateOf(false) }
+    var titleAiOpen by rememberSaveable { mutableStateOf(false) }
     /** The original shown for a long-pressed translated paragraph. */
     var originalText by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -160,9 +161,9 @@ fun NovelReaderScreen(
     val insetsController = remember(window, view) { window?.let { WindowCompat.getInsetsController(it, view) } }
     val exiting = LocalNavExiting.current
     val lookupOpen = vm.lookupState != null
-    val recapOpen = vm.recap != null
+    val recapOpen = vm.recapOpen
     val hideSystemBars = !chromeVisible && !settingsOpen && !chaptersOpen && !translationsOpen && !readAloudOpen && !translateOpen &&
-        !lookupOpen && !recapOpen && !exiting
+        !titleAiOpen && !lookupOpen && !recapOpen && !exiting
     LaunchedEffect(insetsController, hideSystemBars) {
         insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (hideSystemBars) {
@@ -184,7 +185,7 @@ fun NovelReaderScreen(
     val pageTurns = remember { MutableSharedFlow<Int>(extraBufferCapacity = 4) }
     val focusRequester = remember { FocusRequester() }
     val overlayOpen = settingsOpen || chaptersOpen || translationsOpen || readAloudOpen || translateOpen ||
-        lookupOpen || recapOpen || originalText != null
+        titleAiOpen || lookupOpen || recapOpen || originalText != null
     LaunchedEffect(overlayOpen, vm.loading) {
         if (!overlayOpen && !vm.loading) runCatching { focusRequester.requestFocus() }
     }
@@ -208,7 +209,7 @@ fun NovelReaderScreen(
     val topBar = @Composable { modifier: Modifier ->
         NovelTopBar(
             titleName = vm.titleName,
-            chapterTitle = vm.currentChapter?.title.orEmpty(),
+            chapterTitle = vm.currentChapterTitle,
             palette = palette,
             onBack = leave,
             onOpenTitle = openTitle,
@@ -219,7 +220,9 @@ fun NovelReaderScreen(
             onTranslate = { translateOpen = true }.takeIf { vm.translation.targets.isNotEmpty() },
             translated = vm.translation.target != null,
             translateStatus = translationStatusLine(vm.translation.progress),
-            onRecap = vm::recapNow.takeIf { vm.currentChapter != null },
+            onRecap = vm::recapNow.takeIf { vm.currentChapter != null && vm.canShowRecap },
+            onTitleAi = { titleAiOpen = true },
+            aiEnabled = vm.aiEnabled,
             onSavedWords = { nav.navigate(wordsRoute(sourceId, titleId, vm.titleName)) },
         )
     }
@@ -442,7 +445,35 @@ fun NovelReaderScreen(
                     translateOpen = false
                     nav.navigate(Routes.settingsPage(SettingsPage.Ai.key))
                 },
+                onOpenTitleAi = {
+                    translateOpen = false
+                    titleAiOpen = true
+                },
+                aiEnabled = vm.aiEnabled,
                 onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { translateOpen = false } },
+            )
+        }
+    }
+    if (titleAiOpen) {
+        val sheetState = rememberEasyDismissSheetState()
+        val indexedCount by vm.indexedChapterCount.collectAsStateWithLifecycle()
+        LumeBottomSheet(onDismissRequest = { titleAiOpen = false }, sheetState = sheetState) {
+            TitleAiSheet(
+                vm = vm,
+                indexedCount = indexedCount,
+                onOpenCodex = {
+                    titleAiOpen = false
+                    nav.navigate(codexRoute(sourceId, titleId, vm.titleName))
+                },
+                onOpenTranslate = {
+                    titleAiOpen = false
+                    translateOpen = true
+                }.takeIf { vm.translation.targets.isNotEmpty() },
+                onOpenSettings = {
+                    titleAiOpen = false
+                    nav.navigate(Routes.settingsPage(SettingsPage.Ai.key))
+                },
+                onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { titleAiOpen = false } },
             )
         }
     }
@@ -481,25 +512,29 @@ fun NovelReaderScreen(
             )
         }
     }
-    vm.recap?.let { paragraphs ->
+    if (vm.recapOpen) {
         val sheetState = rememberEasyDismissSheetState()
         val recapMuted by vm.recapMutedTitles.collectAsStateWithLifecycle()
         // Reading on (the position moved) closes it too.
-        LaunchedEffect(paragraphs) {
+        LaunchedEffect(vm.recapOpen) {
             val at = vm.currentBlock
             snapshotFlow { vm.currentBlock }.first { it != at }
             vm.dismissRecap()
         }
         LumeBottomSheet(onDismissRequest = vm::dismissRecap, sheetState = sheetState) {
             RecapSheet(
-                paragraphs = paragraphs,
                 ai = vm.aiRecap,
+                lookbackChapters = vm.effectiveRecapChapters,
                 onContinue = { scope.launch { sheetState.hide() }.invokeOnCompletion { vm.dismissRecap() } },
+                onRefresh = vm::refreshRecap,
+                onOpenTitleAi = {
+                    vm.dismissRecap()
+                    titleAiOpen = true
+                },
                 onSetUpAi = {
                     vm.dismissRecap()
                     nav.navigate(Routes.settingsPage(SettingsPage.Ai.key))
                 }.takeIf { vm.aiRecapNeedsSetup },
-                names = vm.recapNames,
                 awayDays = vm.recapAwayDays,
                 muted = vm.recapTitleKey in recapMuted,
                 onMutedChange = vm::setRecapMuted,

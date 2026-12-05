@@ -66,7 +66,7 @@ private fun pagedRow(item: NovelItem, settings: NovelReaderSettings, palette: No
     val after = settings.paragraphSpacing.dp
     return when (item) {
         is NovelItem.Header -> PagedRow.Text(
-            AnnotatedString(item.chapter.title),
+            AnnotatedString(item.title),
             body.copy(
                 fontSize = (settings.fontSize * 1.3f).sp,
                 lineHeight = (settings.fontSize * 1.3f * 1.3f).sp,

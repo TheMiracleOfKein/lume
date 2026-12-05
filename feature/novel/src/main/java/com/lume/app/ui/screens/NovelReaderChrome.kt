@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.FormatListNumbered
@@ -101,6 +102,10 @@ internal fun NovelTopBar(
     onCodex: (() -> Unit)? = null,
     /** Shows "Previously…" for the reading spot now; null hides the button. */
     onRecap: (() -> Unit)? = null,
+    /** Opens the per-title AI settings sheet; null hides the button. */
+    onTitleAi: (() -> Unit)? = null,
+    /** Whether AI features are enabled for this title (highlights the AI button). */
+    aiEnabled: Boolean = false,
     /** Opens the saved words screen for this title; null hides the overflow menu. */
     onSavedWords: (() -> Unit)? = null,
 ) {
@@ -174,6 +179,15 @@ internal fun NovelTopBar(
             if (onRecap != null) {
                 IconButton(onClick = onRecap) {
                     Icon(Icons.Outlined.History, stringResource(R.string.recap_open), tint = palette.text)
+                }
+            }
+            if (onTitleAi != null) {
+                IconButton(onClick = onTitleAi) {
+                    Icon(
+                        Icons.Outlined.AutoAwesome,
+                        stringResource(R.string.title_ai_open),
+                        tint = if (aiEnabled) palette.accent else palette.text,
+                    )
                 }
             }
             if (onCodex != null) {

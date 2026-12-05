@@ -1771,4 +1771,64 @@
     <string name="recap_mute_title">Не показывать для этого тайтла</string>
     <string name="recap_unmute_title">Снова показывать для этого тайтла</string>
     <string name="recap_muted">Напоминание больше не откроется для этого тайтла. Кнопка ⟲ по-прежнему его показывает.</string>
+
+    <!-- ИИ для тайтла, две модели и единый хаб Кодекса и Глоссария -->
+    <string name="title_ai_open">ИИ для тайтла</string>
+    <string name="title_ai_title">ИИ для этого тайтла</string>
+    <string name="title_ai_configure">Настройки ИИ тайтла</string>
+    <string name="title_ai_enable">Включить ИИ для этого тайтла</string>
+    <string name="title_ai_enable_hint">Индексация глав, ИИ-пересказ и автообновление глоссария выключены для каждого тайтла, пока вы не включите их здесь.</string>
+    <string name="title_ai_no_key">Настройте ИИ-сервис и ключ в Настройки → ИИ и перевод, чтобы использовать индексацию и пересказ.</string>
+    <string name="title_ai_indexing_section">Индексация глав</string>
+    <string name="title_ai_default_choice">По умолчанию</string>
+    <string name="title_ai_indexing_manual">Только вручную</string>
+    <plurals name="title_ai_indexed_count">
+        <item quantity="one">Проиндексирована %d глава</item>
+        <item quantity="few">Проиндексировано %d главы</item>
+        <item quantity="many">Проиндексировано %d глав</item>
+        <item quantity="other">Проиндексировано %d главы</item>
+    </plurals>
+    <string name="title_ai_indexing_progress">Индексация глав: %1$d из %2$d…</string>
+    <plurals name="title_ai_index_recent">
+        <item quantity="one">Проиндексировать последнюю главу</item>
+        <item quantity="few">Проиндексировать %d последние главы</item>
+        <item quantity="many">Проиндексировать %d последних глав</item>
+        <item quantity="other">Проиндексировать %d последние главы</item>
+    </plurals>
+    <string name="title_ai_recap_enable">ИИ-пересказ («Ранее…»)</string>
+    <string name="title_ai_recap_enable_hint">Показывает ключевые события и действия главных героев по индексам последних глав.</string>
+    <string name="title_ai_recap_chapters">Глав в пересказе</string>
+    <string name="title_ai_glossary_auto">Автообновление глоссария и кодекса</string>
+    <string name="title_ai_glossary_auto_hint">Собирает персонажей, важные предметы и организации со скрытым рейтингом важности и предлагает варианты перевода.</string>
+    <string name="title_ai_pretranslate_next">Предперевод следующей главы</string>
+    <string name="title_ai_pretranslate_next_hint">Заранее переводит следующую главу до перехода в неё. Оставьте выключенным для экономии API.</string>
+
+    <string name="ai_utility_model_label">Модель для индексации и пересказа</string>
+    <string name="ai_utility_same_as_translation">Та же, что для перевода</string>
+    <string name="ai_utility_same_hint">Использует выбранную выше модель перевода.</string>
+    <string name="ai_utility_auto_hint">Быстрая и дешёвая модель для индексации глав и пересказов.</string>
+    <string name="ai_title_defaults">Настройки по умолчанию для тайтлов с ИИ</string>
+    <string name="ai_title_defaults_hint">Применяются только к тайтлам, в которых вы включили ИИ. По умолчанию у всех тайтлов ИИ выключен.</string>
+
+    <plurals name="recap_chapters_scope">
+        <item quantity="one">По последней главе</item>
+        <item quantity="few">По последним %d главам</item>
+        <item quantity="many">По последним %d главам</item>
+        <item quantity="other">По последним %d главам</item>
+    </plurals>
+    <string name="recap_section_key_points">Ключевые события</string>
+    <string name="recap_section_characters">Главные персонажи</string>
+    <string name="recap_section_situation">Текущая ситуация</string>
+    <string name="recap_refresh">Обновить</string>
+
+    <string name="codex_hub_title">Глоссарий и Кодекс</string>
+    <string name="codex_tab_characters">Персонажи</string>
+    <string name="codex_tab_items">Предметы</string>
+    <string name="codex_tab_orgs">Организации</string>
+    <string name="codex_tab_terms">Термины</string>
+    <string name="codex_sort_cycle">Сменить сортировку</string>
+    <string name="codex_show_minor">Показать второстепенных</string>
+    <string name="codex_include_places">Включая места</string>
+    <string name="codex_pin">Закрепить</string>
+    <string name="codex_unpin">Открепить</string>
 </resources>

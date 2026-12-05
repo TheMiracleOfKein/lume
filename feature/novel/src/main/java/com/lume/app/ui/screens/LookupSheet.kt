@@ -60,7 +60,6 @@ import com.lume.app.data.db.CodexEntryEntity
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.CodexRelationEntity
 import com.lume.app.data.story.AiRecapState
-import com.lume.app.data.story.RecapParagraph
 import com.lume.app.data.story.StoryContext
 import com.lume.app.data.story.StoryMention
 import com.lume.app.data.story.highlightRanges
@@ -270,7 +269,8 @@ internal fun LookupSheet(
         CodexEditDialog(
             initial = context?.codexEntry,
             initialName = state.term,
-            onSave = { name, kind, note, aliases ->
+            initialTranslation = context?.glossaryTarget.orEmpty(),
+            onSave = { name, kind, note, aliases, _ ->
                 editing = false
                 onSaveCodex(context?.codexEntry?.entry, name, kind, note, aliases)
             },
@@ -435,16 +435,16 @@ private fun highlighted(text: String, ranges: List<IntRange>): AnnotatedString =
         for (r in ranges) addStyle(SpanStyle(fontWeight = FontWeight.Bold), r.first, r.last + 1)
     }
 
-/** The content of the "Previously…" sheet: the paragraphs before the spot, and a button to go on. */
+/** The content of the AI-only "Previously…" sheet: key events, main character actions, and current situation. */
 @Composable
 internal fun RecapSheet(
-    paragraphs: List<RecapParagraph>,
     ai: AiRecapState?,
+    lookbackChapters: Int,
     onContinue: () -> Unit,
-    /** The AI recap is on but no AI service is set up: a link to the settings; null hides it. */
+    onRefresh: () -> Unit = {},
+    onOpenTitleAi: () -> Unit = {},
+    /** The AI recap is on for this title, but no AI service is set up: a link to the settings; null hides it. */
     onSetUpAi: (() -> Unit)? = null,
-    /** Codex names from where the reader stopped, latest first. */
-    names: List<String> = emptyList(),
     /** Days away, when the recap opened by itself after a long break. */
     awayDays: Int? = null,
     /** This title's recap is turned off ("Don't show for this title"). */
@@ -460,6 +460,11 @@ internal fun RecapSheet(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SheetHeader(stringResource(R.string.recap_title))
+        Text(
+            pluralStringResource(R.plurals.recap_chapters_scope, lookbackChapters, lookbackChapters),
+            color = AppColors.textTertiary,
+            fontSize = 12.sp,
+        )
         if (awayDays != null) {
             Text(
                 pluralStringResource(R.plurals.recap_away_days, awayDays, awayDays),
@@ -470,37 +475,63 @@ internal fun RecapSheet(
         when (ai) {
             null -> Unit
             AiRecapState.Loading -> {
-                Text(stringResource(R.string.recap_ai_writing), color = AppColors.textTertiary, fontSize = 12.sp)
+                Text(stringResource(R.string.recap_ai_writing), color = AppColors.textTertiary, fontSize = 13.sp)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             is AiRecapState.Ready -> {
-                Text(stringResource(R.string.recap_ai_label), color = AppColors.textTertiary, fontSize = 12.sp)
-                Text(ai.text, color = AppColors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp)
-                HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.3f))
-                Text(stringResource(R.string.recap_last_paragraphs), color = AppColors.textTertiary, fontSize = 12.sp)
+                val r = ai.result
+                if (r.rawText.isNotBlank() && r.keyPoints.isEmpty() && r.characterActions.isEmpty() && r.currentSituation.isBlank()) {
+                    Text(r.rawText, color = AppColors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp)
+                } else {
+                    if (r.keyPoints.isNotEmpty()) {
+                        Text(stringResource(R.string.recap_section_key_points), color = AppColors.textTertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        r.keyPoints.forEach { point ->
+                            Text("• $point", color = AppColors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp)
+                        }
+                    }
+                    if (r.characterActions.isNotEmpty()) {
+                        HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
+                        Text(stringResource(R.string.recap_section_characters), color = AppColors.textTertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        r.characterActions.forEach { act ->
+                            Text(
+                                buildAnnotatedString {
+                                    pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold))
+                                    append(act.name)
+                                    pop()
+                                    append(": ")
+                                    append(act.action)
+                                },
+                                color = AppColors.textPrimary,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                            )
+                        }
+                    }
+                    if (r.currentSituation.isNotBlank()) {
+                        HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
+                        Text(stringResource(R.string.recap_section_situation), color = AppColors.textTertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(r.currentSituation, color = AppColors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp)
+                    }
+                }
             }
-            is AiRecapState.Failed -> Text(stringResource(R.string.recap_ai_failed, ai.message), color = AppColors.textTertiary, fontSize = 12.sp)
+            is AiRecapState.Failed -> {
+                Text(stringResource(R.string.recap_ai_failed, ai.message), color = AppColors.textTertiary, fontSize = 13.sp)
+                TextButton(onClick = onRefresh) { Text(stringResource(R.string.action_retry)) }
+            }
         }
         if (onSetUpAi != null) {
-            Text(stringResource(R.string.recap_ai_needs_setup), color = AppColors.textTertiary, fontSize = 12.sp)
+            Text(stringResource(R.string.recap_ai_needs_setup), color = AppColors.textTertiary, fontSize = 13.sp)
             TextButton(onClick = onSetUpAi) { Text(stringResource(R.string.ai_set_up)) }
         }
-        if (paragraphs.isEmpty() && ai == null) {
-            Text(stringResource(R.string.recap_empty), color = AppColors.textSecondary, fontSize = 14.sp)
-        }
-        if (names.isNotEmpty()) {
-            Text(stringResource(R.string.recap_names), color = AppColors.textTertiary, fontSize = 12.sp)
-            Text(names.joinToString(" · "), color = AppColors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        }
-        if (paragraphs.firstOrNull()?.fromPreviousChapter == true) {
-            Text(stringResource(R.string.recap_previous_chapter), color = AppColors.textTertiary, fontSize = 12.sp)
-        }
-        paragraphs.forEach { p ->
-            Text(p.text, color = if (p.fromPreviousChapter) AppColors.textSecondary else AppColors.textPrimary, fontSize = 15.sp, lineHeight = 22.sp)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (ai is AiRecapState.Ready) {
+                TextButton(onClick = onRefresh) { Text(stringResource(R.string.recap_refresh)) }
+            }
+            TextButton(onClick = onOpenTitleAi) { Text(stringResource(R.string.title_ai_configure)) }
         }
         Button(
             onClick = onContinue,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.onAccent),
         ) { Text(stringResource(R.string.recap_continue)) }
         if (onMutedChange != null) {

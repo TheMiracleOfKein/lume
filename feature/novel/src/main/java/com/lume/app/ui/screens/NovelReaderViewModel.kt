@@ -22,18 +22,16 @@ import com.lume.app.data.story.relationVisible
 import com.lume.app.data.story.summaryVisible
 import com.lume.app.data.db.CODEX_AI
 import com.lume.app.data.prefs.STORY_NOTES_FINISHED
-import com.lume.app.data.prefs.STORY_NOTES_NEEDED
+import com.lume.app.data.prefs.STORY_NOTES_OFF
 import com.lume.app.data.story.removeCodexEntry
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.CodexRelationEntity
-import com.lume.app.data.story.RecapParagraph
 import com.lume.app.llm.AiServices
 import com.lume.app.translate.llmConfig
 import java.util.Locale
 import com.lume.app.data.story.StoryLookup
 import com.lume.app.data.story.StoryMention
 import com.lume.app.data.story.knownTerms
-import com.lume.app.data.story.recapBlocks
 import com.lume.app.data.story.saveCodexEntry
 import com.lume.app.data.story.termAt
 import com.lume.app.translate.originalText
@@ -149,6 +147,9 @@ class NovelReaderViewModel(
 
     val currentChapter: Chapter?
         get() = chapters.firstOrNull { it.id == currentChapterId }
+    val currentChapterTitle: String
+        get() = loaded.firstOrNull { it.chapter.id == currentChapterId }?.let { it.translatedTitle ?: it.chapter.title }
+            ?: currentChapter?.title.orEmpty()
     val currentBlockCount: Int
         get() = loaded.firstOrNull { it.chapter.id == currentChapterId }?.blocks?.size ?: 0
     val neighbours: ChapterNeighbours
@@ -271,19 +272,19 @@ class NovelReaderViewModel(
 
     // ---- Translation (declared before init, which starts it) -----------------------------
 
-    /** On-device translation through the Lume Translate add-on; inert when no model fits the title. */
-    val translation = ReaderTranslation(app, viewModelScope, sourceId, titleId) { chapterId, blocks, original ->
-        replaceBlocks(chapterId, blocks, original)
+    /** Translation for this title; inert when off. */
+    val translation = ReaderTranslation(app, viewModelScope, sourceId, titleId) { chapterId, blocks, original, translatedTitle ->
+        replaceBlocks(chapterId, blocks, original, translatedTitle)
     }.also { t -> t.chapterOrder = { chapterOrder() } }
 
     /** The title's chapters by id, to their place in reading order. */
     private fun chapterOrder(): Map<String, Int> = chapters.inReadingOrder().withIndex().associate { (i, c) -> c.id to i }
 
     /** A chapter's text changed in place (translated, or back to the original): same blocks, new words. */
-    private fun replaceBlocks(chapterId: String, blocks: List<NovelBlock>, original: List<NovelBlock>?) {
+    private fun replaceBlocks(chapterId: String, blocks: List<NovelBlock>, original: List<NovelBlock>?, translatedTitle: String?) {
         val i = loaded.indexOfFirst { it.chapter.id == chapterId }
         if (i < 0 || loaded[i].let { (it.original ?: it.blocks).size } != blocks.size) return
-        loaded = loaded.toMutableList().also { it[i] = LoadedNovelChapter(it[i].chapter, blocks, original) }
+        loaded = loaded.toMutableList().also { it[i] = LoadedNovelChapter(it[i].chapter, blocks, original, translatedTitle) }
         items = buildItems()
         textVersion++
     }
@@ -318,6 +319,11 @@ class NovelReaderViewModel(
         }
         currentChapterId = anchor.chapterId
         viewModelScope.launch { initSettings() }
+        viewModelScope.launch {
+            dao.observeTitlePrefs(sourceId, titleId).collect { prefs ->
+                if (prefs != null) titleAi = prefs
+            }
+        }
         viewModelScope.launch {
             pendingSave.filterNotNull().debounce(SAVE_DEBOUNCE_MS).collect { persist(it) }
         }
@@ -420,7 +426,6 @@ class NovelReaderViewModel(
                 loading = false
                 if (items.size - 1 - novelItemIndex(items, start) <= APPEND_WHEN_REMAINING) appendNextChapter()
                 if (lastRead != null) viewModelScope.launch { runCatching { buildRecap(first, start, lastRead) } }
-                backfillNotes(first.chapter)
             }.onFailure { e ->
                 if (e is CancellationException) throw e
                 loading = false
@@ -486,7 +491,7 @@ class NovelReaderViewModel(
         dirty = true
         if (chapterChanged) {
             currentChapterId = next.chapterId
-            translation.currentChapterId = next.chapterId
+            translation.onCurrentChapterChanged(next.chapterId)
             translations = currentChapter?.let { chapterTranslations(allCopies, it) }.orEmpty()
         }
         if (currentBlock != next.block) currentBlock = next.block
@@ -651,7 +656,7 @@ class NovelReaderViewModel(
             summaryChapter = chapters.firstOrNull { it.id == e.summaryUpToChapterId }?.title?.takeIf { visible },
             summaryHidden = e.summary != null && !visible,
             relations = relations,
-            canSummarize = !app.prefs.incognito.value && llmConfig(app) != null,
+            canSummarize = titleAi.aiEnabled && !app.prefs.incognito.value && aiUtilityConfigured,
             facts = facts.map { (titles[it.chapterId] ?: it.chapterId) to it.text },
             foundByAi = e.origin == CODEX_AI,
         )
@@ -662,17 +667,16 @@ class NovelReaderViewModel(
         val state = lookupState ?: return
         val context = state.context ?: return
         val entry = context.codexEntry ?: return
-        val config = llmConfig(app) ?: return
+        if (!titleAi.aiEnabled) return
+        val config = AiServices.utilityConfig(app) ?: return
         val current = chapters.firstOrNull { it.id == lookupAnchor.chapterId } ?: return
         lookupJob?.cancel()
         lookupJob = viewModelScope.launch {
             lookupState = state.copy(knowledge = state.knowledge?.copy(busy = true, error = null))
             val error = try {
-                // "When needed": the codex is where the notes are needed, so more chapters get them now.
-                val fill = if (app.prefs.storyNotes.value == STORY_NOTES_NEEDED) NEEDED_FILL_CHAPTERS else AiRecap.RECAP_CHAPTERS
                 storyKnowledge.summarize(
                     AiServices.client(app, config), entry, dao.codexOnce(sourceId, titleId), chapters, current,
-                    listOfNotNull(context.firstMention) + context.recentMentions, recapLanguage(), fill, ::chapterText,
+                    listOfNotNull(context.firstMention) + context.recentMentions, recapLanguage(), fill = StoryKnowledge.MAX_ON_DEMAND_FILL, ::chapterText,
                 )
                 null
             } catch (e: CancellationException) {
@@ -732,12 +736,98 @@ class NovelReaderViewModel(
         lookupState = null
     }
 
-    /** The paragraphs before the spot the reader comes back to; null when there is nothing to recall. */
-    var recap by mutableStateOf<List<RecapParagraph>?>(null)
+    // ---- Per-title AI & AI-only recap ------------------------------------------------------
+
+    /** Per-title AI settings (`aiEnabled = false` by default until user opts in). */
+    var titleAi by mutableStateOf(TitlePrefsEntity(sourceId = sourceId, titleId = titleId))
         private set
 
-    /** Codex names that come up just before the spot, shown in the recap; latest first. */
-    var recapNames by mutableStateOf<List<String>>(emptyList())
+    val aiEnabled: Boolean get() = titleAi.aiEnabled
+    val effectiveIndexingMode: String
+        get() = if (!titleAi.aiEnabled) STORY_NOTES_OFF else (titleAi.aiIndexingMode ?: app.prefs.storyNotes.value)
+    val effectiveRecapChapters: Int
+        get() = (titleAi.aiRecapChapters ?: app.prefs.recapChapters.value).coerceIn(1, 20)
+    val canShowRecap: Boolean
+        get() = titleAi.aiEnabled && titleAi.aiRecapEnabled && !app.prefs.incognito.value
+    val aiUtilityConfigured: Boolean
+        get() = AiServices.utilityConfig(app) != null
+
+    val indexedChapterCount: StateFlow<Int> = dao.observeDigestedChapterCount(sourceId, titleId)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    var indexingProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    var indexingError by mutableStateOf<String?>(null)
+        private set
+    private var indexingJob: Job? = null
+
+    private fun updateTitleAi(transform: (TitlePrefsEntity) -> TitlePrefsEntity) {
+        viewModelScope.launch {
+            titleWrites.withLock {
+                val base = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
+                val next = transform(base)
+                titleAi = next
+                dao.upsertTitlePrefs(next)
+            }
+        }
+    }
+
+    fun setTitleAiEnabled(enabled: Boolean) {
+        updateTitleAi { it.copy(aiEnabled = enabled) }
+        if (!enabled) dismissRecap()
+    }
+
+    fun setTitleIndexingMode(mode: String?) = updateTitleAi { it.copy(aiIndexingMode = mode) }
+
+    fun setTitleRecapEnabled(enabled: Boolean) {
+        updateTitleAi { it.copy(aiRecapEnabled = enabled) }
+        if (!enabled) dismissRecap()
+    }
+
+    fun setTitleRecapChapters(count: Int?) = updateTitleAi { it.copy(aiRecapChapters = count?.coerceIn(1, 20)) }
+
+    fun setTitleGlossaryAuto(enabled: Boolean) = updateTitleAi { it.copy(aiGlossaryAuto = enabled) }
+
+    fun setTitlePretranslateNext(enabled: Boolean) = updateTitleAi { it.copy(aiPretranslateNext = enabled) }
+
+    /** Indexes up to [count] un-indexed chapters before the current reading spot. */
+    fun indexRecentChapters(count: Int = effectiveRecapChapters) {
+        if (!titleAi.aiEnabled || app.prefs.incognito.value) return
+        val config = AiServices.utilityConfig(app) ?: return
+        val current = currentChapter ?: return
+        val ordered = chapters.inReadingOrder()
+        val at = ordered.indexOfFirst { it.id == current.id }
+        if (at <= 0) return
+        val targets = ordered.subList((at - count.coerceIn(1, 20)).coerceAtLeast(0), at)
+        if (targets.isEmpty()) return
+        val order = ordered.withIndex().associate { (i, c) -> c.id to i }
+        indexingJob?.cancel()
+        indexingError = null
+        indexingProgress = 0 to targets.size
+        indexingJob = viewModelScope.launch {
+            try {
+                aiRecapper.digests(
+                    client = AiServices.client(app, config),
+                    chapters = targets,
+                    lang = recapLanguage(),
+                    order = order,
+                    saveCodex = titleAi.aiGlossaryAuto,
+                    syncGlossary = titleAi.aiGlossaryAuto,
+                    onProgress = { done, total -> indexingProgress = done to total },
+                    text = ::chapterText,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                indexingError = e.message ?: e.toString()
+            } finally {
+                indexingProgress = null
+            }
+        }
+    }
+
+    /** True while the AI recap sheet is open. */
+    var recapOpen by mutableStateOf(false)
         private set
 
     /** Days away when the recap opened by itself after a long break; null otherwise. */
@@ -753,16 +843,15 @@ class NovelReaderViewModel(
     }
 
     fun dismissRecap() {
-        recap = null
-        recapNames = emptyList()
+        recapOpen = false
         recapAwayDays = null
         aiRecapJob?.cancel()
         aiRecap = null
         dismissRecapOffer()
     }
 
-    /** A recap ready for a reader back after a break; the reader offers it and shows it only on a tap. */
-    private var offeredRecap: OfferedRecap? = null
+    /** A recap offer ready for a reader back after a break (only when AI recap is enabled for this title). */
+    private var offeredRecap: LoadedNovelChapter? = null
 
     /** True while the "recap?" prompt shows. */
     var recapOffered by mutableStateOf(false)
@@ -775,38 +864,41 @@ class NovelReaderViewModel(
 
     /** Opens the offered recap and starts its AI summary (only now, so a reader who skips it costs nothing). */
     fun showOfferedRecap() {
-        val offer = offeredRecap ?: return
+        val first = offeredRecap ?: return
         dismissRecapOffer()
-        recapNames = offer.parts.names
-        recap = offer.parts.paragraphs
-        startAiRecap(offer.first, offer.start, offer.parts.current)
+        recapOpen = true
+        startAiRecap(first, forceRefresh = false)
     }
 
-    /** A recap of the story up to where the reader is now, any time (the top bar's button). */
+    /** A recap of the story up to where the reader is now (requires AI enabled for this title). */
     fun recapNow() {
-        val at = anchor
-        val lc = loaded.firstOrNull { it.chapter.id == at.chapterId } ?: return
+        if (!canShowRecap) return
+        val lc = loaded.firstOrNull { it.chapter.id == anchor.chapterId } ?: return
         dismissRecapOffer()
-        viewModelScope.launch {
-            val parts = recapParts(lc, at)
-            recapAwayDays = null
-            recapNames = parts.names
-            recap = parts.paragraphs
-            startAiRecap(lc, at, parts.current)
-        }
+        recapAwayDays = null
+        recapOpen = true
+        startAiRecap(lc, forceRefresh = false)
     }
 
-    /** Whether the AI recap is on but no AI service is set up, so the recap sheet can point to the settings. */
-    val aiRecapNeedsSetup: Boolean get() = app.prefs.aiRecap.value && llmConfig(app) == null
+    /** Regenerates the AI recap skipping cache. */
+    fun refreshRecap() {
+        if (!canShowRecap) return
+        val lc = loaded.firstOrNull { it.chapter.id == anchor.chapterId } ?: return
+        recapOpen = true
+        startAiRecap(lc, forceRefresh = true)
+    }
+
+    /** Whether the AI recap is on for this title, but no AI service is set up. */
+    val aiRecapNeedsSetup: Boolean get() = canShowRecap && !aiUtilityConfigured
 
     private val aiRecapper = AiRecap(app, sourceId, titleId)
 
-    /** The AI summary shown above the recap's paragraphs; null when the AI recap is off or not set up. */
+    /** The AI summary shown in the recap sheet; null while closed or unconfigured. */
     var aiRecap by mutableStateOf<AiRecapState?>(null)
         private set
     private var aiRecapJob: Job? = null
 
-    /** The language AI recaps are written in: the title's translation language, else the app's. */
+    /** The language AI recaps and indexes are written in: the title's translation language, else the app's. */
     private suspend fun recapLanguage(): String =
         dao.getTitlePrefs(sourceId, titleId)?.novelTranslateTo ?: Locale.getDefault().language
 
@@ -820,18 +912,28 @@ class NovelReaderViewModel(
         return (lc.original ?: lc.blocks).mapNotNull { it.originalText() }
     }
 
-    /** Starts the AI summary for a reader coming back to [start] in [first] (the AI recap setting). */
-    private fun startAiRecap(first: LoadedNovelChapter, start: NovelAnchor, current: List<String>) {
-        if (!app.prefs.aiRecap.value || app.prefs.incognito.value) return
-        val config = llmConfig(app) ?: return
-        val upto = if (start.fraction > 0f) start.block + 1 else start.block
-        val soFar = current.take(upto.coerceIn(0, current.size))
+    /** Starts the AI summary for a reader in [first]. */
+    private fun startAiRecap(first: LoadedNovelChapter, forceRefresh: Boolean) {
+        if (!canShowRecap) return
+        val config = AiServices.utilityConfig(app) ?: return
+        val lookback = effectiveRecapChapters
+        val autoGlossary = titleAi.aiGlossaryAuto
         aiRecapJob?.cancel()
         aiRecap = AiRecapState.Loading
         aiRecapJob = viewModelScope.launch {
             aiRecap = try {
-                aiRecapper.recap(AiServices.client(app, config), chapters, first.chapter, soFar, recapLanguage(), ::chapterText)
-                    ?.let { AiRecapState.Ready(it) }
+                aiRecapper.recap(
+                    client = AiServices.client(app, config),
+                    chapters = chapters,
+                    current = first.chapter,
+                    lang = recapLanguage(),
+                    lookbackChapters = lookback,
+                    saveCodex = autoGlossary,
+                    syncGlossary = autoGlossary,
+                    forceRefresh = forceRefresh,
+                    text = ::chapterText,
+                )?.let { AiRecapState.Ready(it) }
+                    ?: AiRecapState.Failed(appString(R.string.recap_empty))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -841,18 +943,26 @@ class NovelReaderViewModel(
     }
 
     /**
-     * A finished chapter gets its story notes now ("After each chapter"), so the next recap only
-     * joins digests and the codex has its names. A chapter AI-translated with notes already has them.
+     * A finished chapter gets its structured index now ("After each chapter") only when AI is
+     * enabled for this title.
      */
     private fun digestFinished(chapterId: String) {
-        if (app.prefs.storyNotes.value != STORY_NOTES_FINISHED || app.prefs.incognito.value) return
-        val config = llmConfig(app) ?: return
+        if (effectiveIndexingMode != STORY_NOTES_FINISHED || app.prefs.incognito.value) return
+        val config = AiServices.utilityConfig(app) ?: return
         val chapter = chapters.firstOrNull { it.id == chapterId } ?: return
         val lc = loaded.firstOrNull { it.chapter.id == chapterId }
         val order = chapterOrder()
+        val autoGlossary = titleAi.aiGlossaryAuto
         app.appScope.launch {
             runCatching {
-                aiRecapper.digest(AiServices.client(app, config), chapter, recapLanguage(), order) {
+                aiRecapper.digest(
+                    client = AiServices.client(app, config),
+                    chapter = chapter,
+                    lang = recapLanguage(),
+                    order = order,
+                    saveCodex = autoGlossary,
+                    syncGlossary = autoGlossary,
+                ) {
                     lc?.let { (it.original ?: it.blocks).mapNotNull { b -> b.originalText() } } ?: chapterText(chapter)
                 }
             }
@@ -860,98 +970,34 @@ class NovelReaderViewModel(
     }
 
     /**
-     * On opening a title ("After each chapter"): up to [BACKFILL_CHAPTERS] chapters before [current]
-     * without notes (read before the setting was on, or left before their end) get them, several
-     * per request.
-     */
-    private fun backfillNotes(current: Chapter) {
-        if (app.prefs.storyNotes.value != STORY_NOTES_FINISHED || app.prefs.incognito.value) return
-        val config = llmConfig(app) ?: return
-        val ordered = chapters.inReadingOrder()
-        val at = ordered.indexOfFirst { it.id == current.id }
-        if (at <= 0) return
-        val order = chapterOrder()
-        app.appScope.launch {
-            runCatching {
-                val done = dao.digestedChapters(sourceId, titleId).toSet()
-                val missing = ordered.subList(0, at).filter { it.id !in done }.takeLast(BACKFILL_CHAPTERS)
-                if (missing.isNotEmpty()) aiRecapper.digests(AiServices.client(app, config), missing, recapLanguage(), order, ::chapterText)
-            }
-        }
-    }
-
-    /**
-     * Sets [recap] when the title was last read [lastRead] long enough ago (the setting): the last
-     * paragraphs before [start], with the previous chapter's end when this chapter has too few.
-     * Always in the original language: the recap isn't translated, because chapter translations are
-     * cached per whole chapter and a few paragraphs on their own would be a new engine request.
+     * Offers or auto-opens the AI recap when returning after a break. Never fires when AI recap is
+     * off for this title or when no AI service is configured (no raw last-text fallback).
      */
     private suspend fun buildRecap(first: LoadedNovelChapter, start: NovelAnchor, lastRead: Long) {
+        val prefs = dao.getTitlePrefs(sourceId, titleId) ?: titleAi
+        titleAi = prefs
+        if (!prefs.aiEnabled || !prefs.aiRecapEnabled) return
+        if (!aiUtilityConfigured) return
         if (app.prefs.incognito.value || recapTitleKey in app.prefs.recapMutedTitles.value) return
+        val ordered = chapters.inReadingOrder()
+        if (ordered.indexOfFirst { it.id == first.chapter.id } <= 0) return
+
         val away = System.currentTimeMillis() - lastRead
-        // "Back after a break": after a long one the recap opens by itself; after a short one it's offered.
         val longDays = app.prefs.recapLongBreakDays.value
         val longBreak = longDays > 0 && away >= longDays * MS_PER_DAY
         val hours = app.prefs.recapAfterHours.value
         if (!longBreak && (hours <= 0 || away < hours * MS_PER_HOUR)) return
-        val parts = recapParts(first, start)
-        // The reader may have moved on or opened another chapter while this was read.
-        if (parts.paragraphs.isEmpty() || currentChapterId != start.chapterId) return
+        if (currentChapterId != start.chapterId) return
+
         if (longBreak) {
             dismissRecapOffer()
             recapAwayDays = (away / MS_PER_DAY).toInt()
-            recapNames = parts.names
-            recap = parts.paragraphs
-            startAiRecap(first, start, parts.current)
+            recapOpen = true
+            startAiRecap(first, forceRefresh = false)
         } else {
-            offeredRecap = OfferedRecap(first, start, parts)
+            offeredRecap = first
             recapOffered = true
         }
-    }
-
-    /**
-     * The recap's paragraphs before [start] in [lc] (topped up from the chapter before), the
-     * chapter's text, and the codex names in what was read of it (with the previous chapter's
-     * end when the spot is near the start).
-     */
-    private suspend fun recapParts(lc: LoadedNovelChapter, start: NovelAnchor): RecapParts {
-        val current = (lc.original ?: lc.blocks).map { it.originalText().orEmpty() }
-        var paragraphs = recapBlocks(current, start.block, start.fraction, emptyList())
-        val upto = (if (start.fraction > 0f) start.block + 1 else start.block).coerceIn(0, current.size)
-        var read = current.take(upto)
-        if (paragraphs.size < RECAP_PARAGRAPHS) {
-            val tail = previousChapterTail(lc.chapter)
-            if (tail.isNotEmpty()) {
-                paragraphs = recapBlocks(current, start.block, start.fraction, tail)
-                read = tail + read
-            }
-        }
-        val names = runCatching {
-            val codex = dao.codexOnce(sourceId, titleId).map { e -> e.entry.name to e.aliases.map { it.alias } }
-            com.lume.app.data.story.recapNames(read, codex)
-        }.getOrElse { if (it is CancellationException) throw it else emptyList() }
-        return RecapParts(paragraphs, current, names)
-    }
-
-    private class RecapParts(
-        val paragraphs: List<RecapParagraph>,
-        val current: List<String>,
-        val names: List<String>,
-    )
-
-    private class OfferedRecap(
-        val first: LoadedNovelChapter,
-        val start: NovelAnchor,
-        val parts: RecapParts,
-    )
-
-    /** The last paragraphs of the chapter before [chapter]: from the story index, else from the chapter itself. */
-    private suspend fun previousChapterTail(chapter: Chapter): List<String> {
-        val previous = chapterNeighbours(chapters, chapter.id).previous ?: return emptyList()
-        val stored = dao.chapterTail(sourceId, titleId, previous.id, RECAP_TAIL_BLOCKS).map { it.text }
-        if (stored.isNotEmpty()) return stored
-        val lc = runCatching { book.loadChapter(previous) }.getOrNull() ?: return emptyList()
-        return (lc.original ?: lc.blocks).mapNotNull { it.originalText() }.takeLast(RECAP_TAIL_BLOCKS)
     }
 
     // ---- Reading statistics ---------------------------------------------------------------
@@ -1041,18 +1087,8 @@ class NovelReaderViewModel(
         const val MS_PER_HOUR = 3_600_000L
         const val MS_PER_DAY = 24 * MS_PER_HOUR
 
-        /** The recap wants this many paragraphs; fewer in the chapter so far are topped up from the one before. */
-        const val RECAP_PARAGRAPHS = 4
-        const val RECAP_TAIL_BLOCKS = 6
-
         /** Load the next chapter when this many rows or fewer are left below the screen. */
         const val APPEND_WHEN_REMAINING = 15
-
-        /** Chapters before the spot that get missing story notes when a title opens ("After each chapter"). */
-        const val BACKFILL_CHAPTERS = 10
-
-        /** Chapters before the spot that get missing story notes when a summary needs them ("When needed"). */
-        const val NEEDED_FILL_CHAPTERS = 20
 
         /** After a failed chapter load, wait this long before trying the same chapter again. */
         const val APPEND_RETRY_MS = 10_000L
