@@ -229,7 +229,8 @@
     <string name="novel_volume_keys_summary">Volume down goes forward, volume up goes back</string>
     <string name="novel_status_line">Status line</string>
     <string name="novel_status_line_summary">Time, chapter progress and battery under the text while the bars are hidden</string>
-    <string name="novel_tap_zones_summary">Page by page only: the left and right thirds turn pages, the middle shows the bars</string>
+    <string name="novel_tap_zones">Tap edges to scroll or turn pages</string>
+    <string name="novel_tap_zones_summary">Top and bottom thirds scroll, or left and right thirds turn pages. Off: any tap shows the bars</string>
     <string name="novel_dim">Extra dim</string>
     <string name="novel_warm_filter">Warm filter</string>
     <string name="novel_warm_filter_summary">Less blue light for night reading</string>

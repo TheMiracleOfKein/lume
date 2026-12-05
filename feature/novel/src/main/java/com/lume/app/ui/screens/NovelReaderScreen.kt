@@ -58,7 +58,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import com.lume.app.ui.components.BrightnessWindowEffect
 import com.lume.app.ui.components.ReaderDimOverlay
 import com.lume.app.ui.components.ReaderOrientationEffect
+import com.lume.app.ui.components.TapZone
 import com.lume.app.ui.components.colorFilterLayer
+import com.lume.app.ui.components.tapZoneOf
 import com.lume.app.ui.components.warmColorMatrix
 import com.lume.app.ui.components.ErrorRetryBox
 import com.lume.app.ui.components.LoadingBox
@@ -656,14 +658,13 @@ private fun NovelReaderContent(
                         if (row != null && block != null) onLongPress(block.chapterId, block.index, layouts.offsetAt(block.key, at.x, (y - row.offset).toFloat()))
                     },
                 ) { tap ->
-                    val third = size.height / 3f
+                    val zone = tapZoneOf(tap.y, size.height.toFloat(), vm.settings.tapZones)
                     val delta = listState.layoutInfo.viewportSize.height * TAP_SCROLL_FRACTION
-                    val scrolls = tap.y < third || tap.y > 2 * third
-                    if (scrolls && vm.readAloud != null) vm.changeFollowVoice(false)
-                    when {
-                        tap.y < third -> scope.launch { listState.animateScrollBy(-delta, Motion.medium()) }
-                        tap.y > 2 * third -> scope.launch { listState.animateScrollBy(delta, Motion.medium()) }
-                        else -> onTapCentre()
+                    if (zone != TapZone.Menu && vm.readAloud != null) vm.changeFollowVoice(false)
+                    when (zone) {
+                        TapZone.Previous -> scope.launch { listState.animateScrollBy(-delta, Motion.medium()) }
+                        TapZone.Next -> scope.launch { listState.animateScrollBy(delta, Motion.medium()) }
+                        TapZone.Menu -> onTapCentre()
                     }
                 }
             },

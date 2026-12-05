@@ -84,7 +84,7 @@ The text reader's defaults. The same options are in the reader's settings panel;
 | **Brightness on the left edge** | Swipe up or down along the left edge to change the brightness while reading. **Use system brightness** goes back to the phone's level. | On |
 | **Volume keys turn pages** | Volume down goes forward, volume up back. | Off |
 | **Status line** | Time, chapter progress and battery under the text while the bars are hidden. | On |
-| **Tap left / right edge to turn pages** | In **Page by page** mode the left and right thirds turn pages and the middle shows the bars. Off: every tap shows or hides the bars. | On |
+| **Tap edges to scroll or turn pages** | Top and bottom thirds scroll, or left and right thirds turn pages in **Page by page** mode. Off: every tap shows or hides the bars. | On |
 | **Keep screen on** | The screen doesn't dim or lock while a chapter is open. | On |
 | **Screen orientation** | **Auto**, **Portrait** or **Landscape** while reading. | Auto |
 | **Extra dim** | Darkens the reader for night reading, up to 80%. | 0% |
