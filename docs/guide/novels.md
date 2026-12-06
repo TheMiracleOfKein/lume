@@ -11,6 +11,7 @@ What you get in Ranobe mode:
 - **Name lookup and codex**: long-press a name to see who it is, without spoilers.
 - **Saved words**: the lookup translates the pressed word; save it with its sentence and export the list for Anki.
 - **"Previously…"**: a recap of where you stopped when you come back after a break.
+- **Manga ↔ novel bridge** (full build): link a novel to its manga adaptation with chapter mapping anchors, and switch modes straight to the right chapter in one tap.
 - **Trackers**: novel lists on AniList, MyAnimeList and Shikimori.
 
 ## Switching mode

@@ -29,3 +29,11 @@ One title can come from several sources.
 
 **Trackers** opens the tracker panel. For each signed-in tracker you can search and link the title, enter an ID by hand (**Link ID**), **Sync**, **Edit** the entry (status, score, chapters read, start and finish dates), or **Unlink**. See [Trackers](trackers.md).
 
+## Manga ↔ novel bridge
+
+In the **full** build, a manga title can be linked to its novel in Ranobe mode (and a novel back to its manga adaptation).
+
+- Tap **Link novel** (or **Link manga**) on the title screen. Lume checks AniList and Shikimori for related adaptations, lists titles already in your other-mode library, and lets you search the other mode's sources.
+- Under **Mapping**, add one or more chapter anchors (for example manga chapter 120 ≈ novel volume 9, chapter 3). Lume estimates intermediate chapters from your anchors and flags any "adapted up to …" note it spots in the description as a hint.
+- Once linked, a card on the title screen shows where to continue; one tap switches mode and opens the matched chapter (or the linked title). Links and anchors are included in backups and sync.
+
