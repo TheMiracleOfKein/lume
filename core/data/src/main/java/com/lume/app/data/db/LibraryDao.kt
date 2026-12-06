@@ -25,6 +25,7 @@ interface LibraryDao :
     CodexFactQueries,
     CodexRelationQueries,
     SavedWordQueries,
+    CrossModeLinkQueries,
     CodexQueries
 
 data class TitleKey(val sourceId: String, val titleId: String)
