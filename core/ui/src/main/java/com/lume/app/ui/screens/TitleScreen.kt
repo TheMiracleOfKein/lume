@@ -153,6 +153,7 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
     val titleSources by vm.titleSources.collectAsState()
     var showTrackers by rememberSaveable { mutableStateOf(false) }
     var showSources by rememberSaveable { mutableStateOf(false) }
+    var showBridge by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val bookmarkScope = rememberCoroutineScope()
     val bookmarkDeleted = stringResource(R.string.bookmark_deleted)
@@ -165,6 +166,17 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
         val (newSource, newTitle) = vm.movedTo ?: return@LaunchedEffect
         nav.navigate(Routes.title(newSource, newTitle)) {
             popUpTo(Routes.Title) { inclusive = true }
+        }
+    }
+
+    // Cross-mode bridge jump: mode was switched, now open the linked title (and mapped chapter if resolved).
+    vm.bridgeNav?.let { dest ->
+        LaunchedEffect(dest) {
+            vm.bridgeNavTaken()
+            nav.navigate(Routes.title(dest.sourceId, dest.titleId))
+            if (dest.chapterId != null) {
+                nav.openReader(dest.sourceId, dest.titleId, dest.chapterId)
+            }
         }
     }
 
@@ -314,6 +326,17 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                                 modifier = Modifier.padding(top = 12.dp),
                             )
                         }
+                        if (vm.canBridge && vm.bridgeCards.isNotEmpty()) {
+                            vm.bridgeCards.forEach { card ->
+                                CrossModeBridgeCard(
+                                    data = card,
+                                    jumping = vm.bridgeJumping,
+                                    onJump = { vm.openBridged(card, openChapter = true) },
+                                    onOpenTitle = { vm.openBridged(card, openChapter = false) },
+                                    onEdit = { showBridge = true },
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(16.dp))
                         if (showChaptersButton) {
                             OutlinedButton(
@@ -360,6 +383,26 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        if (vm.canBridge && vm.bridgeCards.isEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { showBridge = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (vm.bridgeTargetKind == com.lume.app.domain.MediaKind.Novel) {
+                                            R.string.bridge_button_link_novel
+                                        } else {
+                                            R.string.bridge_button_link_manga
+                                        },
+                                    ),
+                                    color = AppColors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                         if (bookmarked) {
                             SwitchRow(
@@ -465,6 +508,14 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
 
     if (showSources) {
         TitleSourcesDialog(vm = vm, titleName = details?.title.orEmpty(), onDismiss = { showSources = false })
+    }
+
+    if (showBridge && vm.canBridge) {
+        CrossModeBridgeSheet(
+            vm = vm,
+            onOpenLinked = { vm.openBridgedLink(it) },
+            onDismiss = { showBridge = false },
+        )
     }
 
     // "Similar titles": a finished lookup opens the title or the source's search, once.

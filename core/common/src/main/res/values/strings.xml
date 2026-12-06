@@ -1750,4 +1750,47 @@
     <string name="codex_include_places">Include places</string>
     <string name="codex_pin">Pin</string>
     <string name="codex_unpin">Unpin</string>
+
+    <!-- Manga ↔ novel bridge -->
+    <string name="bridge_sheet_title_novel">Link novel</string>
+    <string name="bridge_sheet_title_manga">Link manga adaptation</string>
+    <string name="bridge_button_link_novel">Link novel</string>
+    <string name="bridge_button_link_manga">Link manga</string>
+    <string name="bridge_card_novel_label">Novel</string>
+    <string name="bridge_card_manga_label">Manga adaptation</string>
+    <string name="bridge_continue_vol_ch">Continue from vol. %1$d, ch. %2$s</string>
+    <string name="bridge_continue_vol_ch_approx">Continue from ~vol. %1$d, ch. %2$s</string>
+    <string name="bridge_continue_ch">Continue from ch. %1$s</string>
+    <string name="bridge_continue_ch_approx">Continue from ~ch. %1$s</string>
+    <string name="bridge_manga_up_to">Up to ch. %1$s</string>
+    <string name="bridge_linked_progress">Last read: %1$s</string>
+    <string name="bridge_no_anchors_hint">Add chapter mapping to jump straight to your spot</string>
+    <string name="bridge_open_novel">Continue in novel</string>
+    <string name="bridge_open_manga">Continue in manga</string>
+    <string name="bridge_open_title">Open title</string>
+    <string name="bridge_mapping">Mapping</string>
+    <string name="bridge_anchors_title">Chapter mapping</string>
+    <string name="bridge_anchors_hint">Add matching points (for example manga ch. 120 ≈ novel vol. 9, ch. 3). Lume estimates chapters between them.</string>
+    <string name="bridge_anchor_pair_vol">Manga ch. %1$s ≈ Vol. %2$d, ch. %3$s</string>
+    <string name="bridge_anchor_pair_ch">Manga ch. %1$s ≈ Novel ch. %2$s</string>
+    <string name="bridge_manga_ch_label">Manga ch.</string>
+    <string name="bridge_novel_vol_label">Vol. (opt.)</string>
+    <string name="bridge_novel_ch_label">Novel ch.</string>
+    <string name="bridge_add_anchor">Add point</string>
+    <string name="bridge_remove_anchor">Remove mapping point</string>
+    <string name="bridge_hint_found">From description: %1$s</string>
+    <string name="bridge_hint_use">Use</string>
+    <string name="bridge_discovered">Found on %1$s: %2$s</string>
+    <string name="bridge_discovering">Looking up related titles on AniList and Shikimori…</string>
+    <string name="bridge_search_hint_novel">Search novel title</string>
+    <string name="bridge_search_hint_manga">Search manga title</string>
+    <string name="bridge_search_action">Search</string>
+    <string name="bridge_section_library_novel">In your Ranobe library</string>
+    <string name="bridge_section_library_manga">In your Manga library</string>
+    <string name="bridge_section_sources_novel">Ranobe sources</string>
+    <string name="bridge_section_sources_manga">Manga sources</string>
+    <string name="bridge_no_results">No matching titles found. Try another name.</string>
+    <string name="bridge_unlink_title">Remove manga–novel link?</string>
+    <string name="bridge_unlink_text">This removes the link and its chapter mapping. Both titles stay in your library.</string>
+    <string name="bridge_link_another">Link another title</string>
 </resources>
