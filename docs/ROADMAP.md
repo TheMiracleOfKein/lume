@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.24.1](releases/v1.24.1.md) | LLM setup & model picker | pending |
 | [v1.24.0](releases/v1.24.0.md) | Manga–novel bridge | 2026-12-07 |
 | [v1.23.0](releases/v1.23.0.md) | Smarter AI & Codex | 2026-12-06 |
 | [v1.22.1](releases/v1.22.1.md) | Novel tap zones | 2026-12-05 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.20.1](releases/v1.20.1.md) | Words and panel fixes | 2026-11-30 |
 | [v1.20.0](releases/v1.20.0.md) | Forecast, words and panels | 2026-11-30 |
 | [v1.19.0](releases/v1.19.0.md) | Page enhance | 2026-11-30 |
-| [v1.18.0](releases/v1.18.0.md) | Reader parity and library | 2026-11-29 |
 
 Every older version: [docs/releases/](releases/).
 
