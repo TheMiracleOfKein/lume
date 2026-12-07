@@ -13,6 +13,7 @@ import com.lume.app.data.db.ChapterDigestEntity
 import com.lume.app.data.db.CodexEntryEntity
 import com.lume.app.data.db.CodexFactEntity
 import com.lume.app.data.db.CodexRelationEntity
+import com.lume.app.data.db.CrossModeLinkEntity
 import com.lume.app.data.db.SavedWordEntity
 import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.data.db.ReadingSessionEntity
@@ -79,9 +80,10 @@ data class BackupPayload(
     val codexFacts: List<CodexFactDto> = emptyList(),
     val codexRelations: List<CodexRelationDto> = emptyList(),
     val savedWords: List<SavedWordDto> = emptyList(),
+    val crossModeLinks: List<CrossModeLinkDto> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_VERSION = 11
+        const val CURRENT_VERSION = 12
 
         val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
@@ -305,6 +307,22 @@ data class SavedWordDto(
     val translation: String? = null,
     val lang: String? = null,
     val createdAt: Long = 0L,
+)
+
+/** A manga ↔ novel cross-mode link with chapter anchors (version 12). */
+@Serializable
+data class CrossModeLinkDto(
+    val mangaSourceId: String,
+    val mangaTitleId: String,
+    val mangaTitleName: String = "",
+    val mangaCoverUrl: String? = null,
+    val novelSourceId: String,
+    val novelTitleId: String,
+    val novelTitleName: String = "",
+    val novelCoverUrl: String? = null,
+    val anchorsJson: String = "[]",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
 )
 
 /** A relation between two codex names, as the AI saw it up to a chapter (version 9). */
@@ -567,6 +585,7 @@ class BackupRepository(
                 CodexRelationDto(it.sourceId, it.titleId, it.fromName, it.toName, it.label, it.upToChapterId, it.origin, it.createdAt)
             },
             savedWords = dao.allSavedWords().map { it.toDto() },
+            crossModeLinks = dao.allCrossModeLinks().map { it.toDto() },
         )
         return json.encodeToString(payload)
     }
@@ -1025,6 +1044,13 @@ class BackupRepository(
         }
         // Saved words: the file's copy of a word replaces the phone's.
         payload.savedWords.filter { it.word.isNotBlank() }.forEach { dao.upsertSavedWord(it.toEntity()) }
+        // Manga ↔ novel links: newer edit wins unless this phone doesn't have the link yet.
+        for (link in payload.crossModeLinks) {
+            if (link.mangaSourceId.isBlank() || link.mangaTitleId.isBlank() || link.novelSourceId.isBlank() || link.novelTitleId.isBlank()) continue
+            val existing = dao.getCrossModeLink(link.mangaSourceId, link.mangaTitleId, link.novelSourceId, link.novelTitleId)
+            if (existing != null && existing.updatedAt > link.updatedAt) continue
+            dao.upsertCrossModeLink(link.toEntity())
+        }
         for (l in payload.trackerLinks) {
             dao.upsertTrackerLink(
                 TrackerLinkEntity(
@@ -1094,4 +1120,32 @@ fun SavedWordDto.toEntity() = SavedWordEntity(
     translation = translation,
     lang = lang,
     createdAt = createdAt,
+)
+
+fun CrossModeLinkEntity.toDto() = CrossModeLinkDto(
+    mangaSourceId = mangaSourceId,
+    mangaTitleId = mangaTitleId,
+    mangaTitleName = mangaTitleName,
+    mangaCoverUrl = mangaCoverUrl,
+    novelSourceId = novelSourceId,
+    novelTitleId = novelTitleId,
+    novelTitleName = novelTitleName,
+    novelCoverUrl = novelCoverUrl,
+    anchorsJson = anchorsJson,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+fun CrossModeLinkDto.toEntity() = CrossModeLinkEntity(
+    mangaSourceId = mangaSourceId,
+    mangaTitleId = mangaTitleId,
+    mangaTitleName = mangaTitleName.ifBlank { mangaTitleId },
+    mangaCoverUrl = mangaCoverUrl,
+    novelSourceId = novelSourceId,
+    novelTitleId = novelTitleId,
+    novelTitleName = novelTitleName.ifBlank { novelTitleId },
+    novelCoverUrl = novelCoverUrl,
+    anchorsJson = anchorsJson.ifBlank { "[]" },
+    createdAt = createdAt,
+    updatedAt = if (updatedAt > 0L) updatedAt else createdAt,
 )

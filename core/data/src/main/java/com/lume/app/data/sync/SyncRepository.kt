@@ -7,6 +7,7 @@ import androidx.room.withTransaction
 import com.lume.app.R
 import com.lume.app.data.backup.ChapterProgressDto
 import com.lume.app.data.backup.ChapterReadDto
+import com.lume.app.data.backup.CrossModeLinkDto
 import com.lume.app.data.backup.GlossaryTermDto
 import com.lume.app.data.backup.SavedWordDto
 import com.lume.app.data.backup.toDto
@@ -303,6 +304,10 @@ class SyncRepository(
             SAVED_WORDS to dao.allSavedWords().associate {
                 key(it.sourceId, it.titleId, it.word) to encode(SavedWordDto.serializer(), it.toDto())
             },
+            CROSS_MODE_LINKS to dao.allCrossModeLinks().associate {
+                key(it.mangaSourceId, it.mangaTitleId, it.novelSourceId, it.novelTitleId) to
+                    encode(CrossModeLinkDto.serializer(), it.toDto())
+            },
             SOURCE_PACKS to dao.allSourcePacks().associate {
                 it.id to encode(SourcePackDto.serializer(), SourcePackDto(it.id, it.json, it.installedAt))
             },
@@ -465,6 +470,10 @@ class SyncRepository(
                 is SyncChange.Put -> dao.upsertSavedWord(decode(SavedWordDto.serializer(), change.data).toEntity())
                 is SyncChange.Remove -> parts(change.key).let { (s, t, word) -> dao.deleteSavedWord(s, t, word) }
             } }
+            for (change in byCollection[CROSS_MODE_LINKS].orEmpty()) guarded(change) { when (change) {
+                is SyncChange.Put -> dao.upsertCrossModeLink(decode(CrossModeLinkDto.serializer(), change.data).toEntity())
+                is SyncChange.Remove -> parts(change.key).let { p -> dao.deleteCrossModeLink(p[0], p[1], p[2], p[3]) }
+            } }
         }
         return failed.toList()
     }
@@ -498,6 +507,7 @@ class SyncRepository(
         const val SOURCE_PACKS = "source_packs"
         const val GLOSSARY = "glossary_terms"
         const val SAVED_WORDS = "saved_words"
+        const val CROSS_MODE_LINKS = "cross_mode_links"
 
         private const val SEP = '\u001f'
 

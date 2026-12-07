@@ -410,6 +410,32 @@ class TitleSourceRepository(
                     others.filter { it.state != TitleSourceEntity.LINKED }.map { it.copy(sourceId = new.first, titleId = new.second) },
             )
             dao.deleteTitleSources(old.first, old.second)
+
+            // Move any manga ↔ novel bridge links referencing the old main title.
+            dao.crossModeLinksForManga(old.first, old.second).forEach { link ->
+                dao.upsertCrossModeLink(
+                    link.copy(
+                        mangaSourceId = new.first,
+                        mangaTitleId = new.second,
+                        mangaTitleName = newName,
+                        mangaCoverUrl = newCover ?: link.mangaCoverUrl,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                dao.deleteCrossModeLink(link.mangaSourceId, link.mangaTitleId, link.novelSourceId, link.novelTitleId)
+            }
+            dao.crossModeLinksForNovel(old.first, old.second).forEach { link ->
+                dao.upsertCrossModeLink(
+                    link.copy(
+                        novelSourceId = new.first,
+                        novelTitleId = new.second,
+                        novelTitleName = newName,
+                        novelCoverUrl = newCover ?: link.novelCoverUrl,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                dao.deleteCrossModeLink(link.mangaSourceId, link.mangaTitleId, link.novelSourceId, link.novelTitleId)
+            }
         }
         titles.linksChanged(old.first, old.second)
         titles.linksChanged(new.first, new.second)

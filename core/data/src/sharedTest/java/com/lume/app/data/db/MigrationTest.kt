@@ -552,6 +552,31 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate27To28AddsCrossModeLinks() {
+        helper.createDatabase(dbName, 27).use { db ->
+            db.execSQL("INSERT INTO categories (id, name, sortOrder) VALUES (1, 'Reading', 0)")
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 28, true, LumeDatabase.MIGRATION_27_28)
+
+        db.query("SELECT name FROM categories").use {
+            it.moveToFirst()
+            assertEquals("Reading", it.getString(0))
+        }
+        db.execSQL(
+            "INSERT INTO cross_mode_links (mangaSourceId, mangaTitleId, mangaTitleName, novelSourceId, novelTitleId, novelTitleName, anchorsJson, createdAt, updatedAt) " +
+                "VALUES ('mangadex', 'm1', 'Solo Leveling', 'ranobelib', 'n1', 'Solo Leveling (Novel)', '[{\"mangaChapter\":120,\"novelVolume\":9,\"novelChapter\":3}]', 10, 20)",
+        )
+        db.query("SELECT mangaTitleName, novelTitleName, anchorsJson, updatedAt FROM cross_mode_links WHERE novelSourceId = 'ranobelib' AND novelTitleId = 'n1'").use {
+            it.moveToFirst()
+            assertEquals("Solo Leveling", it.getString(0))
+            assertEquals("Solo Leveling (Novel)", it.getString(1))
+            assertTrue(it.getString(2).contains("120"))
+            assertEquals(20L, it.getLong(3))
+        }
+    }
+
+    @Test
     fun freshDatabaseOpensWithAllMigrations() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         helper.createDatabase(dbName, 7).close()

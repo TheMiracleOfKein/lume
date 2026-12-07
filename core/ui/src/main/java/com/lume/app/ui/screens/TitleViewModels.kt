@@ -8,7 +8,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lume.app.AppContainer
 import com.lume.app.R
+import com.lume.app.data.bridge.BridgeSearchRow
+import com.lume.app.data.bridge.RelatedTitleCandidate
+import com.lume.app.data.bridge.hasCrossModeBridge
+import com.lume.app.data.bridge.oppositeBridgeKind
+import com.lume.app.data.db.BookmarkEntity
 import com.lume.app.data.db.ChapterProgressEntity
+import com.lume.app.data.db.CrossModeLinkEntity
 import com.lume.app.data.db.PageBookmarkEntity
 import com.lume.app.data.db.ProgressEntity
 import com.lume.app.data.db.TitlePrefsEntity
@@ -23,12 +29,24 @@ import com.lume.app.data.title.SourceLookup
 import com.lume.app.data.locale.appString
 import com.lume.app.data.userMessage
 import com.lume.app.data.title.TitleLoad
+import com.lume.app.domain.AdaptationHint
 import com.lume.app.domain.AutoDownloadMode
+import com.lume.app.domain.BridgeAnchor
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ChapterListOptions
 import com.lume.app.domain.ChapterReadState
+import com.lume.app.domain.MediaKind
+import com.lume.app.domain.NovelPosition
 import com.lume.app.domain.chaptersBefore
+import com.lume.app.domain.chapterNovelPosition
+import com.lume.app.domain.chapterSortKey
+import com.lume.app.domain.estimateMangaFromNovel
+import com.lume.app.domain.estimateNovelFromManga
+import com.lume.app.domain.inNovelReadingOrder
+import com.lume.app.domain.inReadingOrder
 import com.lume.app.domain.nextUnread
+import com.lume.app.domain.parseAdaptationHint
+import com.lume.app.domain.parseBridgeAnchors
 import com.lume.app.domain.CloudflareException
 import com.lume.app.domain.TitleDetails
 import com.lume.app.domain.allNames
@@ -448,6 +466,300 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
             app.titleSources.link(dup.sourceId, dup.titleId, sourceId, titleId, d.title, d.coverUrl)
             onDone()
         }
+    }
+
+    // ---- Manga ↔ novel cross-mode bridge (full flavor only) ------------------------------------
+
+    val titleKind: MediaKind = app.titles.kindOf(sourceId) ?: app.prefs.activeMode.value
+    val bridgeTargetKind: MediaKind? = oppositeBridgeKind(titleKind)
+    val canBridge: Boolean = hasCrossModeBridge(app.installedModules) && bridgeTargetKind != null
+
+    val bridgeLinks: StateFlow<List<CrossModeLinkEntity>> = if (canBridge) {
+        app.crossModeBridge.observeLinks(sourceId, titleId, titleKind).state(emptyList())
+    } else {
+        kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+    }
+
+    var bridgeCards by mutableStateOf<List<BridgeCardData>>(emptyList())
+        private set
+
+    var bridgeHint by mutableStateOf<AdaptationHint?>(null)
+        private set
+
+    var bridgeJumping by mutableStateOf(false)
+        private set
+
+    var bridgeNav by mutableStateOf<BridgeNavigation?>(null)
+        private set
+
+    var bridgeDiscovering by mutableStateOf(false)
+        private set
+
+    var bridgeRelated by mutableStateOf<List<RelatedTitleCandidate>>(emptyList())
+        private set
+
+    var bridgeQuery by mutableStateOf("")
+        private set
+
+    var bridgeLibraryMatches by mutableStateOf<List<BookmarkEntity>>(emptyList())
+        private set
+
+    var bridgeSearchRows by mutableStateOf<List<BridgeSearchRow>>(emptyList())
+        private set
+
+    var bridgeSearching by mutableStateOf(false)
+        private set
+
+    private var bridgeDiscoveryRan = false
+    private var bridgeSearchJob: Job? = null
+
+    init {
+        if (canBridge) {
+            viewModelScope.launch {
+                combine(
+                    bridgeLinks,
+                    progress,
+                    dao.observeReadChapterIds(sourceId, titleId),
+                    snapshotFlow { chapters to details?.description },
+                ) { links, prog, readIds, (chList, desc) ->
+                    Triple(links, prog to readIds.toSet(), chList to desc)
+                }.collectLatest { (links, progAndReads, chAndDesc) ->
+                    val (prog, readSet) = progAndReads
+                    val (chList, desc) = chAndDesc
+                    bridgeHint = parseAdaptationHint(desc) ?: links.firstNotNullOfOrNull { link ->
+                        val targetSrc = if (titleKind == MediaKind.Comics) link.novelSourceId else link.mangaSourceId
+                        val targetId = if (titleKind == MediaKind.Comics) link.novelTitleId else link.mangaTitleId
+                        parseAdaptationHint(app.titles.cached(targetSrc, targetId)?.details?.description)
+                    }
+                    bridgeCards = buildBridgeCards(links, prog, readSet, chList)
+                }
+            }
+        }
+    }
+
+    private suspend fun buildBridgeCards(
+        links: List<CrossModeLinkEntity>,
+        prog: ProgressEntity?,
+        readIds: Set<String>,
+        ownChapters: List<Chapter>,
+    ): List<BridgeCardData> {
+        val targetKind = bridgeTargetKind ?: return emptyList()
+        if (links.isEmpty()) return emptyList()
+        val currentMangaCh = if (titleKind == MediaKind.Comics) currentMangaChapter(prog, readIds, ownChapters) else null
+        val currentNovelPos = if (titleKind == MediaKind.Novel) currentNovelPosition(prog, readIds, ownChapters) else null
+
+        return links.map { link ->
+            val targetSourceId = if (targetKind == MediaKind.Novel) link.novelSourceId else link.mangaSourceId
+            val targetTitleId = if (targetKind == MediaKind.Novel) link.novelTitleId else link.mangaTitleId
+            val targetTitleName = if (targetKind == MediaKind.Novel) link.novelTitleName else link.mangaTitleName
+            val targetCover = if (targetKind == MediaKind.Novel) link.novelCoverUrl else link.mangaCoverUrl
+            val targetSourceName = app.sources.sourceById(targetSourceId)?.manifest?.name ?: targetSourceId
+            val anchors = parseBridgeAnchors(link.anchorsJson)
+            val targetChapters = app.titles.cached(targetSourceId, targetTitleId)?.chapters.orEmpty()
+            val linkedProg = dao.getProgress(targetSourceId, targetTitleId)
+
+            val novelEst = if (targetKind == MediaKind.Novel && currentMangaCh != null && anchors.isNotEmpty()) {
+                estimateNovelFromManga(currentMangaCh, anchors, targetChapters)
+            } else null
+
+            val mangaEst = if (targetKind == MediaKind.Comics && currentNovelPos != null && anchors.isNotEmpty()) {
+                estimateMangaFromNovel(currentNovelPos, anchors, targetChapters, ownChapters)
+            } else null
+
+            val adaptedUpTo = if (targetKind == MediaKind.Comics) {
+                anchors.maxOfOrNull { it.mangaChapter }
+                    ?: targetChapters.inReadingOrder().lastOrNull()?.let(::chapterSortKey)
+            } else null
+
+            BridgeCardData(
+                link = link,
+                targetKind = targetKind,
+                targetSourceId = targetSourceId,
+                targetTitleId = targetTitleId,
+                targetTitleName = targetTitleName,
+                targetCoverUrl = targetCover,
+                targetSourceName = targetSourceName,
+                anchors = anchors,
+                novelEstimate = novelEst,
+                mangaEstimate = mangaEst,
+                adaptedUpToManga = adaptedUpTo,
+                linkedProgressChapterName = linkedProg?.chapterName,
+            )
+        }
+    }
+
+    private fun currentMangaChapter(prog: ProgressEntity?, readIds: Set<String>, ownChapters: List<Chapter>): Double? {
+        if (prog != null) {
+            ownChapters.firstOrNull { it.id == prog.chapterId }?.let(::chapterSortKey)?.let { return it }
+            chapterSortKey(Chapter(prog.chapterId, prog.chapterName, prog.chapterUrl))?.let { return it }
+        }
+        if (readIds.isNotEmpty()) {
+            val state = ChapterReadState(ownChapters, readIds)
+            val lastRead = ownChapters.inReadingOrder().lastOrNull { state.isRead(it) }
+            if (lastRead != null) return chapterSortKey(lastRead)
+        }
+        return null
+    }
+
+    private fun currentNovelPosition(prog: ProgressEntity?, readIds: Set<String>, ownChapters: List<Chapter>): NovelPosition? {
+        if (prog != null) {
+            ownChapters.firstOrNull { it.id == prog.chapterId }?.let(::chapterNovelPosition)?.let { return it }
+            chapterNovelPosition(Chapter(prog.chapterId, prog.chapterName, prog.chapterUrl))?.let { return it }
+        }
+        if (readIds.isNotEmpty()) {
+            val state = ChapterReadState(ownChapters, readIds)
+            val lastRead = ownChapters.inNovelReadingOrder().lastOrNull { state.isRead(it) }
+            if (lastRead != null) return chapterNovelPosition(lastRead)
+        }
+        return null
+    }
+
+    fun currentMangaChapterForAnchor(): Double? =
+        if (titleKind == MediaKind.Comics) currentMangaChapter(progress.value, emptySet(), chapters) else null
+
+    fun currentNovelPositionForAnchor(): NovelPosition? =
+        if (titleKind == MediaKind.Novel) currentNovelPosition(progress.value, emptySet(), chapters) else null
+
+    fun startBridgeDiscovery() {
+        val targetKind = bridgeTargetKind ?: return
+        val d = details ?: return
+        if (bridgeQuery.isBlank()) {
+            bridgeQuery = d.title
+        }
+        viewModelScope.launch {
+            bridgeLibraryMatches = app.crossModeBridge.libraryTitlesFor(targetKind, bridgeQuery)
+        }
+        if (bridgeDiscoveryRan) return
+        bridgeDiscoveryRan = true
+        viewModelScope.launch {
+            bridgeDiscovering = true
+            val related = try {
+                app.crossModeBridge.discoverRelated(sourceId, titleId, d, titleKind)
+            } finally {
+                bridgeDiscovering = false
+            }
+            bridgeRelated = related
+            val bestQuery = related.firstOrNull()?.title?.takeIf { it.isNotBlank() } ?: d.title
+            if (bridgeQuery == d.title || bridgeQuery.isBlank()) {
+                bridgeQuery = bestQuery
+            }
+            bridgeLibraryMatches = app.crossModeBridge.libraryTitlesFor(targetKind, bridgeQuery)
+            searchBridge(bridgeQuery)
+        }
+    }
+
+    fun updateBridgeQuery(value: String) {
+        bridgeQuery = value
+        val targetKind = bridgeTargetKind ?: return
+        viewModelScope.launch {
+            bridgeLibraryMatches = app.crossModeBridge.libraryTitlesFor(targetKind, value)
+        }
+    }
+
+    fun searchBridge(query: String) {
+        val targetKind = bridgeTargetKind ?: return
+        val q = query.trim()
+        bridgeQuery = q
+        bridgeSearchJob?.cancel()
+        if (q.isEmpty()) {
+            bridgeSearchRows = emptyList()
+            bridgeSearching = false
+            return
+        }
+        bridgeSearchJob = viewModelScope.launch {
+            bridgeSearching = true
+            bridgeLibraryMatches = app.crossModeBridge.libraryTitlesFor(targetKind, q)
+            try {
+                app.crossModeBridge.searchOtherMode(q, targetKind, sourceId) { rows ->
+                    bridgeSearchRows = rows
+                }
+            } finally {
+                bridgeSearching = false
+            }
+        }
+    }
+
+    fun linkCrossMode(targetSourceId: String, targetTitleId: String, targetTitleName: String, targetCoverUrl: String?) {
+        val d = details ?: return
+        viewModelScope.launch {
+            if (titleKind == MediaKind.Comics) {
+                app.crossModeBridge.saveLink(
+                    mangaSourceId = sourceId,
+                    mangaTitleId = titleId,
+                    mangaTitleName = d.title,
+                    mangaCoverUrl = d.coverUrl,
+                    novelSourceId = targetSourceId,
+                    novelTitleId = targetTitleId,
+                    novelTitleName = targetTitleName,
+                    novelCoverUrl = targetCoverUrl,
+                )
+            } else {
+                app.crossModeBridge.saveLink(
+                    mangaSourceId = targetSourceId,
+                    mangaTitleId = targetTitleId,
+                    mangaTitleName = targetTitleName,
+                    mangaCoverUrl = targetCoverUrl,
+                    novelSourceId = sourceId,
+                    novelTitleId = titleId,
+                    novelTitleName = d.title,
+                    novelCoverUrl = d.coverUrl,
+                )
+            }
+        }
+    }
+
+    fun saveBridgeAnchors(link: CrossModeLinkEntity, anchors: List<BridgeAnchor>) {
+        viewModelScope.launch { app.crossModeBridge.updateAnchors(link, anchors) }
+    }
+
+    fun unlinkCrossMode(link: CrossModeLinkEntity) {
+        viewModelScope.launch { app.crossModeBridge.unlink(link) }
+    }
+
+    /** Switches active mode and opens either the linked title or the estimated mapped chapter. */
+    fun openBridged(data: BridgeCardData, openChapter: Boolean) {
+        if (bridgeJumping) return
+        viewModelScope.launch {
+            bridgeJumping = true
+            try {
+                val chapterId = if (openChapter) {
+                    val estChapter = data.novelEstimate?.chapter ?: data.mangaEstimate?.chapter
+                    estChapter?.id
+                        ?: app.crossModeBridge.resolveTargetChapter(
+                            targetSourceId = data.targetSourceId,
+                            targetTitleId = data.targetTitleId,
+                            targetKind = data.targetKind,
+                            targetNovel = data.novelEstimate?.position,
+                            targetManga = data.mangaEstimate?.position,
+                        )?.id
+                        ?: dao.getProgress(data.targetSourceId, data.targetTitleId)?.chapterId
+                } else {
+                    null
+                }
+                app.prefs.setActiveMode(data.targetKind)
+                bridgeNav = BridgeNavigation(
+                    sourceId = data.targetSourceId,
+                    titleId = data.targetTitleId,
+                    chapterId = chapterId,
+                )
+            } finally {
+                bridgeJumping = false
+            }
+        }
+    }
+
+    fun openBridgedLink(link: CrossModeLinkEntity) {
+        val targetKind = bridgeTargetKind ?: return
+        val targetSourceId = if (targetKind == MediaKind.Novel) link.novelSourceId else link.mangaSourceId
+        val targetTitleId = if (targetKind == MediaKind.Novel) link.novelTitleId else link.mangaTitleId
+        viewModelScope.launch {
+            app.prefs.setActiveMode(targetKind)
+            bridgeNav = BridgeNavigation(targetSourceId, targetTitleId, chapterId = null)
+        }
+    }
+
+    fun bridgeNavTaken() {
+        bridgeNav = null
     }
 }
 

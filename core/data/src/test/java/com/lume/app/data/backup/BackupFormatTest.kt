@@ -176,6 +176,18 @@ class BackupFormatTest {
     }
 
     @Test
+    fun `version 12 adds manga-novel cross-mode links`() {
+        val link = load(12).crossModeLinks.single()
+        assertEquals("mangadex", link.mangaSourceId)
+        assertEquals("t1", link.mangaTitleId)
+        assertEquals("ranobelib", link.novelSourceId)
+        assertEquals("n1", link.novelTitleId)
+        assertEquals("First Title (Novel)", link.novelTitleName)
+        assertTrue(link.anchorsJson.contains("120"))
+        assertTrue(load(11).crossModeLinks.isEmpty())
+    }
+
+    @Test
     fun `the newest saved file round-trips unchanged`() {
         val p = load(BackupPayload.CURRENT_VERSION)
         val again = BackupPayload.parse(BackupPayload.json.encodeToString(BackupPayload.serializer(), p))
@@ -211,6 +223,7 @@ class BackupFormatTest {
             CodexFactDto.serializer().descriptor,
             CodexRelationDto.serializer().descriptor,
             SavedWordDto.serializer().descriptor,
+            CrossModeLinkDto.serializer().descriptor,
         ).joinToString("\n") { describe(it) }
         assertEquals(FORMAT, actual)
     }
@@ -225,7 +238,7 @@ class BackupFormatTest {
 
     private companion object {
         val FORMAT = """
-            BackupPayload: version?, createdAt?, bookmarks?, progress?, categories?, sourcePacks?, titlePrefs?, trackerLinks?, chapterProgress?, pageBookmarks?, chapterRead?, settings?, titleSources?, readingSessions?, glossaryTerms?, codexEntries?, chapterDigests?, codexFacts?, codexRelations?, savedWords?
+            BackupPayload: version?, createdAt?, bookmarks?, progress?, categories?, sourcePacks?, titlePrefs?, trackerLinks?, chapterProgress?, pageBookmarks?, chapterRead?, settings?, titleSources?, readingSessions?, glossaryTerms?, codexEntries?, chapterDigests?, codexFacts?, codexRelations?, savedWords?, crossModeLinks?
             BookmarkEntityDto: sourceId, titleId, titleName, coverUrl?, typeLabel?, createdAt?, categoryIdsJson?, genresJson?, mediaKind?
             ProgressEntityDto: sourceId, titleId, titleName, coverUrl?, typeLabel?, chapterId, chapterName, chapterUrl, pageIndex?, pageCount?, updatedAt?, pageOffset?, mediaKind?
             CategoryEntityDto: id?, name, sortOrder?, skipUpdates?
@@ -244,6 +257,7 @@ class BackupFormatTest {
             CodexFactDto: sourceId, titleId, nameKey, chapterId, lang, text, origin?, createdAt?, prominence?, chapterOrder?
             CodexRelationDto: sourceId, titleId, fromName, toName, label, upToChapterId, origin?, createdAt?
             SavedWordDto: sourceId, titleId, word, lemma?, titleName?, chapterId?, sentence?, translation?, lang?, createdAt?
+            CrossModeLinkDto: mangaSourceId, mangaTitleId, mangaTitleName?, mangaCoverUrl?, novelSourceId, novelTitleId, novelTitleName?, novelCoverUrl?, anchorsJson?, createdAt?, updatedAt?
         """.trimIndent()
     }
 }

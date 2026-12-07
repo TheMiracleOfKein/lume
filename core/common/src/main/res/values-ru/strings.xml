@@ -1831,4 +1831,47 @@
     <string name="codex_include_places">Включая места</string>
     <string name="codex_pin">Закрепить</string>
     <string name="codex_unpin">Открепить</string>
+
+    <!-- Связь манги и ранобэ -->
+    <string name="bridge_sheet_title_novel">Связать с ранобэ</string>
+    <string name="bridge_sheet_title_manga">Связать с мангой</string>
+    <string name="bridge_button_link_novel">Связать с ранобэ</string>
+    <string name="bridge_button_link_manga">Связать с мангой</string>
+    <string name="bridge_card_novel_label">Ранобэ</string>
+    <string name="bridge_card_manga_label">Манга-адаптация</string>
+    <string name="bridge_continue_vol_ch">Продолжить с т. %1$d, гл. %2$s</string>
+    <string name="bridge_continue_vol_ch_approx">Продолжить примерно с т. %1$d, гл. %2$s</string>
+    <string name="bridge_continue_ch">Продолжить с гл. %1$s</string>
+    <string name="bridge_continue_ch_approx">Продолжить примерно с гл. %1$s</string>
+    <string name="bridge_manga_up_to">До гл. %1$s</string>
+    <string name="bridge_linked_progress">Остановились: %1$s</string>
+    <string name="bridge_no_anchors_hint">Добавьте соответствие глав, чтобы переходить прямо к нужному месту</string>
+    <string name="bridge_open_novel">Продолжить в ранобэ</string>
+    <string name="bridge_open_manga">Продолжить в манге</string>
+    <string name="bridge_open_title">Открыть тайтл</string>
+    <string name="bridge_mapping">Главы</string>
+    <string name="bridge_anchors_title">Соответствие глав</string>
+    <string name="bridge_anchors_hint">Добавьте контрольные точки (например, манга гл. 120 ≈ ранобэ т. 9, гл. 3). Lume рассчитает промежуточные главы.</string>
+    <string name="bridge_anchor_pair_vol">Манга гл. %1$s ≈ Т. %2$d, гл. %3$s</string>
+    <string name="bridge_anchor_pair_ch">Манга гл. %1$s ≈ Ранобэ гл. %2$s</string>
+    <string name="bridge_manga_ch_label">Манга гл.</string>
+    <string name="bridge_novel_vol_label">Том (необяз.)</string>
+    <string name="bridge_novel_ch_label">Ранобэ гл.</string>
+    <string name="bridge_add_anchor">Добавить</string>
+    <string name="bridge_remove_anchor">Удалить точку</string>
+    <string name="bridge_hint_found">Из описания: %1$s</string>
+    <string name="bridge_hint_use">Подставить</string>
+    <string name="bridge_discovered">Найдено на %1$s: %2$s</string>
+    <string name="bridge_discovering">Ищем связанные тайтлы на AniList и Shikimori…</string>
+    <string name="bridge_search_hint_novel">Поиск ранобэ</string>
+    <string name="bridge_search_hint_manga">Поиск манги</string>
+    <string name="bridge_search_action">Искать</string>
+    <string name="bridge_section_library_novel">В библиотеке ранобэ</string>
+    <string name="bridge_section_library_manga">В библиотеке манги</string>
+    <string name="bridge_section_sources_novel">Источники ранобэ</string>
+    <string name="bridge_section_sources_manga">Источники манги</string>
+    <string name="bridge_no_results">Подходящих тайтлов не найдено. Попробуйте другое название.</string>
+    <string name="bridge_unlink_title">Удалить связь манги и ранобэ?</string>
+    <string name="bridge_unlink_text">Связь и таблица соответствия глав будут удалены. Оба тайтла останутся в библиотеке.</string>
+    <string name="bridge_link_another">Связать другой тайтл</string>
 </resources>

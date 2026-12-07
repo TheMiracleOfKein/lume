@@ -581,3 +581,27 @@ data class SavedWordEntity(
     val createdAt: Long,
 )
 
+/**
+ * A link between a manga/comic title and its novel in Ranobe mode (full build).
+ * [anchorsJson] holds a JSON array of [com.lume.app.domain.BridgeAnchor] pairs used to map chapter
+ * positions between the two modes.
+ */
+@Entity(
+    tableName = "cross_mode_links",
+    primaryKeys = ["mangaSourceId", "mangaTitleId", "novelSourceId", "novelTitleId"],
+    indices = [Index("novelSourceId", "novelTitleId")],
+)
+data class CrossModeLinkEntity(
+    val mangaSourceId: String,
+    val mangaTitleId: String,
+    val mangaTitleName: String,
+    val mangaCoverUrl: String? = null,
+    val novelSourceId: String,
+    val novelTitleId: String,
+    val novelTitleName: String,
+    val novelCoverUrl: String? = null,
+    val anchorsJson: String = "[]",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt,
+)
+
