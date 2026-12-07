@@ -85,7 +85,7 @@ internal fun LlmQuickChoice(onPreset: (LlmPreset) -> Unit, onModel: (String?) ->
     }
     val check = ServiceCheck.decode(checks[active.id])
     val picked = models[active.id]?.takeIf { it.isNotBlank() }
-    val auto = check?.autoModel ?: active.defaultModel
+    val auto = AiServices.autoModel(app, active)
     Text(stringResource(R.string.translate_llm_model), color = AppColors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
@@ -97,12 +97,13 @@ internal fun LlmQuickChoice(onPreset: (LlmPreset) -> Unit, onModel: (String?) ->
         FilterChip(selected = false, onClick = { picking = true }, label = { Text(stringResource(R.string.ai_model_other)) })
     }
     Hint(if (picked == null) autoHint(active, auto) else stringResource(R.string.ai_model_picked_hint))
-    Hint(checkLine(check, hasKey = true))
+    Hint(checkLine(check, hasKey = true, isCustom = active == LlmPreset.Custom))
     TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ai_open_settings)) }
 
     if (picking) {
         val notSetUp = stringResource(R.string.translate_needs_llm)
         ModelPicker(
+            canLoad = true,
             load = {
                 LlmConfig.from(active.id, url, "-", keys)?.let { LlmClient(app.http.okHttp, it).models() } ?: error(notSetUp)
             },
@@ -118,16 +119,16 @@ internal fun LlmQuickChoice(onPreset: (LlmPreset) -> Unit, onModel: (String?) ->
 /** What "Automatic" does for [p]. */
 @Composable
 internal fun autoHint(p: LlmPreset, auto: String?): String = when {
-    p == LlmPreset.OpenRouter -> stringResource(R.string.ai_model_auto_openrouter)
     auto != null -> stringResource(R.string.ai_model_auto_hint, auto)
+    p == LlmPreset.OpenRouter -> stringResource(R.string.ai_model_auto_openrouter)
     else -> stringResource(R.string.ai_model_auto_custom)
 }
 
-/** The status of a key from its last check, for the settings and the sheet. */
+/** The status of a key (or custom server) from its last check, for the settings and the sheet. */
 @Composable
-internal fun checkLine(check: ServiceCheck?, hasKey: Boolean): String {
-    if (!hasKey) return stringResource(R.string.ai_status_no_key)
-    if (check == null) return stringResource(R.string.ai_status_saved)
+internal fun checkLine(check: ServiceCheck?, hasKey: Boolean, isCustom: Boolean = false): String {
+    if (!hasKey) return stringResource(if (isCustom) R.string.ai_status_no_url else R.string.ai_status_no_key)
+    if (check == null) return stringResource(if (isCustom) R.string.ai_status_saved_url else R.string.ai_status_saved)
     val whenText = DateUtils.getRelativeTimeSpanString(check.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
     return when (check.status) {
         CheckStatus.Ok -> when {
@@ -168,13 +169,25 @@ internal fun StyleNote(saved: String?, onSave: (String) -> Unit) {
     )
 }
 
-/** The service's models with a search field; prices per million tokens where the service says them. */
+/**
+ * The service's models with a search field and direct manual model ID entry; prices per million
+ * tokens where the service reports them. Works even when [canLoad] is false or fetching fails.
+ */
 @Composable
-internal fun ModelPicker(load: suspend () -> List<LlmModel>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun ModelPicker(
+    load: suspend () -> List<LlmModel>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    canLoad: Boolean = true,
+) {
     var models by remember { mutableStateOf<List<LlmModel>?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(canLoad, attempt) {
+        if (!canLoad) return@LaunchedEffect
+        models = null
+        failed = null
         try {
             models = load()
         } catch (e: CancellationException) {
@@ -183,6 +196,7 @@ internal fun ModelPicker(load: suspend () -> List<LlmModel>, onPick: (String) ->
             failed = e.message ?: e.toString()
         }
     }
+    val typed = query.trim().removePrefix("models/")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.translate_llm_choose_title)) },
@@ -191,17 +205,35 @@ internal fun ModelPicker(load: suspend () -> List<LlmModel>, onPick: (String) ->
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.action_search)) },
+                    label = { Text(stringResource(R.string.ai_model_search_or_enter)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val list = models
+                val shown = list?.filter { query.isBlank() || it.id.contains(query, true) || it.name.contains(query, true) }.orEmpty()
+                val exactMatch = typed.isNotEmpty() && shown.any { it.id.equals(typed, ignoreCase = true) }
+                if (typed.isNotEmpty() && !exactMatch) {
+                    Text(
+                        text = stringResource(R.string.ai_model_use_custom, typed),
+                        color = AppColors.accent,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(typed) }
+                            .padding(vertical = 10.dp),
+                    )
+                }
                 when {
-                    failed != null -> Hint(failed!!)
+                    !canLoad -> Hint(stringResource(R.string.ai_model_manual_only_hint))
+                    failed != null -> {
+                        Hint(failed!!)
+                        TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.ai_model_retry)) }
+                    }
                     list == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                    list.isEmpty() -> Hint(stringResource(R.string.ai_model_list_empty))
+                    shown.isEmpty() -> Hint(stringResource(R.string.ai_model_no_matches))
                     else -> {
-                        val shown = list.filter { query.isBlank() || it.id.contains(query, true) || it.name.contains(query, true) }
-                        LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                        LazyColumn(Modifier.heightIn(max = 360.dp)) {
                             items(shown, key = { it.id }) { m ->
                                 Column(
                                     Modifier
@@ -210,7 +242,13 @@ internal fun ModelPicker(load: suspend () -> List<LlmModel>, onPick: (String) ->
                                         .padding(vertical = 8.dp),
                                 ) {
                                     Text(m.id, color = AppColors.textPrimary, fontSize = 14.sp)
-                                    priceLine(m)?.let { Text(it, color = AppColors.textSecondary, fontSize = 12.sp) }
+                                    val subtitle = listOfNotNull(
+                                        m.name.takeIf { it.isNotBlank() && !it.equals(m.id, ignoreCase = true) },
+                                        priceLine(m),
+                                    ).joinToString(" · ")
+                                    if (subtitle.isNotEmpty()) {
+                                        Text(subtitle, color = AppColors.textSecondary, fontSize = 12.sp)
+                                    }
                                 }
                             }
                         }
@@ -218,7 +256,11 @@ internal fun ModelPicker(load: suspend () -> List<LlmModel>, onPick: (String) ->
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (typed.isNotEmpty()) {
+                TextButton(onClick = { onPick(typed) }) { Text(stringResource(R.string.ai_model_use_typed)) }
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

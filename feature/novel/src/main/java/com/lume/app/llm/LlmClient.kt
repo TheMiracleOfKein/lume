@@ -32,71 +32,65 @@ enum class LlmPreset(
     val id: String,
     val label: String,
     val baseUrl: String?,
-    /** The models "Automatic" prefers for translation (prose quality), best first. */
-    val autoModels: List<String>,
-    /** The models "Automatic" prefers for chapter indexing and recaps (fast & low-cost), best first. */
-    val utilityAutoModels: List<String>,
+    /** Fallback translation model used only before the service's live model list is fetched. */
+    val defaultModel: String?,
+    /** Fallback indexing/recap model used only before the service's live model list is fetched. */
+    val defaultUtilityModel: String?,
     /** Where the user gets a key. */
     val keyUrl: String?,
 ) {
-    // Cheap, fast models with JSON answers and a long context; OpenRouter's own router (which may
-    // pick an expensive model) only when none of them is offered.
     OpenRouter(
         "openrouter", "OpenRouter", "https://openrouter.ai/api/v1",
-        listOf("deepseek/deepseek-chat-v3-0324", "deepseek/deepseek-v3.2", "google/gemini-2.5-flash", "openai/gpt-4.1-mini", "openrouter/auto"),
-        listOf("google/gemini-2.5-flash-lite", "deepseek/deepseek-chat-v3-0324", "openai/gpt-4.1-nano", "google/gemini-2.5-flash"),
+        "google/gemini-2.5-flash",
+        "google/gemini-2.5-flash-lite",
         "https://openrouter.ai/keys",
     ),
     OpenAI(
         "openai", "OpenAI", "https://api.openai.com/v1",
-        listOf("gpt-4.1-mini", "gpt-5-mini", "gpt-4o-mini"),
-        listOf("gpt-4.1-nano", "gpt-4o-mini", "gpt-5-nano"),
+        "gpt-4.1-mini",
+        "gpt-4.1-nano",
         "https://platform.openai.com/api-keys",
     ),
     DeepSeek(
         "deepseek", "DeepSeek", "https://api.deepseek.com/v1",
-        listOf("deepseek-chat"),
-        listOf("deepseek-chat"),
+        "deepseek-chat",
+        "deepseek-chat",
         "https://platform.deepseek.com/api_keys",
     ),
     Gemini(
         "gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
-        listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"),
-        listOf("gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-2.5-flash"),
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
         "https://aistudio.google.com/apikey",
     ),
-    Custom("custom", "", null, emptyList(), emptyList(), null),
+    Custom("custom", "", null, null, null, null),
     ;
 
-    /** A local server usually has no key. */
+    /** A local server usually has no key (though an optional key can still be sent). */
     val needsKey: Boolean get() = this != Custom
 
-    /** The automatic model before any check; null for [Custom], where the server's list decides. */
-    val defaultModel: String? get() = autoModels.firstOrNull()
-
-    /** The automatic indexing/recap model before any check. */
-    val defaultUtilityModel: String? get() = utilityAutoModels.firstOrNull() ?: defaultModel
-
     /**
-     * The model "Automatic" uses given the service's [available] model ids (null: not checked yet):
-     * the first preferred one the service has, else a close match, else the first preferred one.
+     * The model "Automatic" uses given the service's [available] model ids (null: not checked yet).
+     * Picks dynamically from [available] so retired models are never locked in.
      */
-    fun autoModel(available: List<String>?): String? = pickModel(available, autoModels, defaultModel)
+    fun autoModel(available: List<String>?): String? = pickModel(available, utility = false)
 
     /** The fast/low-cost automatic model for chapter indexing and recaps. */
-    fun autoUtilityModel(available: List<String>?): String? = pickModel(available, utilityAutoModels, defaultUtilityModel)
+    fun autoUtilityModel(available: List<String>?): String? = pickModel(available, utility = true)
 
-    private fun pickModel(available: List<String>?, preferred: List<String>, default: String?): String? {
-        if (available.isNullOrEmpty()) return default
-        val ids = available.map { it.removePrefix("models/") }
-        preferred.firstOrNull { it in ids }?.let { return it }
-        val fallback = when (this) {
-            OpenAI -> ids.filter { it.startsWith("gpt-") && (it.contains("mini") || it.contains("nano")) && NOT_CHAT.none(it::contains) }.maxOrNull()
-            Gemini -> ids.filter { Regex("""gemini-[\d.]+-flash(?:-lite)?""").matches(it) }.maxOrNull()
-            Custom -> ids.firstOrNull { NOT_CHAT.none(it::contains) } ?: ids.first()
-            else -> null
-        }
-        return fallback ?: default
+    private fun pickModel(available: List<String>?, utility: Boolean): String? {
+        val fallbackDefault = if (utility) defaultUtilityModel ?: defaultModel else defaultModel
+        if (available.isNullOrEmpty()) return fallbackDefault
+        val ids = available.map { it.trim().removePrefix("models/") }.filter { it.isNotEmpty() }.distinct()
+        if (ids.isEmpty()) return fallbackDefault
+        val chatIds = ids.filter(::isChatModel).ifEmpty { ids }
+        return when (this) {
+            Gemini -> pickGeminiModel(chatIds, utility)
+            OpenAI -> pickOpenAiModel(chatIds, utility)
+            OpenRouter -> pickOpenRouterModel(chatIds, utility)
+            DeepSeek -> pickDeepSeekModel(chatIds)
+            Custom -> chatIds.first()
+        } ?: chatIds.first()
     }
 
     companion object {
@@ -105,8 +99,146 @@ enum class LlmPreset(
         fun fromId(id: String?): LlmPreset = entries.firstOrNull { it.id == id } ?: DEFAULT
 
         /** Parts of model ids that aren't text chat models. */
-        private val NOT_CHAT = listOf("audio", "realtime", "transcribe", "tts", "search", "image", "embed", "moderation", "whisper", "dall-e")
+        private val NOT_CHAT = listOf(
+            "audio", "realtime", "transcribe", "tts", "search", "image", "imagen", "veo",
+            "embed", "moderation", "whisper", "dall-e", "robotics", "computer-use", "aqa",
+            "lyria", "sora", "codex", "babbage", "davinci", "instruct",
+        )
+
+        internal fun isChatModel(id: String): Boolean {
+            val lower = id.lowercase()
+            return NOT_CHAT.none { lower.contains(it) }
+        }
+
+        private val GEMINI_VER = Regex("""gemini-(\d+)(?:\.(\d+))?""")
+        private val OPENAI_VER = Regex("""gpt-(\d+)(?:\.(\d+))?""")
+        private val DEEPSEEK_VER = Regex("""deepseek-(?:chat-)?v(\d+)(?:\.(\d+))?""")
+        private val DATED_SUFFIX = Regex("""-\d{4}-\d{2}-\d{2}$|-\d{4}$|-\d{3}$""")
+
+        private fun versionKey(id: String, regex: Regex): Int {
+            val m = regex.find(id.lowercase()) ?: return 0
+            val major = m.groupValues[1].toIntOrNull() ?: 0
+            val minor = m.groupValues[2].toIntOrNull() ?: 0
+            return major * 100 + minor
+        }
+
+        private fun isStable(id: String): Boolean {
+            val lower = id.lowercase()
+            return !lower.contains("preview") && !lower.contains("exp") && !lower.contains("thinking") && !DATED_SUFFIX.containsMatchIn(lower)
+        }
+
+        private fun pickGeminiModel(chatIds: List<String>, utility: Boolean): String? {
+            val gemini = chatIds.filter { it.lowercase().startsWith("gemini-") }.ifEmpty { chatIds }
+            return gemini.maxWithOrNull(
+                compareBy<String>(
+                    { id ->
+                        val lower = id.lowercase()
+                        val isLite = lower.contains("flash-lite")
+                        val isFlash = lower.contains("flash") && !isLite
+                        val stable = isStable(lower)
+                        if (utility) {
+                            when {
+                                isLite && stable -> 5
+                                isLite -> 4
+                                isFlash && stable -> 3
+                                isFlash -> 2
+                                else -> 1
+                            }
+                        } else {
+                            when {
+                                isFlash && stable -> 5
+                                isFlash -> 4
+                                isLite && stable -> 3
+                                isLite -> 2
+                                else -> 1
+                            }
+                        }
+                    },
+                    { id ->
+                        val ver = versionKey(id, GEMINI_VER)
+                        // Treat unversioned aliases like "gemini-flash-latest" as current, slightly below explicit higher versions.
+                        if (ver == 0 && id.lowercase().contains("latest")) 250 else ver
+                    },
+                    { id -> if (isStable(id)) 1 else 0 },
+                    { id -> -id.length },
+                ),
+            )
+        }
+
+        private fun pickOpenAiModel(chatIds: List<String>, utility: Boolean): String? {
+            val gpt = chatIds.filter { it.lowercase().startsWith("gpt-") }.ifEmpty { chatIds }
+            return gpt.maxWithOrNull(
+                compareBy<String>(
+                    { id ->
+                        val lower = id.lowercase()
+                        val isNano = lower.contains("nano")
+                        val isMini = lower.contains("mini") && !isNano
+                        val isPro = lower.contains("pro")
+                        if (utility) {
+                            when {
+                                isNano -> 4
+                                isMini -> 3
+                                !isPro -> 2
+                                else -> 1
+                            }
+                        } else {
+                            when {
+                                isMini -> 4
+                                isNano -> 3
+                                !isPro -> 2
+                                else -> 1
+                            }
+                        }
+                    },
+                    { id -> versionKey(id, OPENAI_VER) },
+                    { id -> if (isStable(id)) 1 else 0 },
+                    { id -> -id.length },
+                ),
+            )
+        }
+
+        private fun pickOpenRouterModel(chatIds: List<String>, utility: Boolean): String? {
+            val paid = chatIds.filter { !it.contains(":free", ignoreCase = true) }.ifEmpty { chatIds }
+            fun best(prefix: String, filter: (String) -> Boolean, verRegex: Regex): String? =
+                paid.filter { it.startsWith(prefix, ignoreCase = true) && filter(it.lowercase()) }
+                    .maxWithOrNull(
+                        compareBy<String>(
+                            { versionKey(it, verRegex) },
+                            { if (isStable(it)) 1 else 0 },
+                            { -it.length },
+                        ),
+                    )
+            val deepseek = best("deepseek/", { it.contains("deepseek-v") || it.contains("deepseek-chat") }, DEEPSEEK_VER)
+            val geminiFlash = best("google/", { it.contains("gemini-") && it.contains("flash") && !it.contains("lite") }, GEMINI_VER)
+            val geminiLite = best("google/", { it.contains("gemini-") && it.contains("flash-lite") }, GEMINI_VER)
+            val gptMini = best("openai/", { it.contains("gpt-") && it.contains("mini") }, OPENAI_VER)
+            val gptNano = best("openai/", { it.contains("gpt-") && it.contains("nano") }, OPENAI_VER)
+            val routerAuto = chatIds.firstOrNull { it == "openrouter/auto" }
+            val candidates = if (utility) {
+                listOfNotNull(geminiLite, gptNano, deepseek, geminiFlash, gptMini, routerAuto)
+            } else {
+                listOfNotNull(deepseek, geminiFlash, gptMini, geminiLite, routerAuto)
+            }
+            return candidates.firstOrNull() ?: chatIds.firstOrNull()
+        }
+
+        private fun pickDeepSeekModel(chatIds: List<String>): String? =
+            chatIds.firstOrNull { it == "deepseek-chat" }
+                ?: chatIds.firstOrNull { it.startsWith("deepseek-", ignoreCase = true) && !it.contains("reasoner", ignoreCase = true) }
+                ?: chatIds.firstOrNull()
     }
+}
+
+/** Normalizes a user-entered OpenAI-compatible base URL, stripping trailing slashes and endpoint paths. */
+internal fun normalizeBaseUrl(raw: String?): String? {
+    var url = raw?.trim()?.trimEnd('/') ?: return null
+    if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+    for (suffix in listOf("/chat/completions", "/models")) {
+        if (url.endsWith(suffix, ignoreCase = true)) {
+            url = url.dropLast(suffix.length).trimEnd('/')
+        }
+    }
+    return url.takeIf { it.startsWith("http://") || it.startsWith("https://") }
 }
 
 /** Everything a request needs; [key] may be blank for a local server. */
@@ -118,9 +250,8 @@ data class LlmConfig(val preset: LlmPreset, val baseUrl: String, val model: Stri
         /** The config from the saved settings, or null when something needed is missing. */
         fun from(presetId: String?, customUrl: String?, model: String?, keys: Map<String, String>): LlmConfig? {
             val preset = LlmPreset.fromId(presetId)
-            val url = (preset.baseUrl ?: customUrl)?.trim()?.trimEnd('/')?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-                ?: return null
-            val m = model?.trim()?.takeIf { it.isNotEmpty() } ?: preset.defaultModel ?: return null
+            val url = normalizeBaseUrl(preset.baseUrl ?: customUrl) ?: return null
+            val m = model?.trim()?.removePrefix("models/")?.takeIf { it.isNotEmpty() } ?: preset.defaultModel ?: return null
             val key = keys[preset.id]?.takeIf { it.isNotBlank() }
             if (preset.needsKey && key == null) return null
             return LlmConfig(preset, url, m, key)
@@ -203,13 +334,56 @@ class LlmClient(
 
     /** The service's models, for the picker and the key check; a short wait, as nothing is generated. */
     suspend fun models(): List<LlmModel> = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url("${config.baseUrl}/models").get().auth().build()
         val quick = http.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).build()
-        quick.newCall(request).execute().use { response ->
-            val body = response.body.string()
-            if (!response.isSuccessful) throw llmError(response.code, body)
-            parseModels(body)
+        val request = Request.Builder().url("${config.baseUrl}/models").get().auth().build()
+        val primaryError: ServiceHttpException? = try {
+            quick.newCall(request).execute().use { response ->
+                val body = response.body.string()
+                if (response.isSuccessful) {
+                    val parsed = parseModels(body)
+                    if (parsed.isNotEmpty() || config.preset != LlmPreset.Gemini) return@withContext parsed
+                    null
+                } else {
+                    val err = llmError(response.code, body)
+                    if (err.code in setOf(401, 403)) throw err
+                    err
+                }
+            }
+        } catch (e: ServiceHttpException) {
+            if (e.code in setOf(401, 403)) throw e
+            e
         }
+        // Fallback for Google's native models endpoint when the OpenAI-compat /models endpoint fails or is empty.
+        if (config.preset == LlmPreset.Gemini && config.key != null) {
+            val nativeReq = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200")
+                .get()
+                .header("x-goog-api-key", config.key)
+                .build()
+            val fallback = runCatching {
+                quick.newCall(nativeReq).execute().use { response ->
+                    val body = response.body.string()
+                    if (!response.isSuccessful) throw llmError(response.code, body)
+                    parseModels(body)
+                }
+            }.getOrNull()
+            if (fallback != null) return@withContext fallback
+        }
+        // Fallback for Ollama servers when /models returns 404.
+        if (config.preset == LlmPreset.Custom && primaryError?.code == 404) {
+            val tagsUrl = config.baseUrl.removeSuffix("/v1").trimEnd('/') + "/api/tags"
+            val tagsReq = Request.Builder().url(tagsUrl).get().auth().build()
+            val fallback = runCatching {
+                quick.newCall(tagsReq).execute().use { response ->
+                    val body = response.body.string()
+                    if (!response.isSuccessful) return@runCatching null
+                    parseModels(body)
+                }
+            }.getOrNull()
+            if (!fallback.isNullOrEmpty()) return@withContext fallback
+        }
+        if (primaryError != null) throw primaryError
+        emptyList()
     }
 
     /** OpenRouter only: checks the key (its model list is public) and returns the dollars left, null without a limit. */
@@ -305,7 +479,7 @@ internal fun chatBody(
         LlmPreset.OpenAI -> if (openAiReasoning && allowed("reasoning_effort")) {
             put("reasoning_effort", if (model.startsWith("gpt-5")) "minimal" else "low")
         }
-        LlmPreset.Gemini -> if ((model.contains("gemini-2.5") || model.contains("gemini-3")) && allowed("reasoning_effort")) {
+        LlmPreset.Gemini -> if (isGeminiThinkingModel(model) && allowed("reasoning_effort")) {
             // Flash/Flash-Lite can disable thinking; Pro lowers it.
             put("reasoning_effort", if (model.contains("flash")) "none" else "low")
         }
@@ -319,7 +493,13 @@ internal fun chatBody(
 }.toString()
 
 private fun isOpenAiReasoningModel(model: String): Boolean =
-    model.startsWith("gpt-5") || Regex("""o\d.*""").matches(model)
+    Regex("""gpt-[5-9].*""").matches(model) || Regex("""o\d.*""").matches(model)
+
+private fun isGeminiThinkingModel(model: String): Boolean {
+    val lower = model.lowercase().removePrefix("models/")
+    if (!lower.startsWith("gemini-")) return false
+    return !lower.startsWith("gemini-1.") && !lower.startsWith("gemini-2.0") && !lower.startsWith("gemini-pro")
+}
 
 /** The optional parameters of [body] that the error [text] names, so the request can go again without them. */
 internal fun refusedParams(body: String, text: String): Set<String> {
@@ -339,7 +519,14 @@ internal fun refusedParams(body: String, text: String): Set<String> {
 internal fun parseChat(body: String): LlmAnswer {
     val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
         ?: throw IOException("The AI service sent an unexpected answer")
-    (root["error"] as? JsonObject)?.let { throw IOException("AI service: ${errorMessage(it) ?: "error"}") }
+    root["error"]?.let { err ->
+        val msg = when (err) {
+            is JsonObject -> errorMessage(err)
+            is JsonPrimitive -> err.contentOrNull?.take(200)
+            else -> null
+        }
+        throw IOException("AI service: ${msg ?: "error"}")
+    }
     val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
         ?: throw IOException("The AI service sent no answer")
     val content = ((choice["message"] as? JsonObject)?.get("content") as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -357,21 +544,52 @@ private fun parseUsage(usage: JsonObject?): LlmUsage? {
 }
 
 internal fun parseModels(body: String): List<LlmModel> {
-    val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+    val element = runCatching { json.parseToJsonElement(body) }.getOrNull()
         ?: throw IOException("The AI service sent an unexpected model list")
-    val data = root["data"]?.let { runCatching { it.jsonArray }.getOrNull() } ?: return emptyList()
-    return data.mapNotNull { el ->
+    val items = when (element) {
+        is JsonArray -> element
+        is JsonObject -> (element["data"] as? JsonArray) ?: (element["models"] as? JsonArray) ?: return emptyList()
+        else -> throw IOException("The AI service sent an unexpected model list")
+    }
+    return items.mapNotNull { el ->
         val o = el as? JsonObject ?: return@mapNotNull null
-        val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        // Native Google /v1beta/models includes embedding/AQA models; keep only ones supporting generateContent.
+        val methods = (o["supportedGenerationMethods"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        if (methods != null && "generateContent" !in methods) return@mapNotNull null
+        val rawId = (o["id"] as? JsonPrimitive)?.contentOrNull
+            ?: (o["model"] as? JsonPrimitive)?.contentOrNull
+            ?: (o["name"] as? JsonPrimitive)?.contentOrNull
+            ?: return@mapNotNull null
+        val id = rawId.trim().removePrefix("models/")
+        if (id.isEmpty()) return@mapNotNull null
+        val displayName = (o["displayName"] as? JsonPrimitive)?.contentOrNull
+            ?: (o["name"] as? JsonPrimitive)?.contentOrNull?.removePrefix("models/")
+            ?: id
         val pricing = o["pricing"] as? JsonObject
         // OpenRouter gives dollars per token as strings.
         fun price(key: String) = (pricing?.get(key) as? JsonPrimitive)?.let { it.contentOrNull?.toDoubleOrNull() ?: it.doubleOrNull }
             ?.takeIf { it >= 0 }?.let { it * 1_000_000 }
-        LlmModel(id, (o["name"] as? JsonPrimitive)?.contentOrNull ?: id, price("prompt"), price("completion"))
-    }.sortedBy { it.id }
+        LlmModel(id, displayName.trim().ifEmpty { id }, price("prompt"), price("completion"))
+    }.distinctBy { it.id }.sortedBy { it.id }
 }
 
 private fun errorMessage(error: JsonObject): String? = (error["message"] as? JsonPrimitive)?.contentOrNull?.take(200)
+
+private fun extractErrorDetail(body: String): String? = runCatching {
+    val el = json.parseToJsonElement(body)
+    val obj = when (el) {
+        is JsonObject -> el
+        is JsonArray -> el.firstOrNull() as? JsonObject
+        else -> null
+    } ?: return@runCatching null
+    when (val err = obj["error"]) {
+        is JsonObject -> errorMessage(err)
+        is JsonPrimitive -> err.contentOrNull?.take(200)
+        else -> (obj["message"] as? JsonPrimitive)?.contentOrNull?.take(200)
+            ?: (obj["detail"] as? JsonPrimitive)?.contentOrNull?.take(200)
+    }
+}.getOrNull()
 
 /** An error answer of an online service, with its HTTP [code], so callers can tell a refused key from a busy service. */
 class ServiceHttpException(val code: Int, message: String, val retryAfterMs: Long? = null) : IOException(message) {
@@ -380,9 +598,7 @@ class ServiceHttpException(val code: Int, message: String, val retryAfterMs: Lon
 }
 
 internal fun llmError(code: Int, body: String, retryAfterMs: Long? = null): ServiceHttpException {
-    val detail = runCatching {
-        (json.parseToJsonElement(body).jsonObject["error"] as? JsonObject)?.let(::errorMessage)
-    }.getOrNull()
+    val detail = extractErrorDetail(body)
     val text = when (code) {
         401, 403 -> "The AI service refused the key; check it in Settings → AI and translation"
         402 -> "The AI service account has no credits left"

@@ -1620,8 +1620,17 @@
     <string name="ai_model_choose">Choose a model…</string>
     <string name="ai_model_back_to_auto">Back to automatic</string>
     <string name="ai_model_needs_key">The model list needs the service\'s key.</string>
+    <string name="ai_model_search_or_enter">Search or enter model ID</string>
+    <string name="ai_model_use_typed">Use</string>
+    <string name="ai_model_use_custom">Use “%1$s”</string>
+    <string name="ai_model_list_empty">The server returned no models. Enter a model ID above to use it.</string>
+    <string name="ai_model_no_matches">No matching models in the list. Tap “Use” to set this ID anyway.</string>
+    <string name="ai_model_manual_only_hint">Enter a model ID manually, or save the key or address first to load the list.</string>
+    <string name="ai_model_retry">Retry</string>
     <string name="ai_status_no_key">No key yet</string>
     <string name="ai_status_saved">Key saved, not checked yet</string>
+    <string name="ai_status_no_url">No address yet</string>
+    <string name="ai_status_saved_url">Address saved, not checked yet</string>
     <string name="ai_status_checking">Checking…</string>
     <string name="ai_status_ok">Key works · %1$d models available · checked %2$s</string>
     <string name="ai_status_ok_quota">Key works · %1$s of %2$s characters used this month · checked %3$s</string>
@@ -1632,6 +1641,7 @@
     <string name="ai_status_unreachable">No answer from the service (internet or address) · checked %1$s</string>
     <string name="ai_status_failed">Check failed: %1$s · checked %2$s</string>
     <string name="ai_key_saved_masked">Key saved: ••••%1$s</string>
+    <string name="ai_key_optional">API key (optional)</string>
     <string name="ai_key_replace">Replace the key</string>
     <string name="ai_key_remove">Remove the key</string>
     <string name="ai_get_key">Get a key at %1$s</string>
