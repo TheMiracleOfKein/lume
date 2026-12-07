@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.24.1](releases/v1.24.1.md) | LLM setup & model picker | pending |
+| [v1.24.1](releases/v1.24.1.md) | LLM setup & model picker | 2026-12-07 |
 | [v1.24.0](releases/v1.24.0.md) | Manga–novel bridge | 2026-12-07 |
 | [v1.23.0](releases/v1.23.0.md) | Smarter AI & Codex | 2026-12-06 |
 | [v1.22.1](releases/v1.22.1.md) | Novel tap zones | 2026-12-05 |
