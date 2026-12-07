@@ -16,30 +16,54 @@ import java.io.IOException
 
 class AiServicesTest {
     @Test
-    fun autoModelPrefersTheListedFavourite() {
-        assertEquals("deepseek/deepseek-chat-v3-0324", LlmPreset.OpenRouter.autoModel(null))
-        assertEquals("google/gemini-2.5-flash", LlmPreset.OpenRouter.autoModel(listOf("openrouter/auto", "google/gemini-2.5-flash")))
-        // OpenRouter's own router only when none of the cheap ones is offered.
-        assertEquals("openrouter/auto", LlmPreset.OpenRouter.autoModel(listOf("openrouter/auto", "x/y")))
-        assertEquals("gpt-4.1-mini", LlmPreset.OpenAI.autoModel(null))
-        assertEquals("gpt-4.1-mini", LlmPreset.OpenAI.autoModel(listOf("gpt-4o", "gpt-4.1-mini", "gpt-4o-mini")))
-        // Gemini lists ids with a "models/" prefix.
-        assertEquals("gemini-2.0-flash", LlmPreset.Gemini.autoModel(listOf("models/gemini-2.0-flash", "models/gemini-pro")))
-        // Utility model slot prefers faster, cheaper models.
+    fun autoModelPrefersBestAvailableDynamically() {
+        // Fallback defaults before the first check.
+        assertEquals("google/gemini-2.5-flash", LlmPreset.OpenRouter.autoModel(null))
         assertEquals("google/gemini-2.5-flash-lite", LlmPreset.OpenRouter.autoUtilityModel(null))
+        assertEquals("gpt-4.1-mini", LlmPreset.OpenAI.autoModel(null))
+        assertEquals("gemini-2.5-flash", LlmPreset.Gemini.autoModel(null))
+        assertNull(LlmPreset.Custom.autoModel(null))
+
+        // OpenRouter picks dynamically from live models, avoiding :free when paid is available.
+        assertEquals(
+            "google/gemini-2.5-flash",
+            LlmPreset.OpenRouter.autoModel(listOf("openrouter/auto", "google/gemini-2.5-flash", "google/gemini-2.5-flash:free")),
+        )
+        assertEquals(
+            "deepseek/deepseek-v3.2",
+            LlmPreset.OpenRouter.autoModel(listOf("deepseek/deepseek-chat-v3-0324", "deepseek/deepseek-v3.2", "google/gemini-2.5-flash")),
+        )
+        // OpenRouter's own router only when none of the preferred families is offered.
+        assertEquals("openrouter/auto", LlmPreset.OpenRouter.autoModel(listOf("openrouter/auto", "x/y")))
+        // OpenAI picks newest mini for translation and newest nano for utility.
+        assertEquals("gpt-5-mini", LlmPreset.OpenAI.autoModel(listOf("gpt-4o", "gpt-4.1-mini", "gpt-5-mini", "gpt-4o-mini")))
         assertEquals("gpt-4.1-nano", LlmPreset.OpenAI.autoUtilityModel(listOf("gpt-4.1-mini", "gpt-4.1-nano")))
+        // Gemini strips "models/" prefix and picks newest stable flash / flash-lite.
+        assertEquals("gemini-2.5-flash", LlmPreset.Gemini.autoModel(listOf("models/gemini-2.0-flash", "models/gemini-2.5-flash", "models/gemini-pro")))
         assertEquals("gemini-2.5-flash-lite", LlmPreset.Gemini.autoUtilityModel(listOf("models/gemini-2.5-flash", "models/gemini-2.5-flash-lite")))
     }
 
     @Test
-    fun autoModelFallsBackToACloseMatch() {
+    fun autoModelAdaptsToFutureAndRetiredModels() {
         assertEquals(
             "gpt-6-mini",
             LlmPreset.OpenAI.autoModel(listOf("gpt-6", "gpt-6-mini", "gpt-6-mini-audio", "gpt-realtime-mini")),
         )
-        assertEquals("gemini-3.0-flash", LlmPreset.Gemini.autoModel(listOf("gemini-3.0-pro", "gemini-3.0-flash", "gemini-3.0-flash-image")))
+        assertEquals(
+            "gemini-3.5-flash",
+            LlmPreset.Gemini.autoModel(listOf("gemini-3.0-pro", "gemini-3.5-flash", "gemini-3.5-flash-image", "gemini-4.0-flash-preview")),
+        )
+        assertEquals(
+            "gemini-3.5-flash-preview",
+            LlmPreset.Gemini.autoModel(listOf("gemini-3.0-pro", "gemini-3.5-flash-preview", "gemini-3.5-flash-image")),
+        )
+        assertEquals(
+            "gemini-flash-latest",
+            LlmPreset.Gemini.autoModel(listOf("models/gemini-flash-latest", "models/text-embedding-004")),
+        )
+        // Never returns a retired default when the server lists other models.
+        assertEquals("deepseek-v4", LlmPreset.DeepSeek.autoModel(listOf("deepseek-reasoner", "deepseek-v4")))
         assertEquals("llama3", LlmPreset.Custom.autoModel(listOf("nomic-embed-text", "llama3")))
-        assertNull(LlmPreset.Custom.autoModel(null))
     }
 
     @Test

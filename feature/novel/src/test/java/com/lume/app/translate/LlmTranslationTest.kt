@@ -40,22 +40,28 @@ class LlmTranslationTest {
         assertNull(LlmConfig.from("openrouter", null, null, emptyMap()))
         val c = LlmConfig.from("openrouter", null, null, mapOf("openrouter" to "k"))!!
         assertEquals("https://openrouter.ai/api/v1", c.baseUrl)
-        assertEquals("deepseek/deepseek-chat-v3-0324", c.model)
-        // Without a picked model, a service uses its first automatic preference.
+        assertEquals("google/gemini-2.5-flash", c.model)
+        // Without a picked model, a service uses its fallback default.
         assertEquals("gpt-4.1-mini", LlmConfig.from("openai", null, null, mapOf("openai" to "k"))!!.model)
         // A custom server has no automatic model before a check.
         assertNull(LlmConfig.from("custom", "http://10.0.0.1/v1", null, emptyMap()))
         assertEquals("gpt-x", LlmConfig.from("openai", null, " gpt-x ", mapOf("openai" to "k"))!!.model)
+        // Strips "models/" prefix from pasted model ids.
+        assertEquals("gemini-2.5-flash", LlmConfig.from("gemini", null, "models/gemini-2.5-flash", mapOf("gemini" to "k"))!!.model)
     }
 
     @Test
-    fun customServerNeedsAnAddressButNoKey() {
+    fun customServerNeedsAnAddressAndAcceptsOptionalKey() {
         assertNull(LlmConfig.from("custom", null, "llama3", emptyMap()))
         assertNull(LlmConfig.from("custom", "localhost:11434", "llama3", emptyMap()))
         val c = LlmConfig.from("custom", "http://192.168.1.5:11434/v1/", "llama3", emptyMap())!!
         assertEquals("http://192.168.1.5:11434/v1", c.baseUrl)
         assertNull(c.key)
         assertEquals(LlmPreset.Custom, c.preset)
+        // Strips full endpoint suffixes when pasted by the user.
+        val stripped = LlmConfig.from("custom", "https://proxy.example/v1/chat/completions", "qwen3", mapOf("custom" to "sk-local"))!!
+        assertEquals("https://proxy.example/v1", stripped.baseUrl)
+        assertEquals("sk-local", stripped.key)
     }
 
     @Test
@@ -171,6 +177,8 @@ class LlmTranslationTest {
     fun errorsSayWhatToDo() {
         assertTrue(llmError(401, "{}").message!!.contains("key"))
         assertTrue(llmError(402, """{"error":{"message":"Insufficient credits"}}""").message!!.contains("Insufficient credits"))
+        assertTrue(llmError(400, """[{"error":{"message":"Invalid argument"}}]""").message!!.contains("Invalid argument"))
+        assertTrue(llmError(404, """{"detail":"Model not found"}""").message!!.contains("Model not found"))
         assertTrue(llmError(429, "").message!!.contains("limiting"))
         assertEquals("AI service: HTTP 500", llmError(500, "<html>").message)
     }
@@ -181,6 +189,7 @@ class LlmTranslationTest {
             """{"data":[
                 {"id":"b/model","name":"B","pricing":{"prompt":"0.0000003","completion":"0.0000025"}},
                 {"id":"a/free","name":"A","pricing":{"prompt":"0","completion":"0"}},
+                {"id":"c/plain"},
                 {"id":"c/plain"}
             ]}""",
         )
@@ -189,6 +198,51 @@ class LlmTranslationTest {
         assertEquals(2.5, models[1].completionPrice!!, 1e-9)
         assertEquals(0.0, models[0].promptPrice!!, 0.0)
         assertNull(models[2].promptPrice)
+    }
+
+    @Test
+    fun readsNativeGoogleAndOllamaModelLists() {
+        val google = parseModels(
+            """{"models":[
+                {"name":"models/gemini-2.5-flash","displayName":"Gemini 2.5 Flash","supportedGenerationMethods":["generateContent"]},
+                {"name":"models/text-embedding-004","displayName":"Embedding","supportedGenerationMethods":["embedContent"]}
+            ]}""",
+        )
+        assertEquals(listOf("gemini-2.5-flash"), google.map { it.id })
+        assertEquals("Gemini 2.5 Flash", google.first().name)
+
+        val ollama = parseModels("""{"models":[{"name":"qwen3:14b","model":"qwen3:14b"},{"name":"llama3.2:latest"}]}""")
+        assertEquals(listOf("llama3.2:latest", "qwen3:14b"), ollama.map { it.id })
+
+        val bareArray = parseModels("""[{"id":"my-local-llm"}]""")
+        assertEquals(listOf("my-local-llm"), bareArray.map { it.id })
+    }
+
+    @Test
+    fun modelsFallsBackToGoogleNativeAndOllamaTags() = runBlocking {
+        val urls = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url.toString()
+            urls += url
+            val (code, text) = when {
+                url.endsWith("/v1beta/openai/models") -> 500 to """{"error":{"message":"unavailable"}}"""
+                url.contains("/v1beta/models") -> {
+                    assertEquals("g-key", chain.request().header("x-goog-api-key"))
+                    200 to """{"models":[{"name":"models/gemini-3-flash","displayName":"Gemini 3 Flash","supportedGenerationMethods":["generateContent"]}]}"""
+                }
+                url == "http://local:11434/v1/models" -> 404 to """{"error":"not found"}"""
+                url == "http://local:11434/api/tags" -> 200 to """{"models":[{"name":"qwen3:8b"}]}"""
+                else -> 404 to "{}"
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("x")
+                .body(text.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+
+        val gModels = LlmClient(http, LlmConfig(LlmPreset.Gemini, LlmPreset.Gemini.baseUrl!!, "gemini-2.5-flash", "g-key")).models()
+        assertEquals(listOf("gemini-3-flash"), gModels.map { it.id })
+
+        val cModels = LlmClient(http, LlmConfig(LlmPreset.Custom, "http://local:11434/v1", "m", null)).models()
+        assertEquals(listOf("qwen3:8b"), cModels.map { it.id })
     }
 
     @Test

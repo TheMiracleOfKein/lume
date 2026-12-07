@@ -120,7 +120,7 @@ internal fun AiSettingsScreen() {
                 val ready = remember(keys, url, p) { AiServices.hasSetup(app, p) }
                 ServiceRow(
                     name = presetName(p),
-                    status = if (checking == p.id) stringResource(R.string.ai_status_checking) else checkLine(ServiceCheck.decode(checks[p.id]), hasKey = ready),
+                    status = if (checking == p.id) stringResource(R.string.ai_status_checking) else checkLine(ServiceCheck.decode(checks[p.id]), hasKey = ready, isCustom = p == LlmPreset.Custom),
                     selected = p == active,
                     onSelect = { app.appScope.launch { app.prefs.setLlmPreset(p.id) } },
                 )
@@ -144,16 +144,17 @@ internal fun AiSettingsScreen() {
                 }
             }
         }
-        if (active.needsKey) {
-            KeyEditor(
-                saved = keys[active.id],
-                onSave = { key -> runCheck(active.id) { AiServices.saveKey(app, active, key) } },
-                onRemove = { app.appScope.launch { AiServices.saveKey(app, active, null) } },
-            )
-            active.keyUrl?.let { link -> KeyLink(link) }
-        }
+        KeyEditor(
+            saved = keys[active.id],
+            optional = !active.needsKey,
+            onSave = { key -> runCheck(active.id) { AiServices.saveKey(app, active, key) } },
+            onRemove = {
+                runCheck(active.id) { AiServices.saveKey(app, active, null) }
+            },
+        )
+        active.keyUrl?.let { link -> KeyLink(link) }
         ConnectionCheckRow(
-            status = if (checking == active.id) null else checkLine(check, hasKey = ready),
+            status = if (checking == active.id) null else checkLine(check, hasKey = ready, isCustom = active == LlmPreset.Custom),
             enabled = ready && checking == null,
             onCheck = { runCheck(active.id) { AiServices.check(app, active) } },
         )
@@ -358,7 +359,7 @@ private fun ServiceRow(name: String, status: String, selected: Boolean, onSelect
 
 /** The saved key (its last characters only), a field to enter or replace it, and Remove. */
 @Composable
-private fun KeyEditor(saved: String?, onSave: (String) -> Unit, onRemove: () -> Unit) {
+private fun KeyEditor(saved: String?, optional: Boolean = false, onSave: (String) -> Unit, onRemove: () -> Unit) {
     var key by rememberSaveable(saved) { mutableStateOf("") }
     if (!saved.isNullOrBlank()) {
         Text(
@@ -368,10 +369,11 @@ private fun KeyEditor(saved: String?, onSave: (String) -> Unit, onRemove: () -> 
             modifier = Modifier.padding(top = 4.dp),
         )
     }
+    val emptyLabel = if (optional) R.string.ai_key_optional else R.string.translate_llm_key
     OutlinedTextField(
         value = key,
         onValueChange = { key = it },
-        label = { Text(stringResource(if (saved.isNullOrBlank()) R.string.translate_llm_key else R.string.ai_key_replace)) },
+        label = { Text(stringResource(if (saved.isNullOrBlank()) emptyLabel else R.string.ai_key_replace)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         // Save sits inside the field, above the keyboard.
@@ -479,11 +481,12 @@ private fun UtilityModelChoice(
         ServiceRow(name = picked, status = stringResource(R.string.ai_model_picked_hint), selected = true, onSelect = {})
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { picking = true }, enabled = canList) { Text(stringResource(R.string.ai_model_choose)) }
+        OutlinedButton(onClick = { picking = true }) { Text(stringResource(R.string.ai_model_choose)) }
     }
     if (picking) {
         val notSetUp = stringResource(R.string.translate_needs_llm)
         ModelPicker(
+            canLoad = canList,
             load = {
                 LlmConfig.from(preset.id, app.prefs.llmBaseUrl.value, "-", app.prefs.llmKeys.value)
                     ?.let { LlmClient(app.http.okHttp, it).models() } ?: error(notSetUp)
@@ -512,13 +515,14 @@ private fun ModelChoice(app: AppContainer, preset: LlmPreset, picked: String?, a
         ServiceRow(name = picked, status = stringResource(R.string.ai_model_picked_hint), selected = true, onSelect = {})
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { picking = true }, enabled = canList) { Text(stringResource(R.string.ai_model_choose)) }
+        OutlinedButton(onClick = { picking = true }) { Text(stringResource(R.string.ai_model_choose)) }
         if (picked != null) TextButton(onClick = { onModel(null) }) { Text(stringResource(R.string.ai_model_back_to_auto)) }
     }
-    if (!canList) SettingsNote(stringResource(R.string.ai_model_needs_key), Modifier.padding(top = 4.dp))
+    if (!canList && preset != LlmPreset.Custom) SettingsNote(stringResource(R.string.ai_model_needs_key), Modifier.padding(top = 4.dp))
     if (picking) {
         val notSetUp = stringResource(R.string.translate_needs_llm)
         ModelPicker(
+            canLoad = canList,
             load = {
                 LlmConfig.from(preset.id, app.prefs.llmBaseUrl.value, "-", app.prefs.llmKeys.value)
                     ?.let { LlmClient(app.http.okHttp, it).models() } ?: error(notSetUp)

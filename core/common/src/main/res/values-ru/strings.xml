@@ -1691,8 +1691,17 @@
     <string name="ai_model_choose">Выбрать модель…</string>
     <string name="ai_model_back_to_auto">Вернуть автоматически</string>
     <string name="ai_model_needs_key">Для списка моделей нужен ключ сервиса.</string>
+    <string name="ai_model_search_or_enter">Поиск или ID модели</string>
+    <string name="ai_model_use_typed">Выбрать</string>
+    <string name="ai_model_use_custom">Использовать «%1$s»</string>
+    <string name="ai_model_list_empty">Сервер не вернул список моделей. Введите ID модели выше.</string>
+    <string name="ai_model_no_matches">Совпадений в списке нет. Нажмите «Выбрать», чтобы указать этот ID вручную.</string>
+    <string name="ai_model_manual_only_hint">Введите ID модели вручную или сначала сохраните ключ или адрес, чтобы загрузить список.</string>
+    <string name="ai_model_retry">Повторить</string>
     <string name="ai_status_no_key">Ключа пока нет</string>
     <string name="ai_status_saved">Ключ сохранён, ещё не проверен</string>
+    <string name="ai_status_no_url">Адрес пока не указан</string>
+    <string name="ai_status_saved_url">Адрес сохранён, ещё не проверен</string>
     <string name="ai_status_checking">Проверка…</string>
     <string name="ai_status_ok">Ключ работает · доступно моделей: %1$d · проверено %2$s</string>
     <string name="ai_status_ok_quota">Ключ работает · в этом месяце использовано %1$s из %2$s символов · проверено %3$s</string>
@@ -1703,6 +1712,7 @@
     <string name="ai_status_unreachable">Сервис не ответил (интернет или адрес) · проверено %1$s</string>
     <string name="ai_status_failed">Проверка не удалась: %1$s · проверено %2$s</string>
     <string name="ai_key_saved_masked">Ключ сохранён: ••••%1$s</string>
+    <string name="ai_key_optional">Ключ API (необязательно)</string>
     <string name="ai_key_replace">Заменить ключ</string>
     <string name="ai_key_remove">Удалить ключ</string>
     <string name="ai_get_key">Получить ключ на %1$s</string>

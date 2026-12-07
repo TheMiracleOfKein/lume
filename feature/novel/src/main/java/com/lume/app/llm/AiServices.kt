@@ -171,7 +171,7 @@ object AiServices {
             val client = LlmClient(app.http.okHttp, config)
             val credits = if (preset == LlmPreset.OpenRouter) client.openRouterCreditsLeft() else null
             val ids = client.models().map { it.id }
-            val picked = app.prefs.llmModels.value[preset.id]?.takeIf { it.isNotBlank() }
+            val picked = app.prefs.llmModels.value[preset.id]?.trim()?.removePrefix("models/")?.takeIf { it.isNotBlank() }
             val missing = picked != null && ids.isNotEmpty() && ids.none { it == picked || it.removePrefix("models/") == picked }
             val status = when {
                 credits != null && credits <= 0.0 -> CheckStatus.NoCredits
