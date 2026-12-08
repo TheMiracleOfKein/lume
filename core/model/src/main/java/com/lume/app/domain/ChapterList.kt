@@ -31,8 +31,10 @@ class ChapterReadState(chapters: List<Chapter>, readIds: Set<String>) {
 }
 
 /**
- * The chapters to show: one per chapter unless [ChapterListOptions.showDuplicates], then the
- * filters (all chosen filters must match), then sorted. [chapters] is in source order.
+ * The chapters to show: all copies when [ChapterListOptions.showDuplicates], strictly the chosen
+ * team when [ChapterListOptions.branch] is set and present in [chapters], otherwise one copy per
+ * chapter via [dedupeChapters]; then the filters (all chosen filters must match), then sorted.
+ * [chapters] is in source order.
  */
 fun chapterListView(
     chapters: List<Chapter>,
@@ -41,7 +43,12 @@ fun chapterListView(
     downloadedIds: Set<String>,
     bookmarkedIds: Set<String>,
 ): List<Chapter> {
-    val base = if (options.showDuplicates) chapters else dedupeChapters(chapters, options.branch)
+    val base = when {
+        options.showDuplicates -> chapters
+        options.branch != null && chapters.any { it.branchId == options.branch } ->
+            chapters.filter { it.branchId == options.branch }.distinctBy { it.id }
+        else -> dedupeChapters(chapters, options.branch)
+    }
     val f = options.filter
     val filtered = base.filter { ch ->
         val isRead = read.isRead(ch)
@@ -52,6 +59,51 @@ fun chapterListView(
     }
     val oldestFirst = filtered.inReadingOrder()
     return if (options.ascending) oldestFirst else oldestFirst.asReversed()
+}
+
+/**
+ * One item in the grouped chapter list: either a single chapter or several translation copies
+ * sharing the same [dedupeKey] (same volume + chapter number).
+ */
+data class ChapterGroup(
+    val key: String,
+    val chapters: List<Chapter>,
+)
+
+/**
+ * Groups chapters that share the same [dedupeKey] while keeping the order of first appearance.
+ * When [branchOrder] is provided (e.g. teams ranked most chapters first), copies inside a group
+ * are ordered consistently regardless of ascending/descending list sort.
+ */
+fun groupChapters(
+    chapters: List<Chapter>,
+    branchOrder: Map<String, Int> = emptyMap(),
+): List<ChapterGroup> {
+    if (chapters.isEmpty()) return emptyList()
+    val grouped = LinkedHashMap<String, MutableList<Chapter>>()
+    for (ch in chapters) {
+        grouped.getOrPut(dedupeKey(ch)) { ArrayList() }.add(ch)
+    }
+    return grouped.entries.map { (key, list) ->
+        val ordered = if (list.size > 1 && branchOrder.isNotEmpty()) {
+            list.sortedBy { branchOrder[it.branchId] ?: Int.MAX_VALUE }
+        } else {
+            list
+        }
+        ChapterGroup(key, ordered)
+    }
+}
+
+/**
+ * Extracts a chapter's subtitle by stripping a leading [headerPrefix] (such as `"Vol. 1 Ch. 108"`)
+ * and any separator punctuation. Returns null when nothing remains.
+ */
+fun chapterSubtitle(title: String, headerPrefix: String): String? {
+    val trimmed = title.trim()
+    if (trimmed.isEmpty() || headerPrefix.isBlank()) return trimmed.takeIf { it.isNotEmpty() }
+    if (!trimmed.startsWith(headerPrefix, ignoreCase = true)) return trimmed
+    val rest = trimmed.substring(headerPrefix.length).trimStart(' ', '-', '–', '—', ':', '.', '·')
+    return rest.takeIf { it.isNotEmpty() }
 }
 
 /** Every chapter before [chapter] in reading order (for "mark previous as read"). */

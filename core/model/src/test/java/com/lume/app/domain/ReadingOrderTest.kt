@@ -5,8 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReadingOrderTest {
-    private fun ch(id: String, title: String = "Chapter $id", number: String? = null) =
-        Chapter(id = id, title = title, url = "/$id", number = number)
+    private fun ch(id: String, title: String = "Chapter $id", number: String? = null, volume: String? = null) =
+        Chapter(id = id, title = title, url = "/$id", number = number, volume = volume)
 
     private fun ids(list: List<Chapter>) = list.map { it.id }
 
@@ -70,5 +70,56 @@ class ReadingOrderTest {
         assertEquals(3.0, chapterSortKey(ch("a", title = "Chapter 99", number = "3"))!!, 0.0)
         assertEquals(99.0, chapterSortKey(ch("a", title = "Chapter 99", number = "n/a"))!!, 0.0)
         assertNull(chapterSortKey(ch("a", title = "Prologue")))
+    }
+
+    @Test
+    fun overlappingVolumesPutLowerVolumeFirst() {
+        // Source returns newest-first: Vol. 2 Ch. 108..110 come before Vol. 1 Ch. 107..110.
+        val list = listOf(
+            ch("v2c110", number = "110", volume = "2"),
+            ch("v2c109", number = "109", volume = "2"),
+            ch("v2c108", number = "108", volume = "2"),
+            ch("v1c110", number = "110", volume = "1"),
+            ch("v1c109", number = "109", volume = "1"),
+            ch("v1c108", number = "108", volume = "1"),
+            ch("v1c107", number = "107", volume = "1"),
+        )
+        assertEquals(
+            listOf("v1c107", "v1c108", "v1c109", "v1c110", "v2c108", "v2c109", "v2c110"),
+            ids(list.inReadingOrder()),
+        )
+    }
+
+    @Test
+    fun resettingVolumeChaptersSortVolumeThenChapter() {
+        val list = listOf(
+            ch("v2c2", number = "2", volume = "2"),
+            ch("v2c1", number = "1", volume = "2"),
+            ch("v1c2", number = "2", volume = "1"),
+            ch("v1c1", number = "1", volume = "1"),
+        )
+        assertEquals(listOf("v1c1", "v1c2", "v2c1", "v2c2"), ids(list.inReadingOrder()))
+    }
+
+    @Test
+    fun continuousVolumesKeepUnvolumedChaptersInPosition() {
+        // MangaDex-style uncollected chapters and linked-source gap fills without a volume.
+        val list = listOf(
+            ch("c7", number = "7", volume = null),
+            ch("v2c6", number = "6", volume = "2"),
+            ch("v2c5", number = "5", volume = "2"),
+            ch("v1c4", number = "4", volume = "1"),
+            ch("c3", number = "3", volume = null),
+            ch("v1c2", number = "2", volume = "1"),
+            ch("v1c1", number = "1", volume = "1"),
+        )
+        assertEquals(listOf("v1c1", "v1c2", "c3", "v1c4", "v2c5", "v2c6", "c7"), ids(list.inReadingOrder()))
+    }
+
+    @Test
+    fun volumeAndChapterParsedFromTitleWhenFieldsMissing() {
+        val c = ch("a", title = "Vol. 2 Ch. 10 - Battle")
+        assertEquals(2.0, chapterVolumeKey(c)!!, 0.0)
+        assertEquals(10.0, chapterSortKey(c)!!, 0.0)
     }
 }

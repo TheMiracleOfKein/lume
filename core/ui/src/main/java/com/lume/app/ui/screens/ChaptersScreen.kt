@@ -90,16 +90,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
+import com.lume.app.data.db.ChapterProgressEntity
 import com.lume.app.data.db.DownloadQueueEntity
 import com.lume.app.data.downloads.DownloadQueue
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ChapterBranch
 import com.lume.app.domain.ChapterFilter
+import com.lume.app.domain.ChapterGroup
 import com.lume.app.domain.ChapterListOptions
 import com.lume.app.domain.ChapterReadState
 import com.lume.app.domain.LinkedChapterId
 import com.lume.app.domain.chapterBranches
 import com.lume.app.domain.chapterListView
+import com.lume.app.domain.chapterSubtitle
+import com.lume.app.domain.groupChapters
 import com.lume.app.ui.components.AnimatedLoadState
 import com.lume.app.ui.components.TooltipIconButton
 import com.lume.app.ui.components.ErrorRetryBox
@@ -147,6 +151,14 @@ fun ChaptersScreen(
     val displayed = remember(chapters, options, readState, downloadedIds, bookmarkedIds) {
         chapterListView(chapters, options, readState, downloadedIds, bookmarkedIds)
     }
+    val branchOrder = remember(branches) {
+        branches.withIndex().associate { (i, b) -> b.id to i }
+    }
+    val groups = remember(displayed, options.showDuplicates, branchOrder) {
+        if (options.showDuplicates) groupChapters(displayed, branchOrder)
+        else displayed.map { ChapterGroup(it.id, listOf(it)) }
+    }
+    val visualOrder = remember(groups) { groups.flatMap { it.chapters } }
     val queueByChapter = remember(queueItems, sourceId, titleId) {
         queueItems
             .filter { it.sourceId == sourceId && it.titleId == titleId }
@@ -182,7 +194,7 @@ fun ChaptersScreen(
                 },
                 actions = {
                     if (vm.selecting) {
-                        IconButton(onClick = { vm.selectAll(displayed) }) {
+                        IconButton(onClick = { vm.selectAll(visualOrder) }) {
                             Icon(Icons.Outlined.SelectAll, stringResource(R.string.cd_select_all), tint = AppColors.textPrimary)
                         }
                     } else {
@@ -196,7 +208,7 @@ fun ChaptersScreen(
                                         text = { Text(pluralStringResource(R.plurals.chapters_download_next, n, n)) },
                                         onClick = {
                                             downloadMenu = false
-                                            vm.downloadNext(n, displayed)
+                                            vm.downloadNext(n, visualOrder)
                                         },
                                     )
                                 }
@@ -204,7 +216,7 @@ fun ChaptersScreen(
                                     text = { Text(stringResource(R.string.action_download_unread)) },
                                     onClick = {
                                         downloadMenu = false
-                                        vm.downloadNext(null, displayed)
+                                        vm.downloadNext(null, visualOrder)
                                     },
                                 )
                                 HorizontalDivider(color = AppColors.divider)
@@ -284,27 +296,52 @@ fun ChaptersScreen(
                             )
                         }
                     }
-                    items(displayed, key = { it.id }) { chapter ->
-                        ChapterRow(
-                            chapter = chapter,
-                            showTeam = branches.isNotEmpty(),
-                            sourceLabel = sourceNames[LinkedChapterId.sourceOf(chapter.id, sourceId)],
-                            isRead = readState.isRead(chapter),
-                            isCurrent = chapter.id == currentChapterId,
-                            isDownloaded = chapter.id in downloadedIds,
-                            queueItem = queueByChapter[chapter.id],
-                            partial = partialProgress[chapter.id]?.let { it.pageIndex + 1 to it.pageCount },
-                            selected = chapter.id in vm.selected,
-                            selecting = vm.selecting,
-                            onClick = {
-                                if (vm.selecting) vm.toggle(chapter) else nav.openReader(sourceId, titleId, chapter.id)
-                            },
-                            onLongClick = { if (vm.selecting) vm.selectRange(chapter, displayed) else vm.toggle(chapter) },
-                            canDownload = canDownload,
-                            onDownload = { vm.enqueue(listOf(chapter)) },
-                            onCancel = { vm.cancelDownload(chapter.id) },
-                            modifier = fadingItem(),
-                        )
+                    items(groups, key = { it.key }) { group ->
+                        if (group.chapters.size == 1) {
+                            val chapter = group.chapters[0]
+                            ChapterRow(
+                                chapter = chapter,
+                                showTeam = branches.isNotEmpty(),
+                                sourceLabel = sourceNames[LinkedChapterId.sourceOf(chapter.id, sourceId)],
+                                isRead = readState.isRead(chapter),
+                                isCurrent = chapter.id == currentChapterId,
+                                isDownloaded = chapter.id in downloadedIds,
+                                queueItem = queueByChapter[chapter.id],
+                                partial = partialProgress[chapter.id]?.let { it.pageIndex + 1 to it.pageCount },
+                                selected = chapter.id in vm.selected,
+                                selecting = vm.selecting,
+                                onClick = {
+                                    if (vm.selecting) vm.toggle(chapter) else nav.openReader(sourceId, titleId, chapter.id)
+                                },
+                                onLongClick = { if (vm.selecting) vm.selectRange(chapter, visualOrder) else vm.toggle(chapter) },
+                                canDownload = canDownload,
+                                onDownload = { vm.enqueue(listOf(chapter)) },
+                                onCancel = { vm.cancelDownload(chapter.id) },
+                                modifier = fadingItem(),
+                            )
+                        } else {
+                            ChapterGroupRow(
+                                chapters = group.chapters,
+                                sourceLabelOf = { sourceNames[LinkedChapterId.sourceOf(it.id, sourceId)] },
+                                isRead = readState.isRead(group.chapters[0]),
+                                currentChapterId = currentChapterId,
+                                downloadedIds = downloadedIds,
+                                queueByChapter = queueByChapter,
+                                partialProgress = partialProgress,
+                                selectedIds = vm.selected,
+                                selecting = vm.selecting,
+                                onClick = { chapter ->
+                                    if (vm.selecting) vm.toggle(chapter) else nav.openReader(sourceId, titleId, chapter.id)
+                                },
+                                onLongClick = { chapter ->
+                                    if (vm.selecting) vm.selectRange(chapter, visualOrder) else vm.toggle(chapter)
+                                },
+                                canDownload = canDownload,
+                                onDownload = { chapter -> vm.enqueue(listOf(chapter)) },
+                                onCancel = { chapter -> vm.cancelDownload(chapter.id) },
+                                modifier = fadingItem(),
+                            )
+                        }
                     }
                 }
             }
@@ -440,57 +477,218 @@ internal fun ChapterRow(
                 Text(meta, color = if (selected) AppColors.textSecondary else AppColors.textTertiary,fontSize = 11.sp)
             }
         }
-        // Fixed-width slots: a row never changes width as its status or download state changes,
-        // so titles don't re-wrap and the list doesn't twitch.
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            when {
-                isCurrent -> Icon(
-                    Icons.Outlined.PlayArrow,
-                    contentDescription = stringResource(R.string.cd_current),
-                    tint = AppColors.accentText,
-                    modifier = Modifier.size(20.dp),
-                )
-                isRead -> Icon(
-                    Icons.Outlined.CheckCircle,
-                    contentDescription = stringResource(R.string.cd_read),
-                    tint = AppColors.textSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+        ChapterRowActions(
+            isRead = isRead,
+            isCurrent = isCurrent,
+            isDownloaded = isDownloaded,
+            queueItem = queueItem,
+            selecting = selecting,
+            canDownload = canDownload,
+            onDownload = onDownload,
+            onCancel = onCancel,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChapterGroupRow(
+    chapters: List<Chapter>,
+    sourceLabelOf: (Chapter) -> String?,
+    isRead: Boolean,
+    currentChapterId: String?,
+    downloadedIds: Set<String>,
+    queueByChapter: Map<String, DownloadQueueEntity>,
+    partialProgress: Map<String, ChapterProgressEntity>,
+    selectedIds: Set<String>,
+    selecting: Boolean,
+    onClick: (Chapter) -> Unit,
+    onLongClick: (Chapter) -> Unit,
+    canDownload: Boolean,
+    onDownload: (Chapter) -> Unit,
+    onCancel: (Chapter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val first = chapters.first()
+    val vol = first.volume?.trim()?.takeIf { it.isNotEmpty() }
+    val num = first.number?.trim()?.takeIf { it.isNotEmpty() }
+    val headerLabel = listOfNotNull(
+        vol?.let { stringResource(R.string.chapter_volume, it) },
+        num?.let { stringResource(R.string.chapter_number, it) },
+    ).joinToString(" ").ifBlank { first.title }
+    val hasCurrent = chapters.any { it.id == currentChapterId }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                headerLabel,
+                color = if (isRead && !hasCurrent) AppColors.textTertiary else AppColors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                chapters.size.toString(),
+                color = AppColors.textSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AppColors.card)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+            )
         }
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            when {
-                queueItem != null &&
-                    (queueItem.status == DownloadQueueEntity.STATUS_PENDING ||
-                        queueItem.status == DownloadQueueEntity.STATUS_RUNNING) -> {
-                    IconButton(onClick = onCancel, enabled = !selecting) {
-                        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                            if (queueItem.status == DownloadQueueEntity.STATUS_RUNNING) {
-                                CircularProgressIndicator(
-                                    progress = { queueItem.progress },
-                                    color = AppColors.accentText,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.cd_cancel),
-                                tint = AppColors.danger,
-                                modifier = Modifier.size(14.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(AppColors.card),
+        ) {
+            chapters.forEachIndexed { index, chapter ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = AppColors.divider,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+                val selected = chapter.id in selectedIds
+                val isCurrent = chapter.id == currentChapterId
+                val sourceLabel = sourceLabelOf(chapter)
+                val teamLabel = chapter.branchName?.takeIf { it.isNotBlank() }
+                val primaryLabel = teamLabel ?: sourceLabel ?: chapter.title
+                val subtitle = chapterSubtitle(chapter.title, headerLabel)
+                    ?.takeUnless { it.equals(primaryLabel, ignoreCase = true) }
+                val partial = partialProgress[chapter.id]?.let { it.pageIndex + 1 to it.pageCount }
+                val meta = listOfNotNull(
+                    subtitle,
+                    chapter.dateLabel,
+                    sourceLabel?.takeIf { teamLabel != null },
+                    partial?.let { (page, count) -> stringResource(R.string.chapter_progress_pages, page, count) },
+                ).joinToString(" · ")
+                val rowBg by animateColorAsState(
+                    if (selected) AppColors.selection else Color.Transparent,
+                    Motion.short(),
+                    label = "chapterGroupVariantSelected",
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(rowBg)
+                        .combinedClickable(
+                            onClick = { onClick(chapter) },
+                            onLongClickLabel = stringResource(R.string.cd_long_press_select),
+                            onLongClick = { onLongClick(chapter) },
+                        )
+                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            primaryLabel,
+                            color = if (isRead && !isCurrent && !selected) AppColors.textTertiary else AppColors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (meta.isNotEmpty()) {
+                            Text(
+                                meta,
+                                color = if (selected) AppColors.textSecondary else AppColors.textTertiary,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
+                    ChapterRowActions(
+                        isRead = isRead,
+                        isCurrent = isCurrent,
+                        isDownloaded = chapter.id in downloadedIds,
+                        queueItem = queueByChapter[chapter.id],
+                        selecting = selecting,
+                        canDownload = canDownload,
+                        onDownload = { onDownload(chapter) },
+                        onCancel = { onCancel(chapter) },
+                    )
                 }
-                isDownloaded -> Icon(
-                    Icons.Outlined.DownloadDone,
-                    contentDescription = stringResource(R.string.cd_downloaded),
-                    tint = AppColors.accentText,
-                    modifier = Modifier.size(24.dp),
-                )
-                !selecting && canDownload -> IconButton(onClick = onDownload) {
-                    Icon(Icons.Outlined.Download, stringResource(R.string.action_download), tint = AppColors.textSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterRowActions(
+    isRead: Boolean,
+    isCurrent: Boolean,
+    isDownloaded: Boolean,
+    queueItem: DownloadQueueEntity?,
+    selecting: Boolean,
+    canDownload: Boolean,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    // Fixed-width slots: a row never changes width as its status or download state changes,
+    // so titles don't re-wrap and the list doesn't twitch.
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        when {
+            isCurrent -> Icon(
+                Icons.Outlined.PlayArrow,
+                contentDescription = stringResource(R.string.cd_current),
+                tint = AppColors.accentText,
+                modifier = Modifier.size(20.dp),
+            )
+            isRead -> Icon(
+                Icons.Outlined.CheckCircle,
+                contentDescription = stringResource(R.string.cd_read),
+                tint = AppColors.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        when {
+            queueItem != null &&
+                (queueItem.status == DownloadQueueEntity.STATUS_PENDING ||
+                    queueItem.status == DownloadQueueEntity.STATUS_RUNNING) -> {
+                IconButton(onClick = onCancel, enabled = !selecting) {
+                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        if (queueItem.status == DownloadQueueEntity.STATUS_RUNNING) {
+                            CircularProgressIndicator(
+                                progress = { queueItem.progress },
+                                color = AppColors.accentText,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.cd_cancel),
+                            tint = AppColors.danger,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
+            }
+            isDownloaded -> Icon(
+                Icons.Outlined.DownloadDone,
+                contentDescription = stringResource(R.string.cd_downloaded),
+                tint = AppColors.accentText,
+                modifier = Modifier.size(24.dp),
+            )
+            !selecting && canDownload -> IconButton(onClick = onDownload) {
+                Icon(Icons.Outlined.Download, stringResource(R.string.action_download), tint = AppColors.textSecondary)
             }
         }
     }
