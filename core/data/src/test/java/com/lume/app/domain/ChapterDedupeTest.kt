@@ -48,6 +48,20 @@ class ChapterDedupeTest {
     }
 
     @Test
+    fun nonOverlappingNamedTeamsAreDetected() {
+        // Team A translated Vol. 1 Ch. 107-108, Team B translated Vol. 2 Ch. 108-109 (no shared dedupeKey).
+        val list = listOf(
+            ch("v2c109", "109", "B", "NORIAL TEAM", volume = "2"),
+            ch("v2c108", "108", "B", "NORIAL TEAM", volume = "2"),
+            ch("v1c108", "108", "A", "SRS", volume = "1"),
+            ch("v1c107", "107", "A", "SRS", volume = "1"),
+        )
+        val branches = chapterBranches(list)
+        assertEquals(listOf("B", "A"), branches.map { it.id })
+        assertEquals(listOf("NORIAL TEAM", "SRS"), branches.map { it.name })
+    }
+
+    @Test
     fun dedupeKeepsOneCopyFromTheBiggestTeam() {
         assertEquals(listOf("3a", "2a", "1a"), dedupeChapters(list).map { it.id })
     }

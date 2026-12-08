@@ -44,12 +44,29 @@ data class Chapter(
     val branchName: String? = null,
 )
 
+private val VOLUME_IN_TITLE = Regex("""(?:vol(?:ume)?\.?|том|т\.?)\s*(\d+(?:[.,]\d+)?)""", RegexOption.IGNORE_CASE)
+private val CHAPTER_IN_TITLE = Regex("""(?:ch(?:apter)?\.?|глава|гл\.?)\s*(\d+(?:[.,]\d+)?)""", RegexOption.IGNORE_CASE)
+
+/** Numeric volume key when present on the chapter or in its title. */
+fun chapterVolumeKey(chapter: Chapter): Double? {
+    chapter.volume?.trim()?.replace(',', '.')?.toDoubleOrNull()?.let { return it }
+    return VOLUME_IN_TITLE.find(chapter.title)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
+}
+
 /** Numeric key for sorting chapters oldest → newest. */
 fun chapterSortKey(chapter: Chapter): Double? {
-    chapter.number?.replace(',', '.')?.toDoubleOrNull()?.let { return it }
+    chapter.number?.trim()?.replace(',', '.')?.toDoubleOrNull()?.let { return it }
+    CHAPTER_IN_TITLE.find(chapter.title)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()?.let { return it }
     val match = Regex("""(\d+(?:[.,]\d+)?)""").find(chapter.title)
     return match?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
 }
+
+private data class IndexedChapter(
+    val chapter: Chapter,
+    val volume: Double?,
+    val number: Double?,
+    val index: Int,
+)
 
 /**
  * Sources often return newest-first. Reader next/prev and seamless prefetch
@@ -57,18 +74,47 @@ fun chapterSortKey(chapter: Chapter): Double? {
  */
 fun List<Chapter>.inReadingOrder(): List<Chapter> {
     if (size <= 1) return this
-    val keyed = mapIndexed { index, ch -> Triple(ch, chapterSortKey(ch), index) }
-    val keyedCount = keyed.count { it.second != null }
+    val keyed = mapIndexed { index, ch -> IndexedChapter(ch, chapterVolumeKey(ch), chapterSortKey(ch), index) }
+    val keyedCount = keyed.count { it.number != null }
     if (keyedCount >= (size + 1) / 2) {
-        return keyed.sortedWith(
-            compareBy<Triple<Chapter, Double?, Int>> { it.second ?: Double.MAX_VALUE }
-                .thenBy { it.third },
-        ).map { it.first }
+        val comparator = if (volumesOverlapOrReset(keyed)) {
+            compareBy<IndexedChapter> { it.volume ?: Double.MAX_VALUE }
+                .thenBy { it.number ?: Double.MAX_VALUE }
+                .thenBy { it.index }
+        } else {
+            compareBy<IndexedChapter> { it.number ?: Double.MAX_VALUE }
+                .thenBy { it.volume ?: Double.MAX_VALUE }
+                .thenBy { it.index }
+        }
+        return keyed.sortedWith(comparator).map { it.chapter }
     }
     val first = chapterSortKey(first())
     val last = chapterSortKey(last())
     if (first != null && last != null && first > last) return asReversed()
     return this
+}
+
+/**
+ * True when chapter numbers restart or overlap across volumes (e.g. Vol. 1 Ch. 1..10 & Vol. 2 Ch. 1..10,
+ * or two teams putting Ch. 108 in Vol. 1 vs Vol. 2). Otherwise chapter numbers increase strictly
+ * across volumes, so sorting by (number, volume) keeps uncollected or linked chapters without a
+ * volume in their proper chapter position.
+ */
+private fun volumesOverlapOrReset(keyed: List<IndexedChapter>): Boolean {
+    val byVolume = sortedMapOf<Double, Pair<Double, Double>>()
+    for (item in keyed) {
+        val v = item.volume ?: continue
+        val n = item.number ?: continue
+        val prev = byVolume[v]
+        byVolume[v] = if (prev == null) n to n else minOf(prev.first, n) to maxOf(prev.second, n)
+    }
+    if (byVolume.size < 2) return false
+    var prevMax = Double.NEGATIVE_INFINITY
+    for ((_, range) in byVolume) {
+        if (range.first <= prevMax) return true
+        prevMax = range.second
+    }
+    return false
 }
 
 /** The text of one novel chapter as HTML. */

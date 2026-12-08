@@ -50,4 +50,48 @@ class ChapterListTest {
         assertEquals(listOf("2a"), nextUnread(list, read, 1).map { it.id })
         assertEquals(listOf("2a", "3a"), nextUnread(list, read, null).map { it.id })
     }
+
+    @Test
+    fun selectingTeamFiltersStrictlyToThatTeam() {
+        // Team B only has chapters 2 and 3; selecting B must not pull in Team A's chapter 1.
+        assertEquals(listOf("3b", "2b"), view(ChapterListOptions(branch = "B")))
+        // Also holds when teams use different volume numbers for the same chapter numbers.
+        val mixed = listOf(
+            Chapter(id = "v2c108", title = "Vol. 2 Ch. 108", url = "1", number = "108", volume = "2", branchId = "B", branchName = "NORIAL"),
+            Chapter(id = "v1c108", title = "Vol. 1 Ch. 108", url = "2", number = "108", volume = "1", branchId = "A", branchName = "SRS"),
+            Chapter(id = "v1c107", title = "Vol. 1 Ch. 107", url = "3", number = "107", volume = "1", branchId = "A", branchName = "SRS"),
+        )
+        val onlyB = chapterListView(mixed, ChapterListOptions(branch = "B"), ChapterReadState(mixed, emptySet()), emptySet(), emptySet())
+        assertEquals(listOf("v2c108"), onlyB.map { it.id })
+    }
+
+    @Test
+    fun missingSavedBranchFallsBackToDeduped() {
+        assertEquals(listOf("3a", "2a", "1a"), view(ChapterListOptions(branch = "removed")))
+    }
+
+    @Test
+    fun groupChaptersMergesCopiesWithConsistentBranchOrder() {
+        val desc = chapterListView(
+            chapters,
+            ChapterListOptions(ascending = false, showDuplicates = true),
+            ChapterReadState(chapters, emptySet()),
+            emptySet(),
+            emptySet(),
+        )
+        val branchOrder = mapOf("A" to 0, "B" to 1)
+        val groups = groupChapters(desc, branchOrder)
+        assertEquals(listOf("v1#c3", "v1#c2", "v1#c1"), groups.map { it.key })
+        assertEquals(listOf("3a", "3b"), groups[0].chapters.map { it.id })
+        assertEquals(listOf("2a", "2b"), groups[1].chapters.map { it.id })
+        assertEquals(listOf("1a"), groups[2].chapters.map { it.id })
+    }
+
+    @Test
+    fun chapterSubtitleStripsHeaderPrefix() {
+        assertEquals("Кровавое Стихийное Бедствие", chapterSubtitle("Vol. 1 Ch. 108 Кровавое Стихийное Бедствие", "Vol. 1 Ch. 108"))
+        assertEquals("Intro", chapterSubtitle("Vol. 1 Ch. 1 - Intro", "Vol. 1 Ch. 1"))
+        assertEquals(null, chapterSubtitle("Vol. 1 Ch. 108", "Vol. 1 Ch. 108"))
+        assertEquals("Prologue", chapterSubtitle("Prologue", "Vol. 1 Ch. 0"))
+    }
 }
