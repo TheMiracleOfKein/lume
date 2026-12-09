@@ -1,6 +1,7 @@
 package com.lume.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,8 +54,11 @@ internal fun NovelTextList(
     spoken: SpokenRange? = null,
     /** Collects each block's text layout, for finding the word under a long press. */
     layouts: NovelTextLayouts? = null,
+    /** Called when an inline illustration is tapped (image src). */
+    onImageClick: ((String) -> Unit)? = null,
 ) {
-    val body = novelBodyStyle(settings, palette)
+    val fontFamily = novelFontFamily(settings)
+    val body = novelBodyStyle(settings, palette, fontFamily)
     val spokenColor = spokenColor(palette)
     LazyColumn(
         state = listState,
@@ -76,7 +80,7 @@ internal fun NovelTextList(
                         .padding(start = settings.sideMargin.dp, end = settings.sideMargin.dp, top = 28.dp, bottom = 20.dp)
                         .semantics { heading() },
                 )
-                is NovelItem.Block -> NovelBlockView(item.block, settings, palette, body, item.key, layouts) {
+                is NovelItem.Block -> NovelBlockView(item.block, settings, palette, body, item.key, layouts, onImageClick) {
                     it.withSpoken(spoken, item.chapterId, item.index, spokenColor)
                 }
             }
@@ -85,9 +89,13 @@ internal fun NovelTextList(
 }
 
 /** The body text style of both reading modes. */
-internal fun novelBodyStyle(settings: NovelReaderSettings, palette: NovelPalette) = TextStyle(
+internal fun novelBodyStyle(
+    settings: NovelReaderSettings,
+    palette: NovelPalette,
+    fontFamily: androidx.compose.ui.text.font.FontFamily = settings.font.family(),
+) = TextStyle(
     color = palette.text,
-    fontFamily = settings.font.family(),
+    fontFamily = fontFamily,
     fontSize = settings.fontSize.sp,
     lineHeight = (settings.fontSize * settings.lineHeight).sp,
     textAlign = if (settings.justify) TextAlign.Justify else TextAlign.Start,
@@ -108,6 +116,7 @@ private fun NovelBlockView(
     body: TextStyle,
     key: String,
     layouts: NovelTextLayouts?,
+    onImageClick: ((String) -> Unit)?,
     marked: (AnnotatedString) -> AnnotatedString,
 ) {
     val side = settings.sideMargin.dp
@@ -146,7 +155,10 @@ private fun NovelBlockView(
             model = block.src,
             contentDescription = stringResource(R.string.novel_illustration),
             contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth().padding(bottom = after),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = after)
+                .then(if (onImageClick != null) Modifier.clickable { onImageClick(block.src) } else Modifier),
         )
         NovelBlock.Divider -> {
             val label = stringResource(R.string.novel_scene_break)

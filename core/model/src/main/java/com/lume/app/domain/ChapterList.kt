@@ -120,3 +120,89 @@ fun nextUnread(chapters: List<Chapter>, read: ChapterReadState, count: Int?): Li
     val unread = ordered.drop(lastRead + 1).filterNot { read.isRead(it) }
     return if (count == null) unread else unread.take(count)
 }
+
+/**
+ * Index in [groups] of the last chapter read, for scrolling the chapter list into view on open.
+ * Prefers [currentChapterId] (or another translation copy sharing its [dedupeKey]), falling back
+ * to the furthest read chapter in reading order. Returns null when no read chapter is shown.
+ */
+fun lastReadGroupIndex(
+    groups: List<ChapterGroup>,
+    allChapters: List<Chapter>,
+    currentChapterId: String?,
+    read: ChapterReadState,
+    ascending: Boolean,
+): Int? {
+    if (groups.isEmpty()) return null
+    if (currentChapterId != null) {
+        val exact = groups.indexOfFirst { g -> g.chapters.any { it.id == currentChapterId } }
+        if (exact >= 0) return exact
+        val currentKey = allChapters.firstOrNull { it.id == currentChapterId }?.let(::dedupeKey)
+        if (currentKey != null) {
+            val sameChapter = groups.indexOfFirst { g -> g.chapters.any { dedupeKey(it) == currentKey } }
+            if (sameChapter >= 0) return sameChapter
+        }
+    }
+    val fallback = if (ascending) {
+        groups.indexOfLast { g -> g.chapters.any { read.isRead(it) } }
+    } else {
+        groups.indexOfFirst { g -> g.chapters.any { read.isRead(it) } }
+    }
+    return fallback.takeIf { it >= 0 }
+}
+
+/** Filters [chapters] by a user search query against title, chapter number, volume, or team name. */
+fun filterChaptersByQuery(chapters: List<Chapter>, query: String): List<Chapter> {
+    val q = query.trim()
+    if (q.isEmpty()) return chapters
+    return chapters.filter { ch ->
+        ch.title.contains(q, ignoreCase = true) ||
+            ch.number?.contains(q, ignoreCase = true) == true ||
+            ch.volume?.contains(q, ignoreCase = true) == true ||
+            ch.branchName?.contains(q, ignoreCase = true) == true
+    }
+}
+
+/** A contiguous run of chapter groups belonging to the same [volume] (null = uncollected). */
+data class ChapterVolumeSection(
+    val volume: String?,
+    val groups: List<ChapterGroup>,
+)
+
+/**
+ * Splits [groups] into contiguous volume sections when at least two distinct non-blank volumes
+ * are present. Returns null when the list has fewer than two volumes (no section headers needed).
+ */
+fun chapterVolumeSections(groups: List<ChapterGroup>): List<ChapterVolumeSection>? {
+    if (groups.isEmpty()) return null
+    val distinctVolumes = groups.mapNotNull { g ->
+        g.chapters.firstOrNull()?.volume?.trim()?.takeIf { it.isNotEmpty() }
+    }.distinct()
+    if (distinctVolumes.size < 2) return null
+
+    val sections = ArrayList<ChapterVolumeSection>()
+    var currentVol: String? = groups.first().chapters.firstOrNull()?.volume?.trim()?.takeIf { it.isNotEmpty() }
+    var bucket = ArrayList<ChapterGroup>()
+    for (g in groups) {
+        val vol = g.chapters.firstOrNull()?.volume?.trim()?.takeIf { it.isNotEmpty() }
+        if (vol != currentVol && bucket.isNotEmpty()) {
+            sections += ChapterVolumeSection(currentVol, bucket)
+            bucket = ArrayList()
+            currentVol = vol
+        }
+        bucket += g
+    }
+    if (bucket.isNotEmpty()) sections += ChapterVolumeSection(currentVol, bucket)
+    return sections
+}
+
+/** Short label for the fast-scroll bubble (e.g. "Vol. 2 · Ch. 14", "Ch. 142", or truncated title). */
+fun chapterFastScrollLabel(chapter: Chapter): String {
+    val vol = chapter.volume?.trim()?.takeIf { it.isNotEmpty() }
+    val num = chapter.number?.trim()?.takeIf { it.isNotEmpty() }
+    return when {
+        vol != null && num != null -> "V$vol · #$num"
+        num != null -> "#$num"
+        else -> chapter.title.trim().take(20)
+    }
+}

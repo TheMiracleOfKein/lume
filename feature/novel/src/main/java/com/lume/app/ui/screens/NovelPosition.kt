@@ -117,3 +117,59 @@ fun chapterPercent(block: Int, fraction: Float, count: Int): Int {
     if (count <= 0) return 0
     return (((block + fraction) / count) * 100f).toInt().coerceIn(0, 100)
 }
+
+/** Word count of a single [NovelBlock] (0 for images and scene-break dividers). */
+fun blockWordCount(block: NovelBlock): Int {
+    val spans = when (block) {
+        is NovelBlock.Paragraph -> block.spans
+        is NovelBlock.Heading -> block.spans
+        is NovelBlock.Image, NovelBlock.Divider -> return 0
+    }
+    var words = 0
+    var inWord = false
+    for (span in spans) {
+        for (ch in span.text) {
+            if (ch.isWhitespace()) {
+                inWord = false
+            } else if (!inWord) {
+                words++
+                inWord = true
+            }
+        }
+    }
+    return words
+}
+
+/**
+ * Estimated minutes left in a chapter from [currentBlock] + [fraction], at [wordsPerMinute].
+ * Returns null when the chapter has no text words, or 0 when [atChapterEnd] is true.
+ */
+fun remainingReadingMinutes(
+    blocks: List<NovelBlock>,
+    currentBlock: Int,
+    fraction: Float,
+    atChapterEnd: Boolean,
+    wordsPerMinute: Int = 230,
+): Int? {
+    if (blocks.isEmpty() || wordsPerMinute <= 0) return null
+    var totalWords = 0
+    var remaining = 0f
+    val clampedBlock = currentBlock.coerceIn(0, blocks.lastIndex)
+    val clampedFrac = fraction.coerceIn(0f, 1f)
+    for (i in blocks.indices) {
+        val w = blockWordCount(blocks[i])
+        totalWords += w
+        if (i == clampedBlock) remaining += w * (1f - clampedFrac)
+        else if (i > clampedBlock) remaining += w
+    }
+    if (totalWords == 0) return null
+    if (atChapterEnd || remaining <= 1f) return 0
+    return kotlin.math.ceil(remaining / wordsPerMinute).toInt().coerceAtLeast(1)
+}
+
+/** Overall progress through a book of [chapterCount] chapters, 0..100, or null if single-chapter. */
+fun bookProgressPercent(chapterIndex: Int, chapterCount: Int, chapterPercent: Int): Int? {
+    if (chapterCount <= 1 || chapterIndex !in 0 until chapterCount) return null
+    val chFrac = chapterPercent.coerceIn(0, 100) / 100f
+    return (((chapterIndex + chFrac) / chapterCount) * 100f).toInt().coerceIn(0, 100)
+}

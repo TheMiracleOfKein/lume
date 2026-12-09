@@ -1,10 +1,22 @@
 package com.lume.app.data.prefs
 
 /** The typeface family of the text reader. */
-enum class NovelFont { Serif, Sans }
+enum class NovelFont { Serif, Sans, Mono, System }
 
 /** The reader's colours; [App] follows the app theme, the rest are fixed. */
 enum class NovelTheme { App, Light, Sepia, Dark, Black }
+
+/** One-tap lighting presets combining theme, brightness, extra dim and warm filter. */
+enum class NovelReadingPreset(
+    val theme: NovelTheme,
+    val brightness: Float,
+    val dim: Float,
+    val warmFilter: Boolean,
+) {
+    Day(theme = NovelTheme.Light, brightness = NovelReaderSettings.BRIGHTNESS_SYSTEM, dim = 0f, warmFilter = false),
+    Night(theme = NovelTheme.Dark, brightness = NovelReaderSettings.BRIGHTNESS_SYSTEM, dim = 0f, warmFilter = false),
+    Bedtime(theme = NovelTheme.Black, brightness = 0.15f, dim = 0.35f, warmFilter = true),
+}
 
 /**
  * How the novel reader lays out text. Every value is kept inside its range by [clamped], so a
@@ -48,6 +60,8 @@ data class NovelReaderSettings(
     val dim: Float = 0f,
     /** Less blue light: the whole reader is tinted warm. */
     val warmFilter: Boolean = false,
+    /** Imported custom font filename in `filesDir/novel_fonts/`, or null for a built-in [font]. */
+    val customFont: String? = null,
 ) {
     fun clamped(): NovelReaderSettings = copy(
         fontSize = fontSize.coerceIn(FONT_SIZE_RANGE),
@@ -60,6 +74,17 @@ data class NovelReaderSettings(
         orientation = orientation.coerceIn(ReaderSettings.ORIENTATION_AUTO, ReaderSettings.ORIENTATION_LANDSCAPE),
         dim = if (dim.isNaN()) 0f else dim.coerceIn(0f, AppPreferences.MAX_DIM),
     )
+
+    fun applyPreset(preset: NovelReadingPreset): NovelReaderSettings = copy(
+        theme = preset.theme,
+        brightness = preset.brightness,
+        dim = preset.dim,
+        warmFilter = preset.warmFilter,
+    ).clamped()
+
+    fun matchingPreset(): NovelReadingPreset? = NovelReadingPreset.entries.firstOrNull {
+        theme == it.theme && warmFilter == it.warmFilter && kotlin.math.abs(dim - it.dim) < 0.02f
+    }
 
     companion object {
         val FONT_SIZE_RANGE = 14..28

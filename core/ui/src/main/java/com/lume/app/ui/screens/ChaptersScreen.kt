@@ -3,10 +3,13 @@ package com.lume.app.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -18,9 +21,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -32,8 +37,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,9 +54,13 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RemoveDone
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
@@ -65,25 +77,37 @@ import androidx.compose.material3.IconButton
 import com.lume.app.ui.components.ConfirmDialog
 import com.lume.app.ui.components.LumeBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -101,9 +125,15 @@ import com.lume.app.domain.ChapterListOptions
 import com.lume.app.domain.ChapterReadState
 import com.lume.app.domain.LinkedChapterId
 import com.lume.app.domain.chapterBranches
+import com.lume.app.domain.chapterFastScrollLabel
 import com.lume.app.domain.chapterListView
 import com.lume.app.domain.chapterSubtitle
+import com.lume.app.domain.chapterVolumeSections
+import com.lume.app.domain.filterChaptersByQuery
 import com.lume.app.domain.groupChapters
+import com.lume.app.domain.lastReadGroupIndex
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.lume.app.ui.components.AnimatedLoadState
 import com.lume.app.ui.components.TooltipIconButton
 import com.lume.app.ui.components.ErrorRetryBox
@@ -129,16 +159,24 @@ fun ChaptersScreen(
     val vm: ChaptersViewModel = viewModel { ChaptersViewModel(container, sourceId, titleId) }
     val canDownload = DownloadQueue.canDownload(sourceId, container.titles.kindOf(sourceId))
     val chapters = vm.chapters
-    val readIds by vm.readIds.collectAsState()
+    val meta by vm.meta.collectAsState()
+    val readIds = meta.readIds
+    val currentChapterId = meta.currentChapterId
+    val options = meta.options
     val downloadedIds by vm.downloadedIds.collectAsState()
     val bookmarkedIds by vm.bookmarkedIds.collectAsState()
-    val currentChapterId by vm.currentChapterId.collectAsState()
     val partialProgress by vm.partialProgress.collectAsState()
-    val options by vm.options.collectAsState()
     val queueItems by container.downloadQueue.items.collectAsState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var downloadMenu by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var collapsedVolumes by rememberSaveable(sourceId, titleId) { mutableStateOf(emptyList<String>()) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var didInitialScroll by rememberSaveable(sourceId, titleId) { mutableStateOf(false) }
+    var lastScrolledChapterId by rememberSaveable(sourceId, titleId) { mutableStateOf<String?>(null) }
 
     val readState = remember(chapters, readIds) { ChapterReadState(chapters, readIds) }
     val branches = remember(chapters) { chapterBranches(chapters) }
@@ -148,8 +186,9 @@ fun ChaptersScreen(
         if (!multiSource) emptyMap() else chapters.map { LinkedChapterId.sourceOf(it.id, sourceId) }.distinct()
             .associateWith { container.sources.sourceById(it)?.manifest?.name ?: it }
     }
-    val displayed = remember(chapters, options, readState, downloadedIds, bookmarkedIds) {
-        chapterListView(chapters, options, readState, downloadedIds, bookmarkedIds)
+    val displayed = remember(chapters, options, readState, downloadedIds, bookmarkedIds, searchQuery) {
+        val base = chapterListView(chapters, options, readState, downloadedIds, bookmarkedIds)
+        filterChaptersByQuery(base, searchQuery)
     }
     val branchOrder = remember(branches) {
         branches.withIndex().associate { (i, b) -> b.id to i }
@@ -158,14 +197,54 @@ fun ChaptersScreen(
         if (options.showDuplicates) groupChapters(displayed, branchOrder)
         else displayed.map { ChapterGroup(it.id, listOf(it)) }
     }
+    val volumeSections = remember(groups) { chapterVolumeSections(groups) }
+    val entries = remember(groups, volumeSections, collapsedVolumes) {
+        buildChapterEntries(groups, volumeSections, collapsedVolumes.toSet())
+    }
     val visualOrder = remember(groups) { groups.flatMap { it.chapters } }
     val queueByChapter = remember(queueItems, sourceId, titleId) {
         queueItems
             .filter { it.sourceId == sourceId && it.titleId == titleId }
             .associateBy { it.chapterId }
     }
+    val hasHeader = branches.isNotEmpty() || multiSource
+    val headerOffset = if (hasHeader) 1 else 0
+    val listVisible = !vm.loading && vm.error == null && chapters.isNotEmpty()
 
-    BackHandler(enabled = vm.selecting) { vm.clearSelection() }
+    val lastReadGroupIdx = remember(groups, chapters, currentChapterId, readState, options.ascending) {
+        lastReadGroupIndex(groups, chapters, currentChapterId, readState, options.ascending)
+    }
+    val lastReadLazyIndex = remember(entries, lastReadGroupIdx, headerOffset) {
+        if (lastReadGroupIdx == null) null
+        else entries.indexOfFirst { it is ChapterListEntry.Group && it.groupIndex == lastReadGroupIdx }
+            .takeIf { it >= 0 }
+            ?.let { it + headerOffset }
+    }
+    val isLastReadVisible by remember(listState, lastReadLazyIndex) {
+        derivedStateOf {
+            val target = lastReadLazyIndex ?: return@derivedStateOf false
+            listState.layoutInfo.visibleItemsInfo.any { it.index == target }
+        }
+    }
+
+    LaunchedEffect(meta.loaded, listVisible, entries.isNotEmpty(), currentChapterId) {
+        if (!meta.loaded || !listVisible || entries.isEmpty()) return@LaunchedEffect
+        val shouldScroll = !didInitialScroll ||
+            (currentChapterId != null && currentChapterId != lastScrolledChapterId)
+        if (!shouldScroll) return@LaunchedEffect
+        didInitialScroll = true
+        lastScrolledChapterId = currentChapterId
+        if (lastReadLazyIndex != null) {
+            listState.scrollToItem((lastReadLazyIndex - 2).coerceAtLeast(0))
+        }
+    }
+
+    BackHandler(enabled = vm.selecting || searchOpen) {
+        if (vm.selecting) vm.clearSelection() else {
+            searchOpen = false
+            searchQuery = ""
+        }
+    }
 
     Scaffold(
         containerColor = AppColors.background,
@@ -173,17 +252,51 @@ fun ChaptersScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        if (vm.selecting) stringResource(R.string.chapters_selected, vm.selected.size)
-                        else stringResource(R.string.chapters_title),
-                        color = AppColors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (searchOpen && !vm.selecting) {
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = AppColors.textPrimary, fontSize = 16.sp),
+                            cursorBrush = SolidColor(AppColors.accent),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            stringResource(R.string.chapters_search_hint),
+                                            color = AppColors.textTertiary,
+                                            fontSize = 16.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    inner()
+                                }
+                            },
+                        )
+                    } else {
+                        Text(
+                            if (vm.selecting) stringResource(R.string.chapters_selected, vm.selected.size)
+                            else stringResource(R.string.chapters_title),
+                            color = AppColors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 },
                 navigationIcon = {
-                    if (vm.selecting || !embedded) {
-                        IconButton(onClick = { if (vm.selecting) vm.clearSelection() else nav.popBackStack() }) {
+                    if (vm.selecting || searchOpen || !embedded) {
+                        IconButton(onClick = {
+                            when {
+                                vm.selecting -> vm.clearSelection()
+                                searchOpen -> {
+                                    searchOpen = false
+                                    searchQuery = ""
+                                }
+                                else -> nav.popBackStack()
+                            }
+                        }) {
                             Icon(
                                 if (vm.selecting) Icons.Outlined.Close else Icons.AutoMirrored.Outlined.ArrowBack,
                                 stringResource(if (vm.selecting) R.string.action_close else R.string.cd_back),
@@ -197,7 +310,16 @@ fun ChaptersScreen(
                         IconButton(onClick = { vm.selectAll(visualOrder) }) {
                             Icon(Icons.Outlined.SelectAll, stringResource(R.string.cd_select_all), tint = AppColors.textPrimary)
                         }
+                    } else if (searchOpen) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Outlined.Close, stringResource(R.string.action_close), tint = AppColors.textPrimary)
+                            }
+                        }
                     } else {
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(Icons.Outlined.Search, stringResource(R.string.cd_search_chapters), tint = AppColors.textPrimary)
+                        }
                         if (canDownload) Box {
                             IconButton(onClick = { downloadMenu = true }) {
                                 Icon(Icons.Outlined.Download, stringResource(R.string.cd_download_menu), tint = AppColors.textPrimary)
@@ -267,80 +389,160 @@ fun ChaptersScreen(
                         onRetry = vm::refresh,
                         modifier = Modifier.padding(padding),
                     )
-                } else LazyColumn(
+                } else Box(
                     modifier = Modifier
                         .padding(padding)
                         .fillMaxSize()
                         .background(AppColors.background),
-                    // Fixed room for the overlaid selection bar, so the list never resizes.
-                    contentPadding = PaddingValues(bottom = 16.dp + SelectionBarHeight),
                 ) {
-                    if (branches.isNotEmpty() || multiSource) {
-                        item(key = "teams") {
-                            TeamChips(
-                                branches = branches,
-                                options = options,
-                                autoLabel = stringResource(if (branches.isEmpty()) R.string.chapters_source_auto else R.string.chapters_team_auto),
-                                onPrefer = vm::preferBranch,
-                                onShowAll = vm::showDuplicates,
-                            )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        // Fixed room for the overlaid selection bar, so the list never resizes.
+                        contentPadding = PaddingValues(bottom = 16.dp + SelectionBarHeight),
+                    ) {
+                        if (hasHeader) {
+                            item(key = "teams") {
+                                TeamChips(
+                                    branches = branches,
+                                    options = options,
+                                    autoLabel = stringResource(if (branches.isEmpty()) R.string.chapters_source_auto else R.string.chapters_team_auto),
+                                    onPrefer = vm::preferBranch,
+                                    onShowAll = vm::showDuplicates,
+                                )
+                            }
+                        }
+                        if (displayed.isEmpty()) {
+                            item(key = "empty") {
+                                Text(
+                                    stringResource(R.string.chapters_none_match),
+                                    color = AppColors.textSecondary,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(24.dp),
+                                )
+                            }
+                        }
+                        items(entries, key = { it.key }) { entry ->
+                            when (entry) {
+                                is ChapterListEntry.VolumeHeader -> VolumeSectionHeader(
+                                    volume = entry.volume,
+                                    count = entry.count,
+                                    collapsed = entry.collapsed,
+                                    onToggle = {
+                                        collapsedVolumes = if (entry.sectionKey in collapsedVolumes) {
+                                            collapsedVolumes - entry.sectionKey
+                                        } else {
+                                            collapsedVolumes + entry.sectionKey
+                                        }
+                                    },
+                                )
+                                is ChapterListEntry.Group -> {
+                                    val group = entry.group
+                                    if (group.chapters.size == 1) {
+                                        val chapter = group.chapters[0]
+                                        ChapterRow(
+                                            chapter = chapter,
+                                            showTeam = branches.isNotEmpty(),
+                                            sourceLabel = sourceNames[LinkedChapterId.sourceOf(chapter.id, sourceId)],
+                                            isRead = readState.isRead(chapter),
+                                            isCurrent = chapter.id == currentChapterId,
+                                            isDownloaded = chapter.id in downloadedIds,
+                                            queueItem = queueByChapter[chapter.id],
+                                            partial = partialProgress[chapter.id]?.let { it.pageIndex + 1 to it.pageCount },
+                                            selected = chapter.id in vm.selected,
+                                            selecting = vm.selecting,
+                                            onClick = {
+                                                if (vm.selecting) vm.toggle(chapter) else nav.openReader(sourceId, titleId, chapter.id)
+                                            },
+                                            onLongClick = { if (vm.selecting) vm.selectRange(chapter, visualOrder) else vm.toggle(chapter) },
+                                            canDownload = canDownload,
+                                            onDownload = { vm.enqueue(listOf(chapter)) },
+                                            onCancel = { vm.cancelDownload(chapter.id) },
+                                            modifier = fadingItem(),
+                                        )
+                                    } else {
+                                        ChapterGroupRow(
+                                            chapters = group.chapters,
+                                            sourceLabelOf = { sourceNames[LinkedChapterId.sourceOf(it.id, sourceId)] },
+                                            isRead = readState.isRead(group.chapters[0]),
+                                            currentChapterId = currentChapterId,
+                                            downloadedIds = downloadedIds,
+                                            queueByChapter = queueByChapter,
+                                            partialProgress = partialProgress,
+                                            selectedIds = vm.selected,
+                                            selecting = vm.selecting,
+                                            onClick = { chapter ->
+                                                if (vm.selecting) vm.toggle(chapter) else nav.openReader(sourceId, titleId, chapter.id)
+                                            },
+                                            onLongClick = { chapter ->
+                                                if (vm.selecting) vm.selectRange(chapter, visualOrder) else vm.toggle(chapter)
+                                            },
+                                            canDownload = canDownload,
+                                            onDownload = { chapter -> vm.enqueue(listOf(chapter)) },
+                                            onCancel = { chapter -> vm.cancelDownload(chapter.id) },
+                                            modifier = fadingItem(),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    if (displayed.isEmpty()) {
-                        item(key = "empty") {
-                            Text(
-                                stringResource(R.string.chapters_none_match),
-                                color = AppColors.textSecondary,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(24.dp),
-                            )
-                        }
+
+                    if (entries.size >= FAST_SCROLL_MIN_ITEMS) {
+                        val otherLabel = stringResource(R.string.chapters_volume_other)
+                        ChapterFastScroller(
+                            listState = listState,
+                            totalItems = entries.size + headerOffset,
+                            labelAt = { idx ->
+                                val entryIdx = (idx - headerOffset).coerceIn(0, entries.lastIndex)
+                                when (val e = entries[entryIdx]) {
+                                    is ChapterListEntry.VolumeHeader -> e.volume?.let { "V$it" } ?: otherLabel
+                                    is ChapterListEntry.Group -> chapterFastScrollLabel(e.group.chapters.first())
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
                     }
-                    items(groups, key = { it.key }) { group ->
-                        if (group.chapters.size == 1) {
-                            val chapter = group.chapters[0]
-                            ChapterRow(
-                                chapter = chapter,
-                                showTeam = branches.isNotEmpty(),
-                                sourceLabel = sourceNames[LinkedChapterId.sourceOf(chapter.id, sourceId)],
-                                isRead = readState.isRead(chapter),
-                                isCurrent = chapter.id == currentChapterId,
-                                isDownloaded = chapter.id in downloadedIds,
-                                queueItem = queueByChapter[chapter.id],
-                                partial = partialProgress[chapter.id]?.let { it.pageIndex + 1 to it.pageCount },
-                                selected = chapter.id in vm.selected,
-                                selecting = vm.selecting,
-                                onClick = {
-                                    if (vm.selecting) vm.toggle(chapter) else nav.openReader(sourceId, titleId, chapter.id)
-                                },
-                                onLongClick = { if (vm.selecting) vm.selectRange(chapter, visualOrder) else vm.toggle(chapter) },
-                                canDownload = canDownload,
-                                onDownload = { vm.enqueue(listOf(chapter)) },
-                                onCancel = { vm.cancelDownload(chapter.id) },
-                                modifier = fadingItem(),
-                            )
-                        } else {
-                            ChapterGroupRow(
-                                chapters = group.chapters,
-                                sourceLabelOf = { sourceNames[LinkedChapterId.sourceOf(it.id, sourceId)] },
-                                isRead = readState.isRead(group.chapters[0]),
-                                currentChapterId = currentChapterId,
-                                downloadedIds = downloadedIds,
-                                queueByChapter = queueByChapter,
-                                partialProgress = partialProgress,
-                                selectedIds = vm.selected,
-                                selecting = vm.selecting,
-                                onClick = { chapter ->
-                                    if (vm.selecting) vm.toggle(chapter) else nav.openReader(sourceId, titleId, chapter.id)
-                                },
-                                onLongClick = { chapter ->
-                                    if (vm.selecting) vm.selectRange(chapter, visualOrder) else vm.toggle(chapter)
-                                },
-                                canDownload = canDownload,
-                                onDownload = { chapter -> vm.enqueue(listOf(chapter)) },
-                                onCancel = { chapter -> vm.cancelDownload(chapter.id) },
-                                modifier = fadingItem(),
-                            )
+
+                    AnimatedVisibility(
+                        visible = lastReadGroupIdx != null && !isLastReadVisible && !vm.selecting,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 24.dp, bottom = 16.dp),
+                    ) {
+                        Surface(
+                            onClick = {
+                                if (collapsedVolumes.isNotEmpty()) collapsedVolumes = emptyList()
+                                val targetIdx = lastReadLazyIndex
+                                    ?: (lastReadGroupIdx?.let { it + headerOffset } ?: 0)
+                                scope.launch {
+                                    listState.animateScrollToItem((targetIdx - 2).coerceAtLeast(0))
+                                }
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            color = AppColors.cardHigh,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.MyLocation,
+                                    contentDescription = stringResource(R.string.cd_jump_current),
+                                    tint = AppColors.accentText,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    stringResource(R.string.chapters_jump_current),
+                                    color = AppColors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
                         }
                     }
                 }
@@ -781,4 +983,184 @@ private fun chapterFilterLabel(bit: Int): Int = when (bit) {
     ChapterFilter.READ -> R.string.chapters_filter_read
     ChapterFilter.DOWNLOADED -> R.string.library_filter_downloaded
     else -> R.string.chapters_filter_bookmarked
+}
+
+private const val FAST_SCROLL_MIN_ITEMS = 30
+
+private sealed interface ChapterListEntry {
+    val key: String
+    data class VolumeHeader(
+        val volume: String?,
+        val count: Int,
+        val collapsed: Boolean,
+        val sectionKey: String,
+    ) : ChapterListEntry {
+        override val key: String = "vol:$sectionKey"
+    }
+
+    data class Group(
+        val group: ChapterGroup,
+        val groupIndex: Int,
+    ) : ChapterListEntry {
+        override val key: String = group.key
+    }
+}
+
+private fun buildChapterEntries(
+    groups: List<ChapterGroup>,
+    sections: List<com.lume.app.domain.ChapterVolumeSection>?,
+    collapsed: Set<String>,
+): List<ChapterListEntry> {
+    if (sections == null) {
+        return groups.mapIndexed { i, g -> ChapterListEntry.Group(g, i) }
+    }
+    val out = ArrayList<ChapterListEntry>(groups.size + sections.size)
+    var groupIdx = 0
+    sections.forEachIndexed { sIdx, section ->
+        val sectionKey = "${section.volume ?: "other"}:$sIdx"
+        val isCollapsed = sectionKey in collapsed
+        out += ChapterListEntry.VolumeHeader(section.volume, section.groups.size, isCollapsed, sectionKey)
+        for (g in section.groups) {
+            if (!isCollapsed) out += ChapterListEntry.Group(g, groupIdx)
+            groupIdx++
+        }
+    }
+    return out
+}
+
+@Composable
+private fun VolumeSectionHeader(
+    volume: String?,
+    count: Int,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+) {
+    val label = volume?.let { stringResource(R.string.chapter_volume, it) }
+        ?: stringResource(R.string.chapters_volume_other)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .background(AppColors.surface)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = AppColors.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = count.toString(),
+            color = AppColors.textSecondary,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(AppColors.card)
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = if (collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+            contentDescription = null,
+            tint = AppColors.textSecondary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun ChapterFastScroller(
+    listState: LazyListState,
+    totalItems: Int,
+    labelAt: (Int) -> String,
+    modifier: Modifier = Modifier,
+) {
+    if (totalItems <= 1) return
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var trackHeightPx by remember { mutableIntStateOf(1) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val scrollFraction by remember(listState, totalItems) {
+        derivedStateOf {
+            val maxFirst = (totalItems - listState.layoutInfo.visibleItemsInfo.size).coerceAtLeast(1)
+            (listState.firstVisibleItemIndex.toFloat() / maxFirst).coerceIn(0f, 1f)
+        }
+    }
+    val fraction = if (dragging) dragFraction else scrollFraction
+    val thumbHeightDp = 44.dp
+    val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
+    val travelPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+    val thumbOffsetY = (fraction * travelPx).roundToInt()
+    val currentIndex = (fraction * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(vertical = 8.dp)
+            .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) },
+    ) {
+        if (dragging) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = AppColors.cardHigh,
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset { IntOffset(-with(density) { 30.dp.roundToPx() }, thumbOffsetY) },
+            ) {
+                Text(
+                    text = labelAt(currentIndex),
+                    color = AppColors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxHeight()
+                .width(24.dp)
+                .pointerInput(totalItems, trackHeightPx) {
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            dragging = true
+                            val f = ((offset.y - thumbHeightPx / 2f) / travelPx).coerceIn(0f, 1f)
+                            dragFraction = f
+                            val idx = (f * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
+                            scope.launch { listState.scrollToItem(idx) }
+                        },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false },
+                        onVerticalDrag = { change, _ ->
+                            change.consume()
+                            val f = ((change.position.y - thumbHeightPx / 2f) / travelPx).coerceIn(0f, 1f)
+                            dragFraction = f
+                            val idx = (f * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
+                            scope.launch { listState.scrollToItem(idx) }
+                        },
+                    )
+                },
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 4.dp)
+                    .offset { IntOffset(0, thumbOffsetY) }
+                    .width(if (dragging) 6.dp else 4.dp)
+                    .height(thumbHeightDp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (dragging) AppColors.accent else AppColors.textTertiary.copy(alpha = 0.55f)),
+            )
+        }
+    }
 }

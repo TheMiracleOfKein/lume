@@ -93,6 +93,8 @@ fun novelPalette(theme: NovelTheme): NovelPalette = when (theme) {
 fun NovelFont.family(): FontFamily = when (this) {
     NovelFont.Serif -> FontFamily.Serif
     NovelFont.Sans -> FontFamily.SansSerif
+    NovelFont.Mono -> FontFamily.Monospace
+    NovelFont.System -> FontFamily.Default
 }
 
 /** The styled text of a block: bold and italic runs become span styles. */

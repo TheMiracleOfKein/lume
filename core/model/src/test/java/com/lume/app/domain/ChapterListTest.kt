@@ -94,4 +94,88 @@ class ChapterListTest {
         assertEquals(null, chapterSubtitle("Vol. 1 Ch. 108", "Vol. 1 Ch. 108"))
         assertEquals("Prologue", chapterSubtitle("Prologue", "Vol. 1 Ch. 0"))
     }
+
+    @Test
+    fun lastReadGroupIndexPrefersCurrentChapterAndMatchesOtherTeam() {
+        val descGroups = chapterListView(
+            chapters,
+            ChapterListOptions(ascending = false),
+            ChapterReadState(chapters, setOf("1a", "2a")),
+            emptySet(),
+            emptySet(),
+        ).map { ChapterGroup(it.id, listOf(it)) } // ["3a", "2a", "1a"]
+
+        assertEquals(
+            1,
+            lastReadGroupIndex(descGroups, chapters, currentChapterId = "2a", ChapterReadState(chapters, setOf("1a")), ascending = false),
+        )
+        // Current chapter is team B's copy ("2b"), list shows team A's copy ("2a").
+        assertEquals(
+            1,
+            lastReadGroupIndex(descGroups, chapters, currentChapterId = "2b", ChapterReadState(chapters, emptySet()), ascending = false),
+        )
+    }
+
+    @Test
+    fun lastReadGroupIndexFallsBackToFurthestReadInReadingOrder() {
+        val read = ChapterReadState(chapters, setOf("1a", "2a"))
+        val descGroups = chapterListView(chapters, ChapterListOptions(ascending = false), read, emptySet(), emptySet())
+            .map { ChapterGroup(it.id, listOf(it)) } // ["3a", "2a", "1a"]
+        val ascGroups = chapterListView(chapters, ChapterListOptions(ascending = true), read, emptySet(), emptySet())
+            .map { ChapterGroup(it.id, listOf(it)) } // ["1a", "2a", "3a"]
+
+        assertEquals(1, lastReadGroupIndex(descGroups, chapters, currentChapterId = null, read, ascending = false))
+        assertEquals(1, lastReadGroupIndex(ascGroups, chapters, currentChapterId = null, read, ascending = true))
+        assertEquals(null, lastReadGroupIndex(descGroups, chapters, currentChapterId = null, ChapterReadState(chapters, emptySet()), ascending = false))
+    }
+
+    @Test
+    fun lastReadGroupIndexMatchesGroupedTranslations() {
+        val desc = chapterListView(
+            chapters,
+            ChapterListOptions(ascending = false, showDuplicates = true),
+            ChapterReadState(chapters, emptySet()),
+            emptySet(),
+            emptySet(),
+        )
+        val groups = groupChapters(desc, mapOf("A" to 0, "B" to 1)) // [3, 2, 1]
+        assertEquals(1, lastReadGroupIndex(groups, chapters, currentChapterId = "2b", ChapterReadState(chapters, emptySet()), ascending = false))
+    }
+
+    @Test
+    fun filterChaptersByQueryMatchesTitleNumberVolumeAndTeam() {
+        val list = listOf(
+            Chapter(id = "1", title = "Prologue", url = "1", number = "0", volume = "1", branchName = "Alpha"),
+            Chapter(id = "2", title = "The Awakening", url = "2", number = "12", volume = "2", branchName = "Beta"),
+        )
+        assertEquals(listOf("1", "2"), filterChaptersByQuery(list, "   ").map { it.id })
+        assertEquals(listOf("2"), filterChaptersByQuery(list, "awaken").map { it.id })
+        assertEquals(listOf("2"), filterChaptersByQuery(list, "12").map { it.id })
+        assertEquals(listOf("1"), filterChaptersByQuery(list, "alpha").map { it.id })
+    }
+
+    @Test
+    fun chapterVolumeSectionsSplitsOnlyWhenMultipleVolumesExist() {
+        val singleVol = listOf(
+            ChapterGroup("1", listOf(ch("1", "1"))),
+            ChapterGroup("2", listOf(ch("2", "2"))),
+        )
+        assertEquals(null, chapterVolumeSections(singleVol))
+
+        val multiVol = listOf(
+            ChapterGroup("v2c1", listOf(Chapter("v2c1", "V2C1", "1", number = "1", volume = "2"))),
+            ChapterGroup("v1c2", listOf(Chapter("v1c2", "V1C2", "2", number = "2", volume = "1"))),
+            ChapterGroup("v1c1", listOf(Chapter("v1c1", "V1C1", "3", number = "1", volume = "1"))),
+        )
+        val sections = chapterVolumeSections(multiVol)!!
+        assertEquals(listOf("2", "1"), sections.map { it.volume })
+        assertEquals(listOf(1, 2), sections.map { it.groups.size })
+    }
+
+    @Test
+    fun chapterFastScrollLabelFormatsVolumeAndNumber() {
+        assertEquals("V2 · #14", chapterFastScrollLabel(Chapter("1", "Title", "u", number = "14", volume = "2")))
+        assertEquals("#42", chapterFastScrollLabel(Chapter("2", "Title", "u", number = "42", volume = null)))
+        assertEquals("Prologue", chapterFastScrollLabel(Chapter("3", "Prologue", "u", number = null, volume = null)))
+    }
 }
