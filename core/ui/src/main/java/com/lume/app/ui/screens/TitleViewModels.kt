@@ -763,11 +763,28 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
     }
 }
 
+/** Read state, progress and per-title list options loaded together so initial scroll waits for Room. */
+internal data class ChaptersMeta(
+    val readIds: Set<String> = emptySet(),
+    val currentChapterId: String? = null,
+    val options: ChapterListOptions = ChapterListOptions(),
+    val loaded: Boolean = false,
+)
+
 class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : TitleBackedViewModel(app, sourceId, titleId) {
-    val readIds: StateFlow<Set<String>> =
-        dao.observeReadChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
-    val currentChapterId: StateFlow<String?> =
-        dao.observeProgress(sourceId, titleId).map { it?.chapterId }.state(null)
+    internal val meta: StateFlow<ChaptersMeta> = combine(
+        dao.observeReadChapterIds(sourceId, titleId),
+        dao.observeProgress(sourceId, titleId),
+        dao.observeTitlePrefs(sourceId, titleId),
+    ) { read, progress, prefs ->
+        ChaptersMeta(
+            readIds = read.toSet(),
+            currentChapterId = progress?.chapterId,
+            options = if (prefs == null) ChapterListOptions()
+            else ChapterListOptions(prefs.chapterFilter, prefs.chapterSortAsc, prefs.branch, prefs.showDuplicates),
+            loaded = true,
+        )
+    }.state(ChaptersMeta())
 
     /** Chapters started but not finished, for the "p. 12 / 40" hint. */
     val partialProgress: StateFlow<Map<String, ChapterProgressEntity>> =
@@ -787,14 +804,6 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
     val bookmarkedIds: StateFlow<Set<String>> =
         dao.observePageBookmarkChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
 
-    /** Filters, sort and team, saved per title. */
-    val options: StateFlow<ChapterListOptions> = dao.observeTitlePrefs(sourceId, titleId)
-        .map { p ->
-            if (p == null) ChapterListOptions()
-            else ChapterListOptions(p.chapterFilter, p.chapterSortAsc, p.branch, p.showDuplicates)
-        }
-        .state(ChapterListOptions())
-
     init {
         // Back online after a failed first load: try again without a tap.
         viewModelScope.launch {
@@ -804,7 +813,7 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
 
     private fun updateOptions(transform: (ChapterListOptions) -> ChapterListOptions) {
         viewModelScope.launch {
-            val next = transform(options.value)
+            val next = transform(meta.value.options)
             val base = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
             dao.upsertTitlePrefs(
                 base.copy(
@@ -885,7 +894,7 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
 
     /** The next [count] unread chapters (null = all unread), as the list shows them. */
     fun downloadNext(count: Int?, shown: List<Chapter>) {
-        val read = ChapterReadState(chapters, readIds.value)
+        val read = ChapterReadState(chapters, meta.value.readIds)
         enqueue(nextUnread(shown, read, count))
     }
 
