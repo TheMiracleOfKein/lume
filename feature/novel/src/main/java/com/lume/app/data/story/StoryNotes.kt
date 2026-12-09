@@ -157,7 +157,11 @@ internal fun notesInstructions(langName: String, summary: String): String =
         "\"aliases\": other forms in the text, \"kind\": character, group, item, or place, " +
         "\"prominence\": 3 (central/active here), 2 (supporting), or 1 (briefly mentioned), " +
         "\"fact\": one sentence in $langName on what this text shows about it}. " +
-        "\"relations\": up to 5 between those entities, each {\"a\": name, \"b\": name, \"label\": a few words in $langName saying what b is to a}. " +
+        "\"relations\": 0 to 3 ONLY lasting, structurally important relationships newly revealed here " +
+        "(family, mentor/student, ally/friend, enemy/rival, romantic, leader/member of a group, home/ruler of a place, or wielder/creator of a major artifact). " +
+        "NEVER include one-off scene actions, fleeting emotions, or trivial remarks (e.g. glared at, thanked, spoke to, met, helped once, gave an item). " +
+        "Return [] if no lasting relationship is established in this chapter. " +
+        "Each item: {\"a\": name, \"b\": name, \"label\": 1 to 3 words in $langName naming b's role to a (e.g. sister, mentor, rival, member)}. " +
         "Use only this text; never guess what comes later."
 
 /**
@@ -322,19 +326,36 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
         now: Long,
     ) {
         if (relations.isEmpty()) return
-        fun canonical(name: String): String {
+        val activeCodex = codex.filter { it.entry.origin != CODEX_IGNORED }
+        fun findEntry(name: String): CodexEntryWithAliases? {
             val key = nameKey(name)
-            return codex.firstOrNull { e -> (listOf(e.entry.name) + e.aliases.map { it.alias }).any { nameKey(it) == key } }?.entry?.name
-                ?: baseName(name)
+            return activeCodex.firstOrNull { e ->
+                (listOf(e.entry.name) + e.aliases.map { it.alias }).any { nameKey(it) == key }
+            }
         }
-        val seen = dao.titleRelations(sourceId, titleId)
-            .mapTo(HashSet()) { Triple(nameKey(it.fromName), nameKey(it.toName), it.label.trim().lowercase()) }
+        val existing = dao.titleRelations(sourceId, titleId)
+        val seenPairsWithLabel = existing
+            .mapTo(HashSet()) { relationPairKey(it.fromName, it.toName) to it.label.trim().lowercase() }
+        val pairCounts = HashMap<Pair<String, String>, Int>()
+        existing.forEach {
+            val pk = relationPairKey(it.fromName, it.toName)
+            pairCounts[pk] = (pairCounts[pk] ?: 0) + 1
+        }
         val fresh = relations.mapNotNull { r ->
-            val from = canonical(r.a)
-            val to = canonical(r.b)
-            val label = r.label.trim().take(MAX_LABEL_LENGTH)
-            if (nameKey(from) == nameKey(to) || label.isEmpty() || from.length > MAX_NAME_LENGTH || to.length > MAX_NAME_LENGTH) return@mapNotNull null
-            if (!seen.add(Triple(nameKey(from), nameKey(to), label.lowercase()))) return@mapNotNull null
+            val fromEntry = findEntry(r.a) ?: return@mapNotNull null
+            val toEntry = findEntry(r.b) ?: return@mapNotNull null
+            val from = fromEntry.entry.name
+            val to = toEntry.entry.name
+            val label = r.label.trim().take(MAX_RELATION_LABEL_LENGTH)
+            if (nameKey(from) == nameKey(to) || label.isEmpty() || from.length > MAX_NAME_LENGTH || to.length > MAX_NAME_LENGTH) {
+                return@mapNotNull null
+            }
+            if (isNoisyRelationLabel(label)) return@mapNotNull null
+            val pairKey = relationPairKey(from, to)
+            if (!seenPairsWithLabel.add(pairKey to label.lowercase())) return@mapNotNull null
+            val count = pairCounts[pairKey] ?: 0
+            if (count >= MAX_RELATIONS_PER_PAIR) return@mapNotNull null
+            pairCounts[pairKey] = count + 1
             CodexRelationEntity(
                 sourceId = sourceId, titleId = titleId, fromName = from, toName = to, label = label,
                 upToChapterId = chapterId, origin = "$NOTES_ORIGIN$model", createdAt = now,
@@ -347,7 +368,81 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
         /** Origin prefix of relations from story notes; a summary only replaces its own. */
         const val NOTES_ORIGIN = "notes:"
         private const val MAX_DIGEST_CHARS = 1_500
+        private const val MAX_RELATION_LABEL_LENGTH = 48
+        private const val MAX_RELATIONS_PER_PAIR = 2
     }
+}
+
+/** Order-independent canonical key for a pair of entity names. */
+internal fun relationPairKey(a: String, b: String): Pair<String, String> {
+    val ka = nameKey(a)
+    val kb = nameKey(b)
+    return if (ka <= kb) ka to kb else kb to ka
+}
+
+private val NOISY_RELATION_PATTERNS = listOf(
+    // Russian transient actions / fleeting emotions
+    "благодарен", "благодарна", "благодарны", "благодарность",
+    "смотрел", "смотрела", "посмотрел", "посмотрела", "глядел", "взглянул",
+    "разговаривал", "разговаривала", "поговорил", "говорил с", "сказал",
+    "встретил", "встретила", "встретился", "пересёкся",
+    "помог ", "помогла ", "помогал", "выручил",
+    "ударил", "напал", "атаковал", "ранил",
+    "увидел", "заметил", "подслушал",
+    "передал", "отдал", "взял у", "купил у", "продал",
+    "злится", "злился", "рассердился", "испугался", "удивился", "подозревает",
+    // English transient actions / fleeting emotions
+    "grateful", "thanked", "thanks ",
+    "glared", "stared", "looked at",
+    "spoke to", "talked to", "chatted",
+    "met ", "ran into", "bumped into",
+    "helped ", "attacked", "hit ", "struck ",
+    "saw ", "noticed", "gave ", "handed ",
+)
+
+/**
+ * Returns true for verbose sentence-like labels or ephemeral scene actions/emotions
+ * that do not represent a lasting relationship (e.g. "зло смотрел на X", "благодарен за помощь").
+ */
+internal fun isNoisyRelationLabel(raw: String): Boolean {
+    val label = raw.trim()
+    if (label.isEmpty() || label.length > 48) return true
+    val words = label.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.size > 4) return true
+    val lower = label.lowercase()
+    return NOISY_RELATION_PATTERNS.any { lower.contains(it) }
+}
+
+/**
+ * Removes noisy, orphan, and duplicate relations for a title. Returns how many rows were removed.
+ */
+suspend fun cleanupNoisyRelations(dao: LibraryDao, sourceId: String, titleId: String): Int {
+    val activeKeys = dao.codexOnce(sourceId, titleId)
+        .flatMap { e -> listOf(e.entry.name) + e.aliases.map { it.alias } }
+        .map(::nameKey)
+        .toSet()
+    val all = dao.titleRelations(sourceId, titleId)
+    val seen = HashSet<Pair<Pair<String, String>, String>>()
+    val pairCounts = HashMap<Pair<String, String>, Int>()
+    val toDelete = mutableListOf<Long>()
+    for (r in all) {
+        val fromKey = nameKey(r.fromName)
+        val toKey = nameKey(r.toName)
+        val pair = relationPairKey(r.fromName, r.toName)
+        val normLabel = r.label.trim().lowercase()
+        val drop = fromKey == toKey ||
+            (activeKeys.isNotEmpty() && (fromKey !in activeKeys || toKey !in activeKeys)) ||
+            isNoisyRelationLabel(r.label) ||
+            !seen.add(pair to normLabel) ||
+            (pairCounts[pair] ?: 0) >= 2
+        if (drop) {
+            toDelete += r.id
+        } else {
+            pairCounts[pair] = (pairCounts[pair] ?: 0) + 1
+        }
+    }
+    if (toDelete.isNotEmpty()) dao.deleteRelations(toDelete)
+    return toDelete.size
 }
 
 /**

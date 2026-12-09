@@ -1679,8 +1679,8 @@
     <string name="codex_facts_all">Показать все (%1$d)</string>
     <string name="codex_found_by_ai">Добавлено ИИ-заметками о сюжете. Измените запись, чтобы она стала вашей; удалённая не добавится снова.</string>
     <string name="codex_ai_badge">ИИ</string>
-    <string name="codex_relation">%1$s: %2$s</string>
-    <string name="codex_relation_reverse">%2$s для: %1$s</string>
+    <string name="codex_relation">%1$s — %2$s</string>
+    <string name="codex_relation_reverse">%1$s ← %2$s</string>
     <string name="codex_relation_remove">Убрать связь</string>
     <string name="settings_story_index_cleared">Индекс сюжета очищен</string>
     <string name="settings_kw_story">имена, персонажи, поиск, икс-рэй, кодекс, ранее, напоминание, пересказ</string>
@@ -1877,6 +1877,27 @@
     <string name="codex_include_places">Включая места</string>
     <string name="codex_pin">Закрепить</string>
     <string name="codex_unpin">Открепить</string>
+    <string name="codex_sort_importance">По важности</string>
+    <string name="codex_sort_recent">Недавние</string>
+    <string name="codex_sort_name">По алфавиту</string>
+    <string name="codex_horizon_upto">Без спойлеров · до %1$s</string>
+    <string name="codex_horizon_all">Все записи (со спойлерами)</string>
+    <string name="codex_show_spoilers">Показать всё</string>
+    <string name="codex_hide_spoilers">Скрыть спойлеры</string>
+    <string name="codex_clean_relations">Очистить шумные связи</string>
+    <plurals name="codex_cleaned_relations">
+        <item quantity="one">Удалена %1$d шумная связь</item>
+        <item quantity="few">Удалены %1$d шумные связи</item>
+        <item quantity="many">Удалено %1$d шумных связей</item>
+        <item quantity="other">Удалено %1$d шумных связей</item>
+    </plurals>
+    <string name="codex_cleaned_relations_none">Шумных связей не найдено</string>
+    <plurals name="codex_chapters_short">
+        <item quantity="one">%1$d гл.</item>
+        <item quantity="few">%1$d гл.</item>
+        <item quantity="many">%1$d гл.</item>
+        <item quantity="other">%1$d гл.</item>
+    </plurals>
 
     <!-- Связь манги и ранобэ -->
     <string name="bridge_sheet_title_novel">Связать с ранобэ</string>

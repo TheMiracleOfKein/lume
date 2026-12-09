@@ -219,7 +219,7 @@ fun NovelReaderScreen(
             modifier = modifier,
             translation = vm.currentChapter?.takeIf { vm.translations.isNotEmpty() }?.let(::translationLabel),
             onTranslation = { translationsOpen = true },
-            onCodex = { nav.navigate(codexRoute(sourceId, titleId, vm.titleName)) },
+            onCodex = { nav.navigate(codexRoute(sourceId, titleId, vm.titleName, chapterId = vm.currentChapterId)) },
             onTranslate = { translateOpen = true }.takeIf { vm.translation.targets.isNotEmpty() },
             translated = vm.translation.activeDisplayLang != null,
             translateStatus = translationStatusLine(vm.translation.progress),
@@ -478,7 +478,7 @@ fun NovelReaderScreen(
                 indexedCount = indexedCount,
                 onOpenCodex = {
                     titleAiOpen = false
-                    nav.navigate(codexRoute(sourceId, titleId, vm.titleName))
+                    nav.navigate(codexRoute(sourceId, titleId, vm.titleName, chapterId = vm.currentChapterId))
                 },
                 onOpenTranslate = {
                     titleAiOpen = false
@@ -511,7 +511,7 @@ fun NovelReaderScreen(
                 },
                 onAllEntries = {
                     vm.dismissLookup()
-                    nav.navigate(codexRoute(sourceId, titleId, vm.titleName))
+                    nav.navigate(codexRoute(sourceId, titleId, vm.titleName, chapterId = vm.currentChapterId))
                 },
                 onRebuild = vm::rebuildIndexForTitle,
                 word = vm.wordPart,

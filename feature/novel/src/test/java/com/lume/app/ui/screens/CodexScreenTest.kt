@@ -20,6 +20,7 @@ class CodexScreenTest {
         entry(3, "Elucidator", "item"),
         entry(4, "Knights of the Blood", "group"),
         entry(5, "Aincrad", "place"),
+        entry(6, "Qi", "term"),
     )
 
     @Test
@@ -31,7 +32,7 @@ class CodexScreenTest {
 
     @Test
     fun blankQueryKeepsEverything() {
-        assertEquals(5, filterCodex(all, "  ").size)
+        assertEquals(6, filterCodex(all, "  ").size)
     }
 
     @Test
@@ -39,7 +40,7 @@ class CodexScreenTest {
         val ranked = all.mapIndexed { i, e -> ScoredEntity(e, score = (10 - i).toDouble(), mentionCount = 1, tier = ImportanceTier.Supporting, lastSeenOrder = i) }
         assertEquals(listOf(1L, 2L), filterByTab(ranked, CodexTab.Characters).map { it.entry.entry.id })
         assertEquals(listOf(3L), filterByTab(ranked, CodexTab.Items).map { it.entry.entry.id })
-        assertEquals(listOf(4L, 5L), filterByTab(ranked, CodexTab.Organizations, includePlaces = true).map { it.entry.entry.id })
-        assertEquals(listOf(4L), filterByTab(ranked, CodexTab.Organizations, includePlaces = false).map { it.entry.entry.id })
+        assertEquals(listOf(4L, 5L, 6L), filterByTab(ranked, CodexTab.Organizations, includePlaces = true).map { it.entry.entry.id })
+        assertEquals(listOf(4L, 6L), filterByTab(ranked, CodexTab.Organizations, includePlaces = false).map { it.entry.entry.id })
     }
 }

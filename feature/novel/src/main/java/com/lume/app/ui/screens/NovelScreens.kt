@@ -46,6 +46,7 @@ val NovelScreens = ContentScreens { graph, nav ->
             navArgument("titleId") { type = NavType.StringType },
             navArgument("name") { type = NavType.StringType; defaultValue = "" },
             navArgument("tab") { type = NavType.StringType; defaultValue = CodexTab.Characters.id },
+            navArgument("chapterId") { type = NavType.StringType; defaultValue = "" },
         ),
     ) { entry ->
         val args = entry.arguments
@@ -55,6 +56,7 @@ val NovelScreens = ContentScreens { graph, nav ->
             titleId = args?.getString("titleId").orEmpty(),
             titleName = args?.getString("name").orEmpty(),
             initialTab = args?.getString("tab") ?: CodexTab.Characters.id,
+            currentChapterId = args?.getString("chapterId").orEmpty().ifBlank { null },
         )
     }
     graph.screen(

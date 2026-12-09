@@ -16,6 +16,7 @@ import com.lume.app.data.story.AiRecap
 import com.lume.app.data.story.AiRecapState
 import com.lume.app.data.story.CodexMatcher
 import com.lume.app.data.story.StoryKnowledge
+import com.lume.app.data.story.chapterOrderMap
 import com.lume.app.data.story.entryKeys
 import com.lume.app.data.story.entryVisible
 import com.lume.app.data.story.factsBefore
@@ -341,8 +342,18 @@ class NovelReaderViewModel(
         replaceBlocks(chapterId, blocks, original, translatedTitle)
     }.also { t -> t.chapterOrder = { chapterOrder() } }
 
-    /** The title's chapters by id, to their place in reading order. */
-    private fun chapterOrder(): Map<String, Int> = chapters.inReadingOrder().withIndex().associate { (i, c) -> c.id to i }
+    private var cachedOrderChapters: List<Chapter> = emptyList()
+    private var cachedOrderMap: Map<String, Int> = emptyMap()
+
+    /** The title's chapters by id, to their place in reading order (cached per chapter list). */
+    private fun chapterOrder(): Map<String, Int> {
+        val current = chapters
+        if (current !== cachedOrderChapters) {
+            cachedOrderChapters = current
+            cachedOrderMap = chapterOrderMap(current)
+        }
+        return cachedOrderMap
+    }
 
     /** A chapter's text changed in place (translated, or back to the original): same blocks, new words. */
     private fun replaceBlocks(chapterId: String, blocks: List<NovelBlock>, original: List<NovelBlock>?, translatedTitle: String?) {
@@ -592,14 +603,31 @@ class NovelReaderViewModel(
 
     private var allCodexEntries: List<CodexEntryWithAliases> = emptyList()
     private var allGlossaryTerms: List<com.lume.app.data.db.GlossaryTermEntity> = emptyList()
+    private var codexMatcherJob: Job? = null
 
     private fun refreshCodexMatcher() {
-        val visible = if (chapters.isEmpty()) {
-            allCodexEntries
-        } else {
-            allCodexEntries.filter { entryVisible(it.entry, chapters, currentChapterId) }
+        val entries = allCodexEntries
+        val glossary = allGlossaryTerms
+        val chId = currentChapterId
+        val chList = chapters
+        codexMatcherJob?.cancel()
+        if (entries.isEmpty()) {
+            codexMatcher = null
+            return
         }
-        codexMatcher = if (visible.isEmpty()) null else CodexMatcher(visible, allGlossaryTerms)
+        codexMatcherJob = viewModelScope.launch {
+            val built = withContext(Dispatchers.Default) {
+                val visible = if (chList.isEmpty()) {
+                    entries
+                } else {
+                    val order = chapterOrderMap(chList)
+                    val cur = order[chId]
+                    if (cur == null) entries else entries.filter { entryVisible(it.entry, order, cur) }
+                }
+                if (visible.isEmpty()) null else CodexMatcher(visible, glossary)
+            }
+            codexMatcher = built
+        }
     }
 
     init {
@@ -757,17 +785,22 @@ class NovelReaderViewModel(
     private val storyKnowledge = StoryKnowledge(app, sourceId, titleId)
 
     /** The codex a reader in [chapterId] may see: entries the AI found further on stay hidden. */
-    private suspend fun visibleCodex(chapterId: String): List<CodexEntryWithAliases> =
-        dao.codexOnce(sourceId, titleId).filter { entryVisible(it.entry, chapters, chapterId) }
+    private suspend fun visibleCodex(chapterId: String): List<CodexEntryWithAliases> {
+        val order = chapterOrder()
+        val cur = order[chapterId] ?: return dao.codexOnce(sourceId, titleId)
+        return dao.codexOnce(sourceId, titleId).filter { entryVisible(it.entry, order, cur) }
+    }
 
     /** The AI summary, facts and relations of [entry] that a reader at the lookup spot may see. */
     private suspend fun codexKnowledge(entry: CodexEntryWithAliases): CodexKnowledge {
         val at = lookupAnchor.chapterId
         val e = entry.entry
-        val visible = summaryVisible(e, chapters, at)
-        val relations = dao.relationsOf(sourceId, titleId, e.name).filter { relationVisible(it, chapters, at) }
+        val order = chapterOrder()
+        val cur = order[at] ?: -1
+        val visible = if (cur >= 0) summaryVisible(e, order, cur) else false
+        val relations = dao.relationsOf(sourceId, titleId, e.name).filter { cur >= 0 && relationVisible(it, order, cur) }
         val titles = chapters.associate { it.id to it.title.ifBlank { it.number?.let { n -> "#$n" } ?: it.id } }
-        val facts = factsBefore(dao.factsFor(sourceId, titleId, entryKeys(entry)), chapterOrder(), at)
+        val facts = factsBefore(dao.factsFor(sourceId, titleId, entryKeys(entry)), order, at)
         return CodexKnowledge(
             summary = e.summary.takeIf { visible },
             summaryChapter = chapters.firstOrNull { it.id == e.summaryUpToChapterId }?.title?.takeIf { visible },

@@ -1610,8 +1610,8 @@
     <string name="codex_facts_all">Show all %1$d</string>
     <string name="codex_found_by_ai">Added by AI story notes. Edit it to make it yours; remove it and it won’t be added again.</string>
     <string name="codex_ai_badge">AI</string>
-    <string name="codex_relation">%1$s: %2$s</string>
-    <string name="codex_relation_reverse">%2$s of %1$s</string>
+    <string name="codex_relation">%1$s — %2$s</string>
+    <string name="codex_relation_reverse">%1$s ← %2$s</string>
     <string name="codex_relation_remove">Remove relation</string>
     <string name="settings_story_index_cleared">Story index cleared</string>
     <string name="settings_kw_story">names, characters, lookup, x-ray, codex, previously, recap, summary</string>
@@ -1796,6 +1796,23 @@
     <string name="codex_include_places">Include places</string>
     <string name="codex_pin">Pin</string>
     <string name="codex_unpin">Unpin</string>
+    <string name="codex_sort_importance">By importance</string>
+    <string name="codex_sort_recent">Recent</string>
+    <string name="codex_sort_name">A–Z</string>
+    <string name="codex_horizon_upto">Spoiler-free · up to %1$s</string>
+    <string name="codex_horizon_all">All indexed (spoilers on)</string>
+    <string name="codex_show_spoilers">Show all</string>
+    <string name="codex_hide_spoilers">Hide spoilers</string>
+    <string name="codex_clean_relations">Clean noisy relations</string>
+    <plurals name="codex_cleaned_relations">
+        <item quantity="one">Removed %1$d noisy relation</item>
+        <item quantity="other">Removed %1$d noisy relations</item>
+    </plurals>
+    <string name="codex_cleaned_relations_none">No noisy relations found</string>
+    <plurals name="codex_chapters_short">
+        <item quantity="one">%1$d ch.</item>
+        <item quantity="other">%1$d ch.</item>
+    </plurals>
 
     <!-- Manga ↔ novel bridge -->
     <string name="bridge_sheet_title_novel">Link novel</string>

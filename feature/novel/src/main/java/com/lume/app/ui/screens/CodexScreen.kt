@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -28,19 +30,25 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,7 +57,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -67,11 +78,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import com.lume.app.AppContainer
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
-import com.lume.app.data.db.CODEX_AI
-import com.lume.app.data.db.CodexEntryEntity
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.CodexFactEntity
 import com.lume.app.data.db.CodexRelationEntity
@@ -80,19 +88,23 @@ import com.lume.app.data.db.GLOSSARY_REJECTED
 import com.lume.app.data.db.GLOSSARY_SUGGESTED
 import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.data.story.CODEX_KINDS
+import com.lume.app.data.story.CodexHorizon
 import com.lume.app.data.story.ImportanceTier
 import com.lume.app.data.story.ScoredEntity
+import com.lume.app.data.story.StoryKnowledge
+import com.lume.app.data.story.cleanupNoisyRelations
 import com.lume.app.data.story.entryKeys
 import com.lume.app.data.story.entryVisible
-import com.lume.app.data.story.factsBefore
+import com.lume.app.data.story.factsUpTo
 import com.lume.app.data.story.parseAliases
 import com.lume.app.data.story.rankEntities
 import com.lume.app.data.story.relationVisible
 import com.lume.app.data.story.removeCodexEntry
+import com.lume.app.data.story.resolveCodexHorizon
 import com.lume.app.data.story.saveCodexEntry
 import com.lume.app.data.story.summaryVisible
 import com.lume.app.domain.Chapter
-import com.lume.app.domain.inReadingOrder
+import com.lume.app.llm.AiServices
 import com.lume.app.llm.nameKey
 import com.lume.app.translate.acceptSuggestions
 import com.lume.app.translate.confirmedDuplicates
@@ -106,16 +118,27 @@ import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.components.LumeBottomSheet
 import com.lume.app.ui.components.LumeInsets
-import com.lume.app.ui.components.SheetHeader
 import com.lume.app.ui.components.rememberEasyDismissSheetState
 import com.lume.app.ui.theme.AppColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** Route of the unified Glossary & Codex hub; [codexRoute] builds it. */
-const val CODEX_ROUTE = "novel_codex/{sourceId}/{titleId}?name={name}&tab={tab}"
+const val CODEX_ROUTE = "novel_codex/{sourceId}/{titleId}?name={name}&tab={tab}&chapterId={chapterId}"
 
-fun codexRoute(sourceId: String, titleId: String, titleName: String, tab: String = "characters"): String =
-    "novel_codex/${Uri.encode(sourceId)}/${Uri.encode(titleId)}?name=${Uri.encode(titleName)}&tab=${Uri.encode(tab)}"
+fun codexRoute(
+    sourceId: String,
+    titleId: String,
+    titleName: String,
+    tab: String = "characters",
+    chapterId: String = "",
+): String = buildString {
+    append("novel_codex/${Uri.encode(sourceId)}/${Uri.encode(titleId)}?name=${Uri.encode(titleName)}&tab=${Uri.encode(tab)}")
+    if (chapterId.isNotEmpty()) append("&chapterId=${Uri.encode(chapterId)}")
+}
 
 /** Tabs inside the unified Glossary & Codex hub. */
 enum class CodexTab(val id: String, @StringRes val labelRes: Int) {
@@ -131,7 +154,11 @@ enum class CodexTab(val id: String, @StringRes val labelRes: Int) {
 }
 
 /** Sort modes for codex entity tabs. */
-enum class CodexSort { Importance, Recent, Name }
+enum class CodexSort(@StringRes val labelRes: Int) {
+    Importance(R.string.codex_sort_importance),
+    Recent(R.string.codex_sort_recent),
+    Name(R.string.codex_sort_name),
+}
 
 /** The label of a codex entry kind; an unknown kind reads as "Other". */
 @StringRes
@@ -143,6 +170,14 @@ internal fun codexKindLabel(kind: String): Int = when (kind) {
     "term" -> R.string.codex_kind_term
     else -> R.string.codex_kind_other
 }
+
+/** Precomputed codex view state built on [Dispatchers.Default] to keep the main thread jank-free. */
+private data class CodexPreparedState(
+    val visibleEntries: List<CodexEntryWithAliases> = emptyList(),
+    val ranked: List<ScoredEntity> = emptyList(),
+    val latestFactPreview: Map<Long, String> = emptyMap(),
+    val entryByNameKey: Map<String, CodexEntryWithAliases> = emptyMap(),
+)
 
 /**
  * Unified Glossary & Codex hub for one title:
@@ -158,35 +193,84 @@ fun CodexScreen(
     titleId: String,
     titleName: String,
     initialTab: String = CodexTab.Characters.id,
+    currentChapterId: String? = null,
 ) {
     val app = LocalAppContainer.current
+    val resources = LocalResources.current
     val allEntries by remember(sourceId, titleId) { app.dao.codexFor(sourceId, titleId) }.collectAsStateWithLifecycle(emptyList())
     val allFacts by remember(sourceId, titleId) { app.dao.observeTitleFacts(sourceId, titleId) }.collectAsStateWithLifecycle(emptyList())
     val allRelations by remember(sourceId, titleId) { app.dao.observeTitleRelations(sourceId, titleId) }.collectAsStateWithLifecycle(emptyList())
     val terms by remember(sourceId, titleId) { app.dao.glossary(sourceId, titleId) }.collectAsStateWithLifecycle(emptyList())
 
-    // Load chapter order & reading spot for spoiler-safe visibility.
-    // Note: unlike before, when offlineCache has no chapters (e.g. local books or uncached titles),
-    // AI entries stay visible rather than silently disappearing!
-    var spot by remember { mutableStateOf<Pair<String, List<Chapter>>?>(null) }
-    LaunchedEffect(sourceId, titleId) {
-        val at = app.dao.getProgress(sourceId, titleId)?.chapterId
-        val chapters = app.offlineCache.get(sourceId, titleId)?.chapters
-        if (at != null && chapters != null) spot = at to chapters
-        tidyGlossary(app.dao, sourceId, titleId)
+    var horizon by remember { mutableStateOf<CodexHorizon?>(null) }
+    var cachedChapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
+    var showSpoilers by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(sourceId, titleId, currentChapterId) {
+        val loaded = withContext(Dispatchers.Default) {
+            val progressChapter = app.dao.getProgress(sourceId, titleId)?.chapterId
+            val readIds = app.dao.readChapterIds(sourceId, titleId).toSet()
+            val completedIds = app.dao.chapterProgressFor(sourceId, titleId)
+                .filter { it.completed }
+                .mapTo(HashSet()) { it.chapterId }
+            val chapters = app.offlineCache.get(sourceId, titleId)?.chapters.orEmpty()
+            val resolved = resolveCodexHorizon(
+                chapters = chapters,
+                liveChapterId = currentChapterId,
+                progressChapterId = progressChapter,
+                readChapterIds = readIds,
+                completedChapterIds = completedIds,
+            )
+            chapters to resolved
+        }
+        cachedChapters = loaded.first
+        horizon = loaded.second
+        withContext(Dispatchers.IO) { tidyGlossary(app.dao, sourceId, titleId) }
     }
 
-    val visibleEntries = remember(allEntries, spot) {
-        allEntries.filter { e ->
-            spot?.let { (at, chapters) -> entryVisible(e.entry, chapters, at) } ?: true
+    val effectiveHorizon = if (showSpoilers) null else horizon
+
+    val prepared by produceState(
+        initialValue = CodexPreparedState(),
+        key1 = allEntries,
+        key2 = allFacts,
+        key3 = effectiveHorizon,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val h = effectiveHorizon
+            val visible = if (h == null) {
+                allEntries
+            } else {
+                allEntries.filter { entryVisible(it.entry, h.order, h.orderIndex) }
+            }
+            val currentOrder = h?.orderIndex
+            val ranked = rankEntities(visible, allFacts, currentOrder)
+            val factsByKey = allFacts.groupBy { it.nameKey }
+            val latestPreview = HashMap<Long, String>(visible.size)
+            val byKey = HashMap<String, CodexEntryWithAliases>(visible.size * 2)
+            for (e in visible) {
+                byKey.putIfAbsent(nameKey(e.entry.name), e)
+                for (a in e.aliases) byKey.putIfAbsent(nameKey(a.alias), e)
+                val keys = entryKeys(e)
+                val matchedFacts = keys.flatMap { factsByKey[it].orEmpty() }
+                val visibleFacts = if (h != null) {
+                    factsUpTo(matchedFacts, h.order, h.orderIndex, h.includeCurrent)
+                } else {
+                    matchedFacts.distinctBy { it.chapterId to it.text }.sortedBy { it.chapterOrder }
+                }
+                visibleFacts.lastOrNull()?.text?.let { latestPreview[e.entry.id] = it }
+            }
+            CodexPreparedState(
+                visibleEntries = visible,
+                ranked = ranked,
+                latestFactPreview = latestPreview,
+                entryByNameKey = byKey,
+            )
         }
     }
-    val currentOrder = remember(spot) {
-        spot?.let { (at, chapters) -> chapters.inReadingOrder().indexOfFirst { it.id == at }.takeIf { it >= 0 } }
-    }
-    val ranked = remember(visibleEntries, allFacts, currentOrder) {
-        rankEntities(visibleEntries, allFacts, currentOrder)
-    }
+
+    val visibleEntries = prepared.visibleEntries
+    val ranked = prepared.ranked
     val glossaryByKey = remember(terms) {
         terms.filter { it.status != GLOSSARY_REJECTED }.associateBy { nameKey(it.source) }
     }
@@ -197,8 +281,14 @@ fun CodexScreen(
     var showMinor by rememberSaveable { mutableStateOf(false) }
     var orgIncludePlaces by rememberSaveable { mutableStateOf(true) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val detailBackStack = remember { mutableStateListOf<Long>() }
     var editingCodexId by rememberSaveable { mutableStateOf<Long?>(null) }
     var addingCodex by rememberSaveable { mutableStateOf(false) }
+    var overflowOpen by remember { mutableStateOf(false) }
+
+    // Detail sheet AI summary state
+    var summarizingId by remember { mutableStateOf<Long?>(null) }
+    var summarizeError by remember { mutableStateOf<String?>(null) }
 
     // Terms-tab state
     var termsByName by rememberSaveable { mutableStateOf(true) }
@@ -208,6 +298,16 @@ fun CodexScreen(
 
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val tabCounts = remember(ranked, orgIncludePlaces, terms) {
+        mapOf(
+            CodexTab.Characters to filterByTab(ranked, CodexTab.Characters, orgIncludePlaces).size,
+            CodexTab.Items to filterByTab(ranked, CodexTab.Items, orgIncludePlaces).size,
+            CodexTab.Organizations to filterByTab(ranked, CodexTab.Organizations, orgIncludePlaces).size,
+            CodexTab.Terms to terms.size,
+        )
+    }
 
     val tabRanked = remember(ranked, activeTab, orgIncludePlaces) {
         filterByTab(ranked, activeTab, orgIncludePlaces)
@@ -241,9 +341,18 @@ fun CodexScreen(
         }
     }
 
+    fun cycleSort() {
+        sortMode = when (sortMode) {
+            CodexSort.Importance -> CodexSort.Recent
+            CodexSort.Recent -> CodexSort.Name
+            CodexSort.Name -> CodexSort.Importance
+        }
+    }
+
     Scaffold(
         containerColor = AppColors.background,
         contentWindowInsets = LumeInsets.scaffold,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -271,18 +380,36 @@ fun CodexScreen(
                             Icon(Icons.Outlined.ContentCopy, stringResource(R.string.glossary_copy_all), tint = AppColors.textSecondary)
                         }
                     } else {
-                        IconButton(onClick = {
-                            sortMode = when (sortMode) {
-                                CodexSort.Importance -> CodexSort.Recent
-                                CodexSort.Recent -> CodexSort.Name
-                                CodexSort.Name -> CodexSort.Importance
-                            }
-                        }) {
+                        IconButton(onClick = ::cycleSort) {
                             Icon(
                                 Icons.Outlined.SortByAlpha,
                                 stringResource(R.string.codex_sort_cycle),
                                 tint = if (sortMode != CodexSort.Importance) AppColors.accent else AppColors.textSecondary,
                             )
+                        }
+                        Box {
+                            IconButton(onClick = { overflowOpen = true }) {
+                                Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = AppColors.textSecondary)
+                            }
+                            DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.codex_clean_relations)) },
+                                    onClick = {
+                                        overflowOpen = false
+                                        scope.launch {
+                                            val removed = withContext(Dispatchers.IO) {
+                                                cleanupNoisyRelations(app.dao, sourceId, titleId)
+                                            }
+                                            val msg = if (removed > 0) {
+                                                resources.getQuantityString(R.plurals.codex_cleaned_relations, removed, removed)
+                                            } else {
+                                                resources.getString(R.string.codex_cleaned_relations_none)
+                                            }
+                                            snackbarHostState.showSnackbar(msg)
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -306,10 +433,18 @@ fun CodexScreen(
         Column(Modifier.padding(padding).fillMaxSize()) {
             PrimaryTabRow(selectedTabIndex = activeTab.ordinal, containerColor = AppColors.background) {
                 CodexTab.entries.forEach { tab ->
+                    val count = tabCounts[tab] ?: 0
+                    val label = stringResource(tab.labelRes)
                     Tab(
                         selected = activeTab == tab,
                         onClick = { activeTab = tab },
-                        text = { Text(stringResource(tab.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        text = {
+                            Text(
+                                text = if (count > 0) "$label ($count)" else label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                     )
                 }
             }
@@ -332,7 +467,41 @@ fun CodexScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (activeTab != CodexTab.Terms) {
+                            horizon?.let { h ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AppColors.surface)
+                                        .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (showSpoilers) {
+                                            stringResource(R.string.codex_horizon_all)
+                                        } else {
+                                            stringResource(R.string.codex_horizon_upto, h.chapterLabel)
+                                        },
+                                        color = if (showSpoilers) AppColors.danger else AppColors.textSecondary,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { showSpoilers = !showSpoilers }) {
+                                        Text(
+                                            stringResource(if (showSpoilers) R.string.codex_hide_spoilers else R.string.codex_show_spoilers),
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                }
+                            }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = sortMode != CodexSort.Importance,
+                                    onClick = ::cycleSort,
+                                    label = { Text(stringResource(sortMode.labelRes)) },
+                                )
                                 if (hasMinorToggle) {
                                     FilterChip(
                                         selected = showMinor,
@@ -374,15 +543,21 @@ fun CodexScreen(
                         val e = scored.entry
                         val term = glossaryByKey[nameKey(e.entry.name)]
                         val display = e.entry.displayName?.takeIf { it.isNotBlank() } ?: term?.target
-                        val summary = spot?.let { (at, chapters) -> e.entry.summary?.takeIf { summaryVisible(e.entry, chapters, at) } }
-                            ?: e.entry.summary
+                        val summary = effectiveHorizon?.let { h ->
+                            e.entry.summary?.takeIf { summaryVisible(e.entry, h.order, h.orderIndex, h.includeCurrent) }
+                        } ?: e.entry.summary
+                        val preview = e.entry.note ?: summary ?: prepared.latestFactPreview[e.entry.id]
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 3.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(AppColors.surface)
-                                .clickable { detailId = e.entry.id }
+                                .clickable {
+                                    detailBackStack.clear()
+                                    summarizeError = null
+                                    detailId = e.entry.id
+                                }
                                 .heightIn(min = 52.dp)
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -405,6 +580,13 @@ fun CodexScreen(
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Text(stringResource(codexKindLabel(e.entry.kind)), color = AppColors.accentText, fontSize = 12.sp)
+                                if (scored.mentionCount > 0) {
+                                    Text(
+                                        pluralStringResource(R.plurals.codex_chapters_short, scored.mentionCount, scored.mentionCount),
+                                        color = AppColors.textTertiary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
                             }
                             if (e.aliases.isNotEmpty()) {
                                 Text(
@@ -415,7 +597,6 @@ fun CodexScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            val preview = e.entry.note ?: summary
                             if (!preview.isNullOrBlank()) {
                                 Text(preview, color = AppColors.textSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
@@ -522,34 +703,100 @@ fun CodexScreen(
     val detailEntry = visibleEntries.firstOrNull { it.entry.id == detailId }
     if (detailEntry != null) {
         val sheetState = rememberEasyDismissSheetState()
-        val facts = remember(detailEntry, allFacts, spot) {
+        val facts = remember(detailEntry, allFacts, effectiveHorizon) {
             val keys = entryKeys(detailEntry).toSet()
             val matching = allFacts.filter { it.nameKey in keys }
-            val s = spot
-            if (s != null) {
-                val order = s.second.inReadingOrder().withIndex().associate { (i, c) -> c.id to i }
-                factsBefore(matching, order, s.first)
+            val h = effectiveHorizon
+            if (h != null) {
+                factsUpTo(matching, h.order, h.orderIndex, h.includeCurrent)
             } else {
-                matching.sortedBy { it.chapterOrder }
+                matching.distinctBy { it.chapterId to it.text }.sortedBy { it.chapterOrder }
             }
         }
-        val chapterLabels = remember(spot) {
-            spot?.second?.associate { it.id to it.title.ifBlank { it.number?.let { n -> "#$n" } ?: it.id } }.orEmpty()
-        }
-        val relations = remember(detailEntry, allRelations, spot) {
+        val chapterLabels = horizon?.chapterLabels.orEmpty()
+        val relations = remember(detailEntry, allRelations, effectiveHorizon) {
+            val h = effectiveHorizon
             allRelations.filter {
                 (it.fromName.equals(detailEntry.entry.name, true) || it.toName.equals(detailEntry.entry.name, true)) &&
-                    (spot == null || relationVisible(it, spot!!.second, spot!!.first))
+                    (h == null || relationVisible(it, h.order, h.orderIndex, h.includeCurrent))
             }
         }
+        val visibleSummary = remember(detailEntry, effectiveHorizon) {
+            val h = effectiveHorizon
+            detailEntry.entry.summary?.takeIf {
+                h == null || summaryVisible(detailEntry.entry, h.order, h.orderIndex, h.includeCurrent)
+            }
+        }
+        val summaryHidden = detailEntry.entry.summary != null && visibleSummary == null
         val glossaryTarget = glossaryByKey[nameKey(detailEntry.entry.name)]?.target ?: detailEntry.entry.displayName
-        LumeBottomSheet(onDismissRequest = { detailId = null }, sheetState = sheetState) {
+        val canSummarize = remember(horizon, cachedChapters) {
+            AiServices.utilityConfig(app) != null && !app.prefs.incognito.value && horizon != null && cachedChapters.isNotEmpty()
+        }
+
+        LumeBottomSheet(
+            onDismissRequest = {
+                detailId = null
+                detailBackStack.clear()
+                summarizeError = null
+            },
+            sheetState = sheetState,
+        ) {
             EntityDetailSheet(
                 entry = detailEntry,
                 glossaryTarget = glossaryTarget,
+                visibleSummary = visibleSummary,
+                summaryHidden = summaryHidden,
                 facts = facts,
                 chapterLabels = chapterLabels,
                 relations = relations,
+                entryByNameKey = prepared.entryByNameKey,
+                glossaryByKey = glossaryByKey,
+                canGoBack = detailBackStack.isNotEmpty(),
+                onGoBack = {
+                    if (detailBackStack.isNotEmpty()) {
+                        summarizeError = null
+                        detailId = detailBackStack.removeAt(detailBackStack.lastIndex)
+                    }
+                },
+                onOpenRelated = { target ->
+                    detailBackStack.add(detailEntry.entry.id)
+                    summarizeError = null
+                    detailId = target.entry.id
+                },
+                canSummarize = canSummarize,
+                summarizing = summarizingId == detailEntry.entry.id,
+                summarizeError = if (summarizingId == null) summarizeError else null,
+                onSummarize = {
+                    val config = AiServices.utilityConfig(app) ?: return@EntityDetailSheet
+                    val h = horizon ?: return@EntityDetailSheet
+                    val currentCh = cachedChapters.firstOrNull { it.id == h.chapterId } ?: return@EntityDetailSheet
+                    val targetEntry = detailEntry
+                    summarizingId = targetEntry.entry.id
+                    summarizeError = null
+                    scope.launch {
+                        try {
+                            val prefs = app.dao.getTitlePrefs(sourceId, titleId)
+                            val lang = prefs?.novelTranslateTo ?: Locale.getDefault().language.ifBlank { "en" }
+                            StoryKnowledge(app, sourceId, titleId).summarize(
+                                client = AiServices.client(app, config),
+                                entry = targetEntry,
+                                codex = app.dao.codexOnce(sourceId, titleId),
+                                chapters = cachedChapters,
+                                current = currentCh,
+                                mentions = emptyList(),
+                                lang = lang,
+                                fill = 0,
+                                text = { ch -> app.dao.chapterBlocks(sourceId, titleId, ch.id).map { it.text }.takeIf { it.isNotEmpty() } },
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            summarizeError = e.message ?: e.toString()
+                        } finally {
+                            if (summarizingId == targetEntry.entry.id) summarizingId = null
+                        }
+                    }
+                },
                 onTogglePin = {
                     scope.launch {
                         app.dao.setCodexPinned(detailEntry.entry.id, !detailEntry.entry.pinned, System.currentTimeMillis())
@@ -557,10 +804,12 @@ fun CodexScreen(
                 },
                 onEdit = {
                     detailId = null
+                    detailBackStack.clear()
                     editingCodexId = detailEntry.entry.id
                 },
                 onDelete = {
                     detailId = null
+                    detailBackStack.clear()
                     scope.launch { removeCodexEntry(app.dao, detailEntry.entry) }
                 },
                 onDeleteRelation = { rel -> scope.launch { app.dao.deleteRelation(rel.id) } },
@@ -643,14 +892,29 @@ fun CodexScreen(
 private fun EntityDetailSheet(
     entry: CodexEntryWithAliases,
     glossaryTarget: String?,
+    visibleSummary: String?,
+    summaryHidden: Boolean,
     facts: List<CodexFactEntity>,
     chapterLabels: Map<String, String>,
     relations: List<CodexRelationEntity>,
+    entryByNameKey: Map<String, CodexEntryWithAliases>,
+    glossaryByKey: Map<String, GlossaryTermEntity>,
+    canGoBack: Boolean,
+    onGoBack: () -> Unit,
+    onOpenRelated: (CodexEntryWithAliases) -> Unit,
+    canSummarize: Boolean,
+    summarizing: Boolean,
+    summarizeError: String?,
+    onSummarize: () -> Unit,
     onTogglePin: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDeleteRelation: (CodexRelationEntity) -> Unit,
 ) {
+    var showAllFacts by remember(entry.entry.id) { mutableStateOf(false) }
+    val primaryTitle = glossaryTarget?.takeIf { it.isNotBlank() } ?: entry.entry.name
+    val secondaryName = entry.entry.name.takeIf { !it.equals(primaryTitle, ignoreCase = true) }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -660,10 +924,15 @@ private fun EntityDetailSheet(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (canGoBack) {
+                IconButton(onClick = onGoBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.cd_back), tint = AppColors.textSecondary)
+                }
+            }
             Column(Modifier.weight(1f)) {
-                Text(entry.entry.name, color = AppColors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                if (!glossaryTarget.isNullOrBlank() && !glossaryTarget.equals(entry.entry.name, true)) {
-                    Text(stringResource(R.string.lookup_glossary_translation, glossaryTarget), color = AppColors.accentText, fontSize = 13.sp)
+                Text(primaryTitle, color = AppColors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                if (secondaryName != null) {
+                    Text(secondaryName, color = AppColors.accentText, fontSize = 13.sp)
                 }
             }
             Text(
@@ -695,15 +964,38 @@ private fun EntityDetailSheet(
         entry.entry.note?.let {
             Text(it, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
         }
-        entry.entry.summary?.let { summary ->
+        if (visibleSummary != null) {
             HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
             Text(stringResource(R.string.codex_summary_label), color = AppColors.textTertiary, fontSize = 12.sp)
-            Text(summary, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+            Text(visibleSummary, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+        } else if (summaryHidden) {
+            HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
+            Text(stringResource(R.string.codex_summary_hidden), color = AppColors.textTertiary, fontSize = 12.sp)
+        }
+        when {
+            summarizing -> {
+                Text(stringResource(R.string.codex_summary_writing), color = AppColors.textTertiary, fontSize = 12.sp)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            canSummarize -> {
+                TextButton(onClick = onSummarize) {
+                    Text(stringResource(if (visibleSummary == null) R.string.codex_summarize else R.string.codex_summarize_again))
+                }
+            }
+        }
+        summarizeError?.let {
+            Text(stringResource(R.string.codex_summary_failed, it), color = AppColors.danger, fontSize = 12.sp)
         }
         if (facts.isNotEmpty()) {
             HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
             Text(stringResource(R.string.codex_facts), color = AppColors.textTertiary, fontSize = 12.sp)
-            facts.takeLast(8).forEach { f ->
+            val shown = if (showAllFacts) facts else facts.takeLast(DETAIL_FACTS_COLLAPSED)
+            if (shown.size < facts.size) {
+                TextButton(onClick = { showAllFacts = true }) {
+                    Text(stringResource(R.string.codex_facts_all, facts.size))
+                }
+            }
+            shown.forEach { f ->
                 val label = chapterLabels[f.chapterId] ?: f.chapterId
                 Text(stringResource(R.string.codex_fact, label, f.text), color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
             }
@@ -712,13 +1004,31 @@ private fun EntityDetailSheet(
             HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
             Text(stringResource(R.string.codex_relations), color = AppColors.textTertiary, fontSize = 12.sp)
             relations.forEach { r ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val line = if (r.fromName.equals(entry.entry.name, true)) {
-                        stringResource(R.string.codex_relation, r.toName, r.label)
-                    } else {
-                        stringResource(R.string.codex_relation_reverse, r.fromName, r.label)
-                    }
-                    Text(line, color = AppColors.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                val isForward = r.fromName.equals(entry.entry.name, true)
+                val otherRaw = if (isForward) r.toName else r.fromName
+                val otherEntry = entryByNameKey[nameKey(otherRaw)]
+                val otherDisplay = otherEntry?.entry?.displayName?.takeIf { it.isNotBlank() }
+                    ?: glossaryByKey[nameKey(otherRaw)]?.target
+                    ?: otherRaw
+                val line = if (isForward) {
+                    stringResource(R.string.codex_relation, otherDisplay, r.label)
+                } else {
+                    stringResource(R.string.codex_relation_reverse, otherDisplay, r.label)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(if (otherEntry != null) Modifier.clickable { onOpenRelated(otherEntry) } else Modifier)
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = line,
+                        color = if (otherEntry != null) AppColors.accentText else AppColors.textPrimary,
+                        fontSize = 14.sp,
+                        modifier = Modifier.weight(1f),
+                    )
                     IconButton(onClick = { onDeleteRelation(r) }) {
                         Icon(Icons.Outlined.Close, stringResource(R.string.codex_relation_remove), tint = AppColors.textTertiary)
                     }
@@ -727,6 +1037,8 @@ private fun EntityDetailSheet(
         }
     }
 }
+
+private const val DETAIL_FACTS_COLLAPSED = 6
 
 /**
  * Name, kind, translation spelling, other spellings (comma-separated), and note of a codex entry.
@@ -839,7 +1151,7 @@ internal fun filterByTab(ranked: List<ScoredEntity>, tab: CodexTab, includePlace
         CodexTab.Items -> ranked.filter { it.entry.entry.kind == "item" }
         CodexTab.Organizations -> ranked.filter {
             val k = it.entry.entry.kind
-            k == "group" || (includePlaces && k == "place") || k == "other"
+            k == "group" || (includePlaces && k == "place") || k == "term" || k == "other"
         }
         CodexTab.Terms -> ranked
     }
