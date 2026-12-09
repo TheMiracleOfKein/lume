@@ -623,7 +623,9 @@ class NovelReaderViewModel(
     fun tapCodexTerm(chapterId: String, block: Int, offset: Int?): Boolean {
         if (!settings.codexHighlights || offset == null) return false
         val matcher = codexMatcher ?: return false
-        val lc = loaded.firstOrNull { it.chapter.id == chapterId } ?: return false
+        val lc = displayLoaded.firstOrNull { it.chapter.id == chapterId }
+            ?: loaded.firstOrNull { it.chapter.id == chapterId }
+            ?: return false
         val shown = lc.blocks.getOrNull(block)?.originalText() ?: return false
         val hit = matcher.matchAt(shown, offset) ?: return false
         val original = lc.original?.getOrNull(block)?.originalText()
@@ -719,7 +721,7 @@ class NovelReaderViewModel(
             if (part.saved) {
                 dao.deleteSavedWord(sourceId, titleId, savedWords.value[key] ?: term)
             } else {
-                val lang = if (lookupShownTranslated) translation.target else translation.sourceLanguage
+                val lang = if (lookupShownTranslated) translation.activeDisplayLang else translation.sourceLanguage
                 dao.upsertSavedWord(
                     SavedWordEntity(
                         sourceId = sourceId,

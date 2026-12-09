@@ -221,7 +221,7 @@ fun NovelReaderScreen(
             onTranslation = { translationsOpen = true },
             onCodex = { nav.navigate(codexRoute(sourceId, titleId, vm.titleName)) },
             onTranslate = { translateOpen = true }.takeIf { vm.translation.targets.isNotEmpty() },
-            translated = vm.translation.target != null,
+            translated = vm.translation.activeDisplayLang != null,
             translateStatus = translationStatusLine(vm.translation.progress),
             onRecap = vm::recapNow.takeIf { vm.currentChapter != null && vm.canShowRecap },
             onTitleAi = { titleAiOpen = true },

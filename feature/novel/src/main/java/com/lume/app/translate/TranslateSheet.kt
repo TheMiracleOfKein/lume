@@ -122,6 +122,17 @@ fun TranslateSheet(
                 },
             )
         }
+        if (translation.target == null) {
+            if (translation.shownSavedLang != null) {
+                TextButton(onClick = translation::disable) {
+                    Text(stringResource(R.string.translate_show_original))
+                }
+            } else if (translation.hasCurrentSavedAiTranslation) {
+                TextButton(onClick = translation::showSavedForCurrent) {
+                    Text(stringResource(R.string.translate_show_saved_ai))
+                }
+            }
+        }
         TranslationStatusPanel(
             progress = translation.progress,
             onStop = translation::disable,
