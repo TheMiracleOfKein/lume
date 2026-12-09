@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.26.1](releases/v1.26.1.md) | AI & codex polish | pending |
+| [v1.26.1](releases/v1.26.1.md) | AI & codex polish | 2026-12-09 |
 | [v1.26.0](releases/v1.26.0.md) | Codex & AI batch | 2026-12-09 |
 | [v1.25.2](releases/v1.25.2.md) | Chapter indexing fix | 2026-12-09 |
 | [v1.25.1](releases/v1.25.1.md) | Chapter list overlap fix | 2026-12-09 |
