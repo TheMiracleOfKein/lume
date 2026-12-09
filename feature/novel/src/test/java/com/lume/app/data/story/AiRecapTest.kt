@@ -98,4 +98,22 @@ class AiRecapTest {
         assertEquals("Plain recap text.", plain.rawText)
         assertEquals(3, plain.chaptersCovered)
     }
+
+    @Test
+    fun serializesStructuredIndexAndRecapResult() {
+        val index = StructuredChapterIndex(
+            keyPoints = listOf("Entered the dungeon."),
+            characterActions = listOf(CharacterAction("Kim Dokja", "Read the scenario")),
+            openThreads = listOf("Who is the sponsor?"),
+        )
+        assertEquals(index, StructuredChapterIndex.decode(index.encode()))
+
+        val recap = RecapResult(
+            keyPoints = listOf("Battle won."),
+            characterActions = listOf(CharacterAction("Kirito", "Defeated boss")),
+            currentSituation = "Heading to floor 2.",
+            chaptersCovered = 5,
+        )
+        assertEquals(recap, RecapResult.decode(recap.encode()))
+    }
 }
