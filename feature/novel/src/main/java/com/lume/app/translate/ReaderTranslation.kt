@@ -111,6 +111,17 @@ class ReaderTranslation(
     /** The chapter the reader is in, translated first; its progress is the one shown. */
     var currentChapterId: String? = null
 
+    /** Chapters of this title that have a persistently saved AI translation. */
+    var savedAiChapterIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** True when the currently open chapter has a saved AI translation. */
+    val hasCurrentSavedAiTranslation: Boolean
+        get() = currentChapterId != null && currentChapterId in savedAiChapterIds
+
+    /** Set when the user explicitly turns translation off in this reader session. */
+    private var userDisabledInSession = false
+
     private var loaded: () -> List<LoadedNovelChapter> = { emptyList() }
     private var anchorBlock: () -> Int = { 0 }
 
@@ -160,6 +171,7 @@ class ReaderTranslation(
                     style,
                     extractTerms = extract,
                     initialPrevious = rollingPrevious,
+                    chunkParagraphs = app.prefs.llmChunkParagraphs.value,
                     onTerms = ::saveSuggestions,
                 )
             }
@@ -221,6 +233,11 @@ class ReaderTranslation(
     fun start(loaded: () -> List<LoadedNovelChapter>, anchorBlock: () -> Int) {
         this.loaded = loaded
         this.anchorBlock = anchorBlock
+        scope.launch {
+            app.aiTranslations.observeChapterIds(sourceId, titleId).collect { ids ->
+                savedAiChapterIds = ids.toSet()
+            }
+        }
         scope.launch {
             dao.observeTitlePrefs(sourceId, titleId).collect { prefs ->
                 if (prefs != null) {
@@ -288,6 +305,7 @@ class ReaderTranslation(
 
     /** Turns translation on into [to] with the current engine (which must be ready). */
     fun enable(to: String) {
+        userDisabledInSession = false
         target = to
         save(to, enableAiIfLlm = engine == TranslationEngine.Llm)
         retranslate()
@@ -295,6 +313,7 @@ class ReaderTranslation(
 
     /** Back to the original text. */
     fun disable() {
+        userDisabledInSession = true
         target = null
         rollingPrevious = emptyList()
         cancelAll()
@@ -330,7 +349,7 @@ class ReaderTranslation(
         }
     }
 
-    /** Asks the engine again for the chapter being read, skipping its cached translation. */
+    /** Asks the engine again for the chapter being read, skipping its cached and saved translation. */
     fun translateCurrentAgain() {
         val lc = loaded().firstOrNull { it.chapter.id == currentChapterId } ?: return
         val route = route() ?: return
@@ -338,16 +357,53 @@ class ReaderTranslation(
         val glossaryNow = entries
         jobs.remove(lc.chapter.id)?.cancel()
         scope.launch {
+            app.aiTranslations.delete(sourceId, titleId, lc.chapter.id)
             translator.forget(original, route, glossaryNow)
             translate(lc)
         }
     }
 
-    /** A chapter joined the list (first load, next chapter): translate it if translation is on and allowed. */
+    /** Deletes the persistently saved AI translation for the current chapter and restores the original if shown. */
+    fun deleteCurrentSavedTranslation() {
+        val id = currentChapterId ?: return
+        jobs.remove(id)?.cancel()
+        scope.launch {
+            app.aiTranslations.delete(sourceId, titleId, id)
+            val lc = loaded().firstOrNull { it.chapter.id == id }
+            if (lc != null) {
+                val original = lc.original ?: lc.blocks
+                route()?.let { translator.forget(original, it, entries) }
+                if (lc.original != null) replace(id, original, null, null)
+            }
+        }
+    }
+
+    /** A chapter joined the list (first load, next chapter): translate it if translation is on and allowed, or apply its saved AI translation. */
     fun onChapterLoaded(lc: LoadedNovelChapter) {
-        if (target == null) return
-        if (engine == TranslationEngine.Llm && lc.chapter.id != currentChapterId && !titlePrefs.aiPretranslateNext) return
+        if (target == null) {
+            if (!userDisabledInSession) applySavedAiIfPresent(lc)
+            return
+        }
+        if (engine == TranslationEngine.Llm && lc.chapter.id != currentChapterId && !titlePrefs.aiPretranslateNext) {
+            applySavedAiIfPresent(lc)
+            return
+        }
         translate(lc)
+    }
+
+    /** If [lc] has a persistently saved AI translation, displays it immediately without calling the API. */
+    private fun applySavedAiIfPresent(lc: LoadedNovelChapter) {
+        val id = lc.chapter.id
+        if (jobs[id]?.isActive == true) return
+        val original = lc.original ?: lc.blocks
+        jobs[id] = scope.launch {
+            val saved = app.aiTranslations.load(sourceId, titleId, id) ?: return@launch
+            val rendered = translator.renderSaved(original, saved.blocksJson) ?: return@launch
+            if (target == null && !userDisabledInSession) {
+                target = saved.meta.toLang
+            }
+            replace(id, rendered, original, saved.meta.translatedTitle)
+        }
     }
 
     /** Called when the reader enters [chapterId]: ensures it starts translating if deferred earlier. */
@@ -400,6 +456,18 @@ class ReaderTranslation(
         val glossaryNow = entries
         val service = service()
         jobs[id] = scope.launch {
+            // Persistently saved AI translation shows at once without touching the network or model check.
+            if (route.provider is LlmProvider) {
+                val saved = app.aiTranslations.load(sourceId, titleId, id)
+                if (saved != null && saved.meta.toLang == route.to) {
+                    val rendered = translator.renderSaved(original, saved.blocksJson)
+                    if (rendered != null) {
+                        replace(id, rendered, original, saved.meta.translatedTitle)
+                        if (id == currentChapterId) progress = TranslationProgress.Idle
+                        return@launch
+                    }
+                }
+            }
             // A chapter in the cache shows at once; others wait their turn.
             translator.cached(original, route, glossaryNow)?.let { cachedBlocks ->
                 val cachedTitle = translator.cachedTitle(lc.chapter.title, route)
@@ -411,15 +479,29 @@ class ReaderTranslation(
             queue.withLock {
                 try {
                     val start = if (id == currentChapterId) anchorBlock() else 0
-                    val result = translator.translate(original, route, glossaryNow, start) { partial, done, total ->
+                    val result = translator.translateWithRaw(original, route, glossaryNow, start) { partial, done, total ->
                         replace(id, partial, original, lc.translatedTitle)
                         if (id == currentChapterId && service != null) progress = TranslationProgress.Working(done, total, service)
                     }
                     val translatedTitle = runCatching { translator.translateTitle(lc.chapter.title, route) }.getOrNull()
-                    replace(id, result, original, translatedTitle)
+                    replace(id, result.blocks, original, translatedTitle)
                     (route.provider as? LlmProvider)?.let { llm ->
                         val tail = llm.lastTranslated()
                         if (tail.isNotEmpty()) rollingPrevious = tail
+                        if (app.prefs.saveAiTranslations.value && !app.prefs.incognito.value) {
+                            runCatching {
+                                app.aiTranslations.save(
+                                    sourceId = sourceId,
+                                    titleId = titleId,
+                                    chapterId = id,
+                                    fromLang = route.from,
+                                    toLang = route.to,
+                                    model = llm.model,
+                                    translatedTitle = translatedTitle,
+                                    blocksJson = result.rawBlocksJson,
+                                )
+                            }
+                        }
                     }
                     if (id == currentChapterId) progress = TranslationProgress.Idle
                 } catch (e: CancellationException) {

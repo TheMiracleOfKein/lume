@@ -626,6 +626,7 @@ private fun NovelReaderContent(
     onImageClick: ((String) -> Unit)? = null,
 ) {
     val layouts = remember { NovelTextLayouts() }
+    val codexMatcher = if (vm.settings.codexHighlights) vm.codexMatcher else null
     val topPad = WindowInsets.statusBarsIgnoringVisibility.let { with(LocalDensity.current) { it.getTop(this).toDp() } }
     // While reading aloud its panel stays at the bottom: the text ends above it.
     val panelPad = if (vm.readAloud != null) READ_ALOUD_PANEL_SPACE else 0.dp
@@ -633,7 +634,9 @@ private fun NovelReaderContent(
     if (vm.settings.paged) {
         NovelPagedText(
             vm, palette, topPad, bottomPad,
-            onTapCentre = onTapCentre, onTurned = onScrolled, onLongPress = onLongPress, pageTurns = pageTurns,
+            onTapCentre = onTapCentre, onTurned = onScrolled, onLongPress = onLongPress,
+            onTapCodex = vm::tapCodexTerm, codexMatcher = codexMatcher,
+            pageTurns = pageTurns,
             onImageClick = onImageClick,
         )
         return
@@ -745,6 +748,15 @@ private fun NovelReaderContent(
                         if (row != null && block != null) onLongPress(block.chapterId, block.index, layouts.offsetAt(block.key, at.x, (y - row.offset).toFloat()))
                     },
                 ) { tap ->
+                    // Short tap on a highlighted codex term opens its info sheet instead of scrolling/toggling bars.
+                    val info = listState.layoutInfo
+                    val y = tap.y.toInt() + info.viewportStartOffset
+                    val row = info.visibleItemsInfo.firstOrNull { y in it.offset until it.offset + it.size }
+                    val block = row?.let { vm.items.getOrNull(it.index) } as? NovelItem.Block
+                    if (row != null && block != null) {
+                        val offset = layouts.offsetAt(block.key, tap.x, (y - row.offset).toFloat())
+                        if (vm.tapCodexTerm(block.chapterId, block.index, offset)) return@detectTapGestures
+                    }
                     val zone = tapZoneOf(tap.y, size.height.toFloat(), vm.settings.tapZones)
                     val delta = listState.layoutInfo.viewportSize.height * TAP_SCROLL_FRACTION
                     if (zone != TapZone.Menu && vm.readAloud != null) vm.changeFollowVoice(false)
@@ -763,6 +775,7 @@ private fun NovelReaderContent(
             listState = listState,
             contentPadding = PaddingValues(top = topPad + 16.dp, bottom = bottomPad + 48.dp),
             spoken = vm.spoken,
+            codexMatcher = codexMatcher,
             layouts = layouts,
             onImageClick = onImageClick,
         )

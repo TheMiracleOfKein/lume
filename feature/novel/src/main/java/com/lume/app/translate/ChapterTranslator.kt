@@ -48,8 +48,9 @@ class ChapterTranslator(private val context: Context) {
     }
 
     /**
-     * Translates [blocks], nearest [start] first so the screen fills before the rest. [onPartial]
-     * gets the blocks so far (untranslated ones still in the original) after every batch.
+     * Translates [blocks], nearest [start] first so the screen fills before the rest (or in natural
+     * order when [TranslationProvider.wholeChapter] is true). [onPartial] gets the blocks so far
+     * (untranslated ones still in the original) after every batch.
      */
     suspend fun translate(
         blocks: List<NovelBlock>,
@@ -57,8 +58,17 @@ class ChapterTranslator(private val context: Context) {
         glossary: List<GlossaryEntry>,
         start: Int = 0,
         onPartial: suspend (blocks: List<NovelBlock>, done: Int, total: Int) -> Unit = { _, _, _ -> },
-    ): List<NovelBlock> {
-        cached(blocks, route, glossary)?.let { return it }
+    ): List<NovelBlock> = translateWithRaw(blocks, route, glossary, start, onPartial).blocks
+
+    /** Like [translate], also returning the JSON-encoded raw HTML per block for persistent storage. */
+    suspend fun translateWithRaw(
+        blocks: List<NovelBlock>,
+        route: TranslationRoute,
+        glossary: List<GlossaryEntry>,
+        start: Int = 0,
+        onPartial: suspend (blocks: List<NovelBlock>, done: Int, total: Int) -> Unit = { _, _, _ -> },
+    ): TranslatedChapter {
+        cachedWithRaw(blocks, route, glossary)?.let { return it }
         val markGlossary = if (route.provider.usesGlossaryMarks) glossary else emptyList()
         val inputs = withContext(Dispatchers.Default) { blocks.map { TranslationMarkup.toHtml(it, markGlossary) } }
         val file = cacheFile(blocks, route, glossary)
@@ -73,11 +83,23 @@ class ChapterTranslator(private val context: Context) {
             }
         }
         val total = inputs.count { it != null }
-        val order = readingOrderFrom(start.coerceIn(0, (blocks.size - 1).coerceAtLeast(0)), blocks.size)
-            .filter { inputs[it] != null && raw[it] == null }
+        val baseOrder = if (route.provider.wholeChapter) {
+            blocks.indices.toList()
+        } else {
+            readingOrderFrom(start.coerceIn(0, (blocks.size - 1).coerceAtLeast(0)), blocks.size)
+        }
+        val order = baseOrder.filter { inputs[it] != null && raw[it] == null }
         var done = total - order.size
         if (done > 0) onPartial(current.toList(), done, total)
-        for (run in runs(order, inputs, route.provider.firstRunChars, route.provider.runChars)) {
+        val batches = planRuns(
+            order = order,
+            inputs = inputs,
+            wholeChapter = route.provider.wholeChapter,
+            maxParagraphs = route.provider.maxParagraphsPerRun,
+            firstChars = route.provider.firstRunChars,
+            runChars = route.provider.runChars,
+        )
+        for (run in batches) {
             val out = route.provider.translate(route.from, route.to, run.map { inputs[it]!! })
             run.forEachIndexed { k, i ->
                 raw[i] = out[k]
@@ -92,7 +114,33 @@ class ChapterTranslator(private val context: Context) {
             partFile.delete()
             runCatching { trimCache() }
         }
-        return current
+        val rawJson = encodeRaw(raw.toList())
+        return TranslatedChapter(current, rawJson)
+    }
+
+    private suspend fun cachedWithRaw(
+        blocks: List<NovelBlock>,
+        route: TranslationRoute,
+        glossary: List<GlossaryEntry>,
+    ): TranslatedChapter? = withContext(Dispatchers.IO) {
+        val file = cacheFile(blocks, route, glossary)
+        val rawText = runCatching { file.readText() }.getOrNull() ?: return@withContext null
+        val stored = runCatching { json.decodeFromString(listSerializer, rawText) }.getOrNull() ?: return@withContext null
+        if (stored.size != blocks.size) return@withContext null
+        file.setLastModified(System.currentTimeMillis())
+        val effectiveGlossary = if (route.provider.usesGlossaryMarks) glossary else emptyList()
+        val raw = if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) stored else stored.map { it?.let { h -> TranslationMarkup.sourcesToMarks(h, glossary) } }
+        TranslatedChapter(render(blocks, raw, effectiveGlossary), rawText)
+    }
+
+    /** Encodes raw translated HTML blocks to JSON for persistent storage. */
+    fun encodeRaw(raw: List<String?>): String = json.encodeToString(listSerializer, raw)
+
+    /** Renders persistently saved AI translation JSON back onto [blocks]; null if invalid or size mismatch. */
+    fun renderSaved(blocks: List<NovelBlock>, blocksJson: String): List<NovelBlock>? {
+        val stored = runCatching { json.decodeFromString(listSerializer, blocksJson) }.getOrNull() ?: return null
+        if (stored.size != blocks.size) return null
+        return render(blocks, stored, emptyList())
     }
 
     /** Translates and caches a chapter title string for providers that support it. */
@@ -193,24 +241,46 @@ class ChapterTranslator(private val context: Context) {
     }
 
     /** Consecutive pieces of [order]: a short first one ([firstChars]), then about [runChars] characters each. */
-    private fun runs(order: List<Int>, inputs: List<String?>, firstChars: Int, runChars: Int): List<List<Int>> {
-        val out = mutableListOf<List<Int>>()
-        var current = mutableListOf<Int>()
-        var size = 0
-        for (i in order) {
-            val len = inputs[i]!!.length
-            val limit = if (out.isEmpty()) firstChars else runChars
-            if (current.isNotEmpty() && size + len > limit) {
-                out += current
-                current = mutableListOf()
-                size = 0
-            }
-            current += i
-            size += len
+    private fun runs(order: List<Int>, inputs: List<String?>, firstChars: Int, runChars: Int): List<List<Int>> =
+        planRuns(order, inputs, wholeChapter = false, maxParagraphs = 0, firstChars = firstChars, runChars = runChars)
+}
+
+/** Translated blocks along with the JSON-encoded raw HTML per block for persistent storage. */
+data class TranslatedChapter(val blocks: List<NovelBlock>, val rawBlocksJson: String)
+
+/**
+ * Splits [order] into translation batches:
+ * - [wholeChapter]: one single batch with every paragraph in [order].
+ * - [maxParagraphs] > 0: consecutive batches of at most [maxParagraphs] paragraphs.
+ * - otherwise: character-budget batches ([firstChars] for the first batch, [runChars] for the rest).
+ */
+internal fun planRuns(
+    order: List<Int>,
+    inputs: List<String?>,
+    wholeChapter: Boolean,
+    maxParagraphs: Int,
+    firstChars: Int,
+    runChars: Int,
+): List<List<Int>> {
+    if (order.isEmpty()) return emptyList()
+    if (wholeChapter) return listOf(order)
+    if (maxParagraphs > 0) return order.chunked(maxParagraphs)
+    val out = mutableListOf<List<Int>>()
+    var current = mutableListOf<Int>()
+    var size = 0
+    for (i in order) {
+        val len = inputs[i]?.length ?: 0
+        val limit = if (out.isEmpty()) firstChars else runChars
+        if (current.isNotEmpty() && size + len > limit) {
+            out += current
+            current = mutableListOf()
+            size = 0
         }
-        if (current.isNotEmpty()) out += current
-        return out
+        current += i
+        size += len
     }
+    if (current.isNotEmpty()) out += current
+    return out
 }
 
 /** A provider and the languages it translates between, for one title. */

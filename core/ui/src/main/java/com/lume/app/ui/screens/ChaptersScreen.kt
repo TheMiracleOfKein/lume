@@ -46,6 +46,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -66,6 +67,7 @@ import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Badge
@@ -114,6 +116,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
+import com.lume.app.data.ai.NovelAiBatchPhase
+import com.lume.app.data.ai.NovelAiBatchState
 import com.lume.app.data.db.ChapterProgressEntity
 import com.lume.app.data.db.DownloadQueueEntity
 import com.lume.app.data.downloads.DownloadQueue
@@ -164,11 +168,15 @@ fun ChaptersScreen(
     val options = meta.options
     val downloadedIds by vm.downloadedIds.collectAsState()
     val bookmarkedIds by vm.bookmarkedIds.collectAsState()
+    val aiTranslatedIds by vm.aiTranslatedIds.collectAsState()
+    val aiBatchState by vm.aiBatchState.collectAsState()
     val partialProgress by vm.partialProgress.collectAsState()
     val queueItems by container.downloadQueue.items.collectAsState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var downloadMenu by rememberSaveable { mutableStateOf(false) }
+    var aiMenu by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteAllAi by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var collapsedVolumes by rememberSaveable(sourceId, titleId) { mutableStateOf(emptyList<String>()) }
@@ -319,6 +327,38 @@ fun ChaptersScreen(
                         IconButton(onClick = { searchOpen = true }) {
                             Icon(Icons.Outlined.Search, stringResource(R.string.cd_search_chapters), tint = AppColors.textPrimary)
                         }
+                        if (vm.isNovel) Box {
+                            IconButton(onClick = { aiMenu = true }) {
+                                Icon(Icons.Outlined.AutoAwesome, stringResource(R.string.cd_ai_menu), tint = AppColors.textPrimary)
+                            }
+                            DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chapters_ai_translate_downloaded, downloadedIds.size)) },
+                                    enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
+                                    onClick = {
+                                        aiMenu = false
+                                        vm.aiTranslateDownloaded()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chapters_ai_index_downloaded, downloadedIds.size)) },
+                                    enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
+                                    onClick = {
+                                        aiMenu = false
+                                        vm.aiIndexDownloaded()
+                                    },
+                                )
+                                HorizontalDivider(color = AppColors.divider)
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chapters_delete_ai_translations), color = AppColors.danger) },
+                                    enabled = aiTranslatedIds.isNotEmpty(),
+                                    onClick = {
+                                        aiMenu = false
+                                        confirmDeleteAllAi = true
+                                    },
+                                )
+                            }
+                        }
                         if (canDownload) Box {
                             IconButton(onClick = { downloadMenu = true }) {
                                 Icon(Icons.Outlined.Download, stringResource(R.string.cd_download_menu), tint = AppColors.textPrimary)
@@ -388,12 +428,20 @@ fun ChaptersScreen(
                         onRetry = vm::refresh,
                         modifier = Modifier.padding(padding),
                     )
-                } else Box(
+                } else Column(
                     modifier = Modifier
                         .padding(padding)
                         .fillMaxSize()
                         .background(AppColors.background),
                 ) {
+                    aiBatchState?.let { batch ->
+                        AiBatchBanner(
+                            state = batch,
+                            onCancel = vm::cancelAiBatch,
+                            onDismissError = vm::dismissAiBatchError,
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -446,6 +494,7 @@ fun ChaptersScreen(
                                             isRead = readState.isRead(chapter),
                                             isCurrent = chapter.id == currentChapterId,
                                             isDownloaded = chapter.id in downloadedIds,
+                                            isAiTranslated = chapter.id in aiTranslatedIds,
                                             queueItem = queueByChapter[chapter.id],
                                             partial = partialProgress[chapter.id]?.let { it.pageIndex + 1 to it.pageCount },
                                             selected = chapter.id in vm.selected,
@@ -465,6 +514,7 @@ fun ChaptersScreen(
                                             isRead = readState.isRead(group.chapters[0]),
                                             currentChapterId = currentChapterId,
                                             downloadedIds = downloadedIds,
+                                            aiTranslatedIds = aiTranslatedIds,
                                             queueByChapter = queueByChapter,
                                             partialProgress = partialProgress,
                                             selectedIds = vm.selected,
@@ -501,7 +551,7 @@ fun ChaptersScreen(
                         )
                     }
 
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = lastReadGroupIdx != null && !isLastReadVisible && !vm.selecting,
                         enter = fadeIn(),
                         exit = fadeOut(),
@@ -542,6 +592,7 @@ fun ChaptersScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -553,6 +604,7 @@ fun ChaptersScreen(
                 enter = Motion.barEnterFromBottom,
                 exit = Motion.barExitToBottom,
             ) {
+                val hasSelectedAi = vm.selected.any { it in aiTranslatedIds }
                 ChapterSelectionBar(
                     single = vm.selected.size == 1,
                     onRead = { vm.markSelected(read = true) },
@@ -561,6 +613,11 @@ fun ChaptersScreen(
                     canDownload = canDownload,
                     onDownload = vm::downloadSelected,
                     onDelete = vm::deleteSelectedDownloads,
+                    isNovel = vm.isNovel,
+                    hasSelectedAi = hasSelectedAi,
+                    onAiTranslate = vm::aiTranslateSelected,
+                    onAiIndex = vm::aiIndexSelected,
+                    onDeleteAi = vm::deleteSelectedAiTranslations,
                 )
             }
         }
@@ -579,6 +636,16 @@ fun ChaptersScreen(
             confirmLabel = stringResource(R.string.action_delete),
             onConfirm = vm::deleteAllDownloads,
             onDismiss = { confirmDeleteAll = false },
+        )
+    }
+
+    if (confirmDeleteAllAi) {
+        ConfirmDialog(
+            title = stringResource(R.string.dialog_delete_ai_title),
+            text = stringResource(R.string.dialog_delete_ai_text, aiTranslatedIds.size),
+            confirmLabel = stringResource(R.string.action_delete),
+            onConfirm = vm::deleteAllAiTranslations,
+            onDismiss = { confirmDeleteAllAi = false },
         )
     }
 }
@@ -646,6 +713,7 @@ internal fun ChapterRow(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     canDownload: Boolean = true,
+    isAiTranslated: Boolean = false,
 ) {
     val background by animateColorAsState(
         if (selected) AppColors.selection else Color.Transparent,
@@ -661,11 +729,15 @@ internal fun ChapterRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                chapter.title,
-                color = if (isRead && !isCurrent && !selected) AppColors.textTertiary else AppColors.textPrimary,
-                fontSize = 14.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    chapter.title,
+                    color = if (isRead && !isCurrent && !selected) AppColors.textTertiary else AppColors.textPrimary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (isAiTranslated) AiTranslatedBadge()
+            }
             val meta = listOfNotNull(
                 chapter.dateLabel,
                 sourceLabel,
@@ -697,6 +769,7 @@ private fun ChapterGroupRow(
     isRead: Boolean,
     currentChapterId: String?,
     downloadedIds: Set<String>,
+    aiTranslatedIds: Set<String>,
     queueByChapter: Map<String, DownloadQueueEntity>,
     partialProgress: Map<String, ChapterProgressEntity>,
     selectedIds: Set<String>,
@@ -793,14 +866,18 @@ private fun ChapterGroupRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            primaryLabel,
-                            color = if (isRead && !isCurrent && !selected) AppColors.textTertiary else AppColors.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                primaryLabel,
+                                color = if (isRead && !isCurrent && !selected) AppColors.textTertiary else AppColors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (chapter.id in aiTranslatedIds) AiTranslatedBadge()
+                        }
                         if (meta.isNotEmpty()) {
                             Text(
                                 meta,
@@ -893,6 +970,67 @@ private fun ChapterRowActions(
     }
 }
 
+@Composable
+private fun AiTranslatedBadge() {
+    Text(
+        text = stringResource(R.string.chapter_ai_badge),
+        color = AppColors.accentText,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(AppColors.accent.copy(alpha = 0.14f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+private fun AiBatchBanner(
+    state: NovelAiBatchState,
+    onCancel: () -> Unit,
+    onDismissError: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(AppColors.card)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+                val err = state.error
+                if (err != null) {
+                    Text(err, color = AppColors.danger, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else {
+                    val phaseLabel = stringResource(
+                        if (state.phase == NovelAiBatchPhase.Translating) R.string.chapters_ai_translating_progress
+                        else R.string.chapters_ai_indexing_progress,
+                        state.done,
+                        state.total,
+                    )
+                    Text(phaseLabel, color = AppColors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    state.currentChapterTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                        Text(title, color = AppColors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            IconButton(onClick = if (state.error != null) onDismissError else onCancel) {
+                Icon(Icons.Outlined.Close, stringResource(R.string.cd_cancel), tint = AppColors.textSecondary, modifier = Modifier.size(18.dp))
+            }
+        }
+        if (state.error == null) {
+            val fraction = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0f, 1f) else 0f
+            LinearProgressIndicator(
+                progress = { fraction },
+                color = AppColors.accent,
+                trackColor = AppColors.divider,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
+    }
+}
+
 private val SelectionBarHeight = 56.dp
 
 @Composable
@@ -904,7 +1042,13 @@ private fun ChapterSelectionBar(
     canDownload: Boolean = true,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
+    isNovel: Boolean = false,
+    hasSelectedAi: Boolean = false,
+    onAiTranslate: () -> Unit = {},
+    onAiIndex: () -> Unit = {},
+    onDeleteAi: () -> Unit = {},
 ) {
+    var aiMenuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -921,6 +1065,37 @@ private fun ChapterSelectionBar(
         BarAction(Icons.Outlined.RemoveDone, stringResource(R.string.action_mark_unread), onUnread)
         if (single) BarAction(Icons.Outlined.VerticalAlignBottom, stringResource(R.string.action_mark_previous_read), onPreviousRead)
         if (canDownload) BarAction(Icons.Outlined.Download, stringResource(R.string.action_download), onDownload)
+        if (isNovel) {
+            Box {
+                BarAction(Icons.Outlined.AutoAwesome, stringResource(R.string.cd_ai_menu), { aiMenuOpen = true })
+                DropdownMenu(expanded = aiMenuOpen, onDismissRequest = { aiMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chapters_ai_translate_selected)) },
+                        onClick = {
+                            aiMenuOpen = false
+                            onAiTranslate()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chapters_ai_index_selected)) },
+                        onClick = {
+                            aiMenuOpen = false
+                            onAiIndex()
+                        },
+                    )
+                    if (hasSelectedAi) {
+                        HorizontalDivider(color = AppColors.divider)
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chapters_delete_selected_ai), color = AppColors.danger) },
+                            onClick = {
+                                aiMenuOpen = false
+                                onDeleteAi()
+                            },
+                        )
+                    }
+                }
+            }
+        }
         BarAction(Icons.Outlined.Delete, stringResource(R.string.cd_delete_download), onDelete, AppColors.danger)
     }
 }

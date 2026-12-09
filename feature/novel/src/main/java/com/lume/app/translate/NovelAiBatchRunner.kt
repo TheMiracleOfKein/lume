@@ -1,0 +1,308 @@
+package com.lume.app.translate
+
+import com.lume.app.AppContainer
+import com.lume.app.R
+import com.lume.app.data.ai.NovelAiBatchController
+import com.lume.app.data.ai.NovelAiBatchPhase
+import com.lume.app.data.ai.NovelAiBatchState
+import com.lume.app.data.db.GLOSSARY_CONFIRMED
+import com.lume.app.data.db.GLOSSARY_SUGGESTED
+import com.lume.app.data.db.GlossaryTermEntity
+import com.lume.app.data.db.TitlePrefsEntity
+import com.lume.app.data.locale.appString
+import com.lume.app.data.novel.NovelBlock
+import com.lume.app.data.novel.NovelBlocks
+import com.lume.app.data.prefs.STORY_NOTES_OFF
+import com.lume.app.data.story.AiRecap
+import com.lume.app.data.story.StoryIndex
+import com.lume.app.domain.Chapter
+import com.lume.app.domain.MediaKind
+import com.lume.app.domain.inReadingOrder
+import com.lume.app.domain.requireNovel
+import com.lume.app.llm.AiServices
+import com.lume.app.llm.nameKey
+import com.lume.app.ui.screens.LoadedNovelChapter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+/**
+ * Runs bulk AI translation and chapter indexing jobs in [AppContainer.appScope], persisting each
+ * translated chapter to `ai_translations` and reporting live progress to the chapter list UI.
+ */
+class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController {
+    private val dao = app.dao
+    private val translator = ChapterTranslator(app.app)
+    private val storyIndex = StoryIndex(app)
+
+    private val _state = MutableStateFlow<NovelAiBatchState?>(null)
+    override val state: StateFlow<NovelAiBatchState?> = _state.asStateFlow()
+
+    private var activeJob: Job? = null
+
+    override fun isNovelSource(sourceId: String): Boolean =
+        app.titles.kindOf(sourceId) == MediaKind.Novel
+
+    override fun isTranslationReady(): Boolean = llmConfig(app) != null
+
+    override fun isIndexingReady(): Boolean = AiServices.utilityConfig(app) != null
+
+    override fun cancel(sourceId: String, titleId: String) {
+        val cur = _state.value
+        if (cur == null || (cur.sourceId == sourceId && cur.titleId == titleId)) {
+            activeJob?.cancel()
+            activeJob = null
+            _state.value = null
+        }
+    }
+
+    override fun dismissError(sourceId: String, titleId: String) {
+        val cur = _state.value
+        if (cur != null && cur.sourceId == sourceId && cur.titleId == titleId && cur.error != null) {
+            _state.value = null
+        }
+    }
+
+    override fun translateChapters(
+        sourceId: String,
+        titleId: String,
+        chapters: List<Chapter>,
+        allChapters: List<Chapter>,
+    ) {
+        if (chapters.isEmpty()) return
+        val config = llmConfig(app)
+        if (config == null) {
+            _state.value = NovelAiBatchState(
+                sourceId = sourceId,
+                titleId = titleId,
+                phase = NovelAiBatchPhase.Translating,
+                done = 0,
+                total = chapters.size,
+                error = appString(R.string.translate_needs_llm),
+            )
+            return
+        }
+        activeJob?.cancel()
+        val ordered = chapters.inReadingOrder()
+        val allOrdered = allChapters.inReadingOrder()
+        val chapterOrder = allOrdered.withIndex().associate { (i, c) -> c.id to i }
+        activeJob = app.appScope.launch {
+            try {
+                val prefs = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
+                val fromLang = sourceLanguageOf(sourceId)
+                val toLang = prefs.novelTranslateTo ?: defaultTargetLang(fromLang)
+                val effectiveIndexing = if (!prefs.aiEnabled) STORY_NOTES_OFF else (prefs.aiIndexingMode ?: app.prefs.storyNotes.value)
+                val utilityConfig = AiServices.utilityConfig(app)
+                val shouldIndex = prefs.aiEnabled && effectiveIndexing != STORY_NOTES_OFF && utilityConfig != null && !app.prefs.incognito.value
+                val recapLang = prefs.novelTranslateTo ?: Locale.getDefault().language.ifBlank { "en" }
+                val recapper = if (shouldIndex) AiRecap(app, sourceId, titleId) else null
+
+                var rollingPrevious: List<String> = emptyList()
+                val total = ordered.size
+                _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Translating, 0, total, ordered.firstOrNull()?.title)
+
+                for ((idx, ch) in ordered.withIndex()) {
+                    _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Translating, idx, total, ch.title)
+                    var loadedBlocks: List<NovelBlock>? = null
+                    val existing = app.aiTranslations.load(sourceId, titleId, ch.id)
+                    if (existing == null || existing.meta.toLang != toLang) {
+                        val blocks = loadChapterBlocks(sourceId, titleId, ch)
+                        loadedBlocks = blocks
+                        if (blocks.isNotEmpty()) {
+                            runCatching { storyIndex.index(sourceId, titleId, LoadedNovelChapter(ch, blocks)) }
+                            val glossaryList = prioritizedGlossary(sourceId, titleId)
+                            val knownSources = dao.glossarySources(sourceId, titleId)
+                            val extract = !app.prefs.incognito.value && prefs.aiGlossaryAuto
+                            val llm = LlmProvider(
+                                client = AiServices.client(app, config),
+                                glossary = glossaryList,
+                                knownSources = knownSources,
+                                style = prefs.translateStyle,
+                                extractTerms = extract,
+                                initialPrevious = rollingPrevious,
+                                chunkParagraphs = app.prefs.llmChunkParagraphs.value,
+                                onTerms = { suggested ->
+                                    if (prefs.aiGlossaryAuto) {
+                                        val now = System.currentTimeMillis()
+                                        dao.insertGlossaryTermsIfNew(
+                                            suggested.map {
+                                                GlossaryTermEntity(sourceId, titleId, it.source, it.target, now, GLOSSARY_SUGGESTED, it.kind)
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                            val route = TranslationRoute(llm, fromLang, toLang)
+                            val entries = glossaryList.map { GlossaryEntry(it.source, it.target) }
+                            val translated = translator.translateWithRaw(blocks, route, entries)
+                            val translatedTitle = runCatching { translator.translateTitle(ch.title, route) }.getOrNull()
+                            app.aiTranslations.save(
+                                sourceId = sourceId,
+                                titleId = titleId,
+                                chapterId = ch.id,
+                                fromLang = fromLang,
+                                toLang = toLang,
+                                model = llm.model,
+                                translatedTitle = translatedTitle,
+                                blocksJson = translated.rawBlocksJson,
+                            )
+                            val tail = llm.lastTranslated()
+                            if (tail.isNotEmpty()) rollingPrevious = tail
+                        }
+                    }
+
+                    if (shouldIndex && recapper != null && utilityConfig != null) {
+                        val alreadyIndexed = dao.digestsAnyLang(sourceId, titleId, listOf(ch.id)).isNotEmpty()
+                        if (!alreadyIndexed) {
+                            _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Indexing, idx, total, ch.title)
+                            runCatching {
+                                recapper.digest(
+                                    client = AiServices.client(app, utilityConfig),
+                                    chapter = ch,
+                                    lang = recapLang,
+                                    order = chapterOrder,
+                                    saveCodex = prefs.aiGlossaryAuto,
+                                    syncGlossary = prefs.aiGlossaryAuto,
+                                ) {
+                                    val b = loadedBlocks ?: loadChapterBlocks(sourceId, titleId, ch)
+                                    b.mapNotNull { it.originalText() }
+                                }
+                            }
+                        }
+                    }
+                    _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Translating, idx + 1, total, ch.title)
+                }
+                _state.value = null
+            } catch (e: CancellationException) {
+                _state.value = null
+                throw e
+            } catch (e: Exception) {
+                val cur = _state.value
+                _state.value = NovelAiBatchState(
+                    sourceId = sourceId,
+                    titleId = titleId,
+                    phase = cur?.phase ?: NovelAiBatchPhase.Translating,
+                    done = cur?.done ?: 0,
+                    total = ordered.size,
+                    currentChapterTitle = cur?.currentChapterTitle,
+                    error = e.message ?: e.toString(),
+                )
+            } finally {
+                activeJob = null
+            }
+        }
+    }
+
+    override fun indexChapters(
+        sourceId: String,
+        titleId: String,
+        chapters: List<Chapter>,
+        allChapters: List<Chapter>,
+    ) {
+        if (chapters.isEmpty()) return
+        val utilityConfig = AiServices.utilityConfig(app)
+        if (utilityConfig == null) {
+            _state.value = NovelAiBatchState(
+                sourceId = sourceId,
+                titleId = titleId,
+                phase = NovelAiBatchPhase.Indexing,
+                done = 0,
+                total = chapters.size,
+                error = appString(R.string.translate_needs_llm),
+            )
+            return
+        }
+        activeJob?.cancel()
+        val ordered = chapters.inReadingOrder()
+        val allOrdered = allChapters.inReadingOrder()
+        val chapterOrder = allOrdered.withIndex().associate { (i, c) -> c.id to i }
+        activeJob = app.appScope.launch {
+            try {
+                val prefs = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
+                val alreadyIndexed = dao.digestedChapters(sourceId, titleId).toSet()
+                val todo = ordered.filter { it.id !in alreadyIndexed }
+                if (todo.isEmpty()) {
+                    _state.value = null
+                    return@launch
+                }
+                val recapLang = prefs.novelTranslateTo ?: Locale.getDefault().language.ifBlank { "en" }
+                val recapper = AiRecap(app, sourceId, titleId)
+                _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Indexing, 0, todo.size, todo.firstOrNull()?.title)
+                recapper.digests(
+                    client = AiServices.client(app, utilityConfig),
+                    chapters = todo,
+                    lang = recapLang,
+                    order = chapterOrder,
+                    saveCodex = prefs.aiGlossaryAuto,
+                    syncGlossary = prefs.aiGlossaryAuto,
+                    onProgress = { done, total ->
+                        val nextTitle = todo.getOrNull(done)?.title
+                        _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Indexing, done, total, nextTitle)
+                    },
+                ) { ch ->
+                    val stored = dao.chapterBlocks(sourceId, titleId, ch.id).map { it.text }
+                    if (stored.isNotEmpty()) {
+                        stored
+                    } else {
+                        val blocks = loadChapterBlocks(sourceId, titleId, ch)
+                        runCatching { storyIndex.index(sourceId, titleId, LoadedNovelChapter(ch, blocks)) }
+                        blocks.mapNotNull { it.originalText() }
+                    }
+                }
+                _state.value = null
+            } catch (e: CancellationException) {
+                _state.value = null
+                throw e
+            } catch (e: Exception) {
+                val cur = _state.value
+                _state.value = NovelAiBatchState(
+                    sourceId = sourceId,
+                    titleId = titleId,
+                    phase = NovelAiBatchPhase.Indexing,
+                    done = cur?.done ?: 0,
+                    total = cur?.total ?: ordered.size,
+                    currentChapterTitle = cur?.currentChapterTitle,
+                    error = e.message ?: e.toString(),
+                )
+            } finally {
+                activeJob = null
+            }
+        }
+    }
+
+    private suspend fun loadChapterBlocks(sourceId: String, titleId: String, ch: Chapter): List<NovelBlock> {
+        val text = app.downloads.localText(sourceId, titleId, ch.id) ?: withContext(Dispatchers.IO) {
+            val source = app.sources.sourceById(sourceId) ?: error(appString(R.string.error_source_not_found))
+            source.requireNovel().getChapterText(ch)
+        }
+        return withContext(Dispatchers.Default) { NovelBlocks.parse(text.html, null) }
+    }
+
+    private suspend fun prioritizedGlossary(sourceId: String, titleId: String): List<GlossaryTermEntity> {
+        val list = dao.glossaryOnce(sourceId, titleId)
+        val scores = runCatching { dao.codexOnce(sourceId, titleId) }.getOrNull().orEmpty()
+            .associate { nameKey(it.entry.name) to it.entry.importanceScore }
+        return list.sortedWith(
+            compareByDescending<GlossaryTermEntity> { it.status == GLOSSARY_CONFIRMED }
+                .thenByDescending { scores[nameKey(it.source)] ?: 0.0 }
+                .thenBy { it.source.lowercase() },
+        )
+    }
+
+    private fun sourceLanguageOf(sourceId: String): String =
+        app.sources.sourceById(sourceId)?.manifest?.language
+            ?.let { if (it == "local") "en" else it }
+            ?: "en"
+
+    private fun defaultTargetLang(from: String): String = when (from.lowercase()) {
+        "en" -> "ru"
+        "ru" -> "en"
+        else -> Locale.getDefault().language.takeIf { it.isNotBlank() && !it.equals(from, true) } ?: "ru"
+    }
+}

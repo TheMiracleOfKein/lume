@@ -1839,4 +1839,31 @@
     <string name="bridge_unlink_title">Remove manga–novel link?</string>
     <string name="bridge_unlink_text">This removes the link and its chapter mapping. Both titles stay in your library.</string>
     <string name="bridge_link_another">Link another title</string>
+
+    <!-- Codex highlights, saved AI translations, chunking, and bulk chapter AI -->
+    <string name="novel_codex_highlights">Highlight codex terms</string>
+    <string name="novel_codex_highlights_summary">Subtly mark known characters, places and items in text; tap a marked term to view its codex entry.</string>
+    <string name="ai_translation_options">AI translation</string>
+    <string name="ai_save_translations">Save AI translations</string>
+    <string name="ai_save_translations_hint">Keep AI-translated chapters stored offline and mark them in the chapter list.</string>
+    <string name="ai_delete_saved_translation">Delete saved AI translation</string>
+    <string name="ai_chunk_size_label">Chapter splitting</string>
+    <string name="ai_chunk_whole_chapter">Whole chapter</string>
+    <plurals name="ai_chunk_paragraphs">
+        <item quantity="one">%d paragraph</item>
+        <item quantity="other">%d paragraphs</item>
+    </plurals>
+    <string name="ai_chunk_size_hint">Whole chapter gives better coherence across dialogue and tone; smaller chunks start showing text sooner.</string>
+    <string name="chapter_ai_badge">AI</string>
+    <string name="cd_ai_menu">AI actions</string>
+    <string name="chapters_ai_translate_selected">AI translate selected</string>
+    <string name="chapters_ai_index_selected">AI index selected</string>
+    <string name="chapters_delete_selected_ai">Delete AI translations</string>
+    <string name="chapters_ai_translate_downloaded">AI translate downloaded (%1$d)</string>
+    <string name="chapters_ai_index_downloaded">AI index downloaded (%1$d)</string>
+    <string name="chapters_delete_ai_translations">Delete all AI translations</string>
+    <string name="chapters_ai_translating_progress">AI translating: %1$d / %2$d</string>
+    <string name="chapters_ai_indexing_progress">AI indexing: %1$d / %2$d</string>
+    <string name="dialog_delete_ai_title">Delete AI translations?</string>
+    <string name="dialog_delete_ai_text">Remove saved AI translations for %1$d chapter(s)? Original chapters stay untouched.</string>
 </resources>

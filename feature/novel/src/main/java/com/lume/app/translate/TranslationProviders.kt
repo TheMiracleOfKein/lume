@@ -68,6 +68,12 @@ interface TranslationProvider {
     val firstRunChars: Int get() = 1_000
     val runChars: Int get() = 3_000
 
+    /** Send the entire chapter in one request in natural order (for whole-chapter LLM translation). */
+    val wholeChapter: Boolean get() = false
+
+    /** When > 0, split into fixed-size chunks of this many paragraphs instead of character budgets. */
+    val maxParagraphsPerRun: Int get() = 0
+
     suspend fun translate(from: String, to: String, html: List<String>): List<String>
 }
 

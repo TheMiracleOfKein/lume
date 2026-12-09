@@ -394,6 +394,14 @@ internal fun NovelReaderSettingsControls(
                 onCheckedChange = { onCommit(settings.copy(warmFilter = it)) },
             )
         }
+        item("novel_codex_highlights") {
+            SwitchRow(
+                label = stringResource(R.string.novel_codex_highlights),
+                hint = stringResource(R.string.novel_codex_highlights_summary),
+                checked = settings.codexHighlights,
+                onCheckedChange = { onCommit(settings.copy(codexHighlights = it)) },
+            )
+        }
 
         Spacer(Modifier.height(10.dp))
         item("novel_theme") {

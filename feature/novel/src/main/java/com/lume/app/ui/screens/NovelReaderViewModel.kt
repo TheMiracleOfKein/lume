@@ -14,6 +14,7 @@ import com.lume.app.data.db.CodexEntryEntity
 import com.lume.app.data.db.TitlePrefsEntity
 import com.lume.app.data.story.AiRecap
 import com.lume.app.data.story.AiRecapState
+import com.lume.app.data.story.CodexMatcher
 import com.lume.app.data.story.StoryKnowledge
 import com.lume.app.data.story.entryKeys
 import com.lume.app.data.story.entryVisible
@@ -68,6 +69,7 @@ import com.lume.app.data.db.SavedWordEntity
 import com.lume.app.domain.WordStudy
 import com.lume.app.translate.TranslationEngine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -478,6 +480,7 @@ class NovelReaderViewModel(
                 items = buildItems()
                 anchor = start
                 currentChapterId = start.chapterId
+                refreshCodexMatcher()
                 translation.currentChapterId = start.chapterId
                 translation.onChapterLoaded(first)
                 translations = chapterTranslations(allCopies, first.chapter)
@@ -553,6 +556,7 @@ class NovelReaderViewModel(
         dirty = true
         if (chapterChanged) {
             currentChapterId = next.chapterId
+            refreshCodexMatcher()
             translation.onCurrentChapterChanged(next.chapterId)
             translations = currentChapter?.let { chapterTranslations(allCopies, it) }.orEmpty()
         }
@@ -581,6 +585,55 @@ class NovelReaderViewModel(
     /** The lookup sheet: null while closed. */
     var lookupState by mutableStateOf<LookupState?>(null)
         private set
+
+    /** Matcher for visible codex entries (names, aliases, glossary links) used to subtly highlight text. */
+    var codexMatcher by mutableStateOf<CodexMatcher?>(null)
+        private set
+
+    private var allCodexEntries: List<CodexEntryWithAliases> = emptyList()
+    private var allGlossaryTerms: List<com.lume.app.data.db.GlossaryTermEntity> = emptyList()
+
+    private fun refreshCodexMatcher() {
+        val visible = if (chapters.isEmpty()) {
+            allCodexEntries
+        } else {
+            allCodexEntries.filter { entryVisible(it.entry, chapters, currentChapterId) }
+        }
+        codexMatcher = if (visible.isEmpty()) null else CodexMatcher(visible, allGlossaryTerms)
+    }
+
+    init {
+        viewModelScope.launch {
+            combine(
+                dao.codexFor(sourceId, titleId),
+                dao.glossary(sourceId, titleId),
+            ) { codex, glossary -> codex to glossary }
+                .collect { (codex, glossary) ->
+                    allCodexEntries = codex
+                    allGlossaryTerms = glossary
+                    refreshCodexMatcher()
+                }
+        }
+    }
+
+    /**
+     * Short-tap on a highlighted codex term: opens the lookup sheet for that codex entry and
+     * returns true. Returns false when the tap didn't land on a codex term so normal tap zones run.
+     */
+    fun tapCodexTerm(chapterId: String, block: Int, offset: Int?): Boolean {
+        if (!settings.codexHighlights || offset == null) return false
+        val matcher = codexMatcher ?: return false
+        val lc = loaded.firstOrNull { it.chapter.id == chapterId } ?: return false
+        val shown = lc.blocks.getOrNull(block)?.originalText() ?: return false
+        val hit = matcher.matchAt(shown, offset) ?: return false
+        val original = lc.original?.getOrNull(block)?.originalText()
+        lookupJob?.cancel()
+        lookupAnchor = NovelAnchor(chapterId, block, 0f)
+        lookupShownTranslated = original != null
+        startWord(hit.name, WordStudy.sentenceAt(shown, offset))
+        lookupJob = viewModelScope.launch { search(hit.name, original) }
+        return true
+    }
 
     /** Where the pressed paragraph is: mentions after it are left out of the lookup. */
     private var lookupAnchor: NovelAnchor = anchor

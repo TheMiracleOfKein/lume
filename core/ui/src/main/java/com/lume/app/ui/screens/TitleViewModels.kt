@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lume.app.AppContainer
 import com.lume.app.R
+import com.lume.app.data.ai.NovelAiBatchState
 import com.lume.app.data.bridge.BridgeSearchRow
 import com.lume.app.data.bridge.RelatedTitleCandidate
 import com.lume.app.data.bridge.hasCrossModeBridge
@@ -62,6 +63,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -804,6 +806,20 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
     val bookmarkedIds: StateFlow<Set<String>> =
         dao.observePageBookmarkChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
 
+    /** True for novel sources when the novel AI batch controller is available. */
+    val isNovel: Boolean = app.novelAiBatch?.isNovelSource(sourceId) == true
+
+    /** Chapters of this title that have a persistently saved AI translation. */
+    val aiTranslatedIds: StateFlow<Set<String>> =
+        app.aiTranslations.observeChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
+
+    /** Live progress of any bulk AI translate/index job for this title. */
+    val aiBatchState: StateFlow<NovelAiBatchState?> =
+        app.novelAiBatch?.state
+            ?.map { s -> s?.takeIf { it.sourceId == sourceId && it.titleId == titleId } }
+            ?.state(null)
+            ?: MutableStateFlow(null)
+
     init {
         // Back online after a failed first load: try again without a tap.
         viewModelScope.launch {
@@ -919,6 +935,46 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
     }
 
     fun cancelDownload(chapterId: String) = app.downloadQueue.cancel(sourceId, titleId, chapterId)
+
+    // ---- Bulk AI actions (novels) -------------------------------------------------------------
+
+    fun aiTranslateSelected() {
+        val ids = takeSelection().toSet()
+        val picked = chapters.filter { it.id in ids }
+        app.novelAiBatch?.translateChapters(sourceId, titleId, picked, chapters)
+    }
+
+    fun aiIndexSelected() {
+        val ids = takeSelection().toSet()
+        val picked = chapters.filter { it.id in ids }
+        app.novelAiBatch?.indexChapters(sourceId, titleId, picked, chapters)
+    }
+
+    fun deleteSelectedAiTranslations() {
+        val ids = takeSelection()
+        if (ids.isEmpty()) return
+        viewModelScope.launch { app.aiTranslations.deleteMany(sourceId, titleId, ids) }
+    }
+
+    fun aiTranslateDownloaded() {
+        val downloaded = downloadedIds.value
+        val picked = chapters.filter { it.id in downloaded }
+        app.novelAiBatch?.translateChapters(sourceId, titleId, picked, chapters)
+    }
+
+    fun aiIndexDownloaded() {
+        val downloaded = downloadedIds.value
+        val picked = chapters.filter { it.id in downloaded }
+        app.novelAiBatch?.indexChapters(sourceId, titleId, picked, chapters)
+    }
+
+    fun deleteAllAiTranslations() {
+        viewModelScope.launch { app.aiTranslations.deleteTitle(sourceId, titleId) }
+    }
+
+    fun cancelAiBatch() = app.novelAiBatch?.cancel(sourceId, titleId)
+
+    fun dismissAiBatchError() = app.novelAiBatch?.dismissError(sourceId, titleId)
 }
 
 /** A library title with the same name as the one being added; [linked]: this one is already its source. */

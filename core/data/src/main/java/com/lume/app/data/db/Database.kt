@@ -35,8 +35,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CodexFactEntity::class,
         SavedWordEntity::class,
         CrossModeLinkEntity::class,
+        AiTranslationEntity::class,
     ],
-    version = 28,
+    version = 29,
     exportSchema = true,
 )
 abstract class LumeDatabase : RoomDatabase() {
@@ -447,12 +448,28 @@ abstract class LumeDatabase : RoomDatabase() {
             }
         }
 
+        /** Saved AI chapter translations metadata per (source, title, chapter). Additive. */
+        val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ai_translations` (`sourceId` TEXT NOT NULL, `titleId` TEXT NOT NULL, " +
+                        "`chapterId` TEXT NOT NULL, `fromLang` TEXT NOT NULL, `toLang` TEXT NOT NULL, `model` TEXT NOT NULL, " +
+                        "`translatedTitle` TEXT, `updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`sourceId`, `titleId`, `chapterId`))",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_ai_translations_sourceId_titleId` " +
+                        "ON `ai_translations` (`sourceId`, `titleId`)",
+                )
+            }
+        }
+
         val MIGRATIONS: Array<Migration> get() = arrayOf(
             MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
             MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
             MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24,
-            MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28,
+            MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29,
         )
     }
 }

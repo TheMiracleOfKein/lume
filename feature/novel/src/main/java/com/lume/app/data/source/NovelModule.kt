@@ -20,4 +20,8 @@ object NovelModule : ContentModule {
         SourceEngines.SCRIBBLEHUB to { m, d -> ScribbleHubEngine(m, d.http) },
         SourceEngines.NOVELFULL to { m, d -> NovelFullEngine(m, d.http) },
     )
+
+    override fun onStart(app: com.lume.app.AppContainer) {
+        app.novelAiBatch = com.lume.app.translate.NovelAiBatchRunner(app)
+    }
 }

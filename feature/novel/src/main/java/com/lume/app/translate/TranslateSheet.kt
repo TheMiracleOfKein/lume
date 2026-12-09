@@ -86,6 +86,7 @@ fun TranslateSheet(
     val llmModel by container.prefs.llmModels.collectAsStateWithLifecycle()
     val llmKeys by container.prefs.llmKeys.collectAsStateWithLifecycle()
     val checks by container.prefs.aiChecks.collectAsStateWithLifecycle()
+    val saveAiTranslations by container.prefs.saveAiTranslations.collectAsStateWithLifecycle()
     val addon by TranslateAddon.state.collectAsStateWithLifecycle()
     val engine = TranslationEngine.fromId(engineId)
     // Back from the system installer (or app info): look at the add-on again.
@@ -185,6 +186,12 @@ fun TranslateSheet(
             TranslationEngine.Llm -> {
                 LlmQuickChoice(onPreset = translation::setLlmPreset, onModel = translation::setLlmModel, onOpenSettings = onOpenSettings)
                 StyleNote(saved = translation.style, onSave = translation::setStyleNote)
+                SwitchRow(
+                    label = stringResource(R.string.ai_save_translations),
+                    hint = stringResource(R.string.ai_save_translations_hint),
+                    checked = saveAiTranslations,
+                    onCheckedChange = { scope.launch { container.prefs.setSaveAiTranslations(it) } },
+                )
                 if (onOpenTitleAi != null) {
                     TextButton(onClick = onOpenTitleAi) {
                         Text(stringResource(if (aiEnabled) R.string.title_ai_configure else R.string.title_ai_enable))
@@ -192,6 +199,11 @@ fun TranslateSheet(
                 }
                 if (translation.target != null) {
                     TextButton(onClick = translation::translateCurrentAgain) { Text(stringResource(R.string.translate_again)) }
+                }
+                if (translation.hasCurrentSavedAiTranslation) {
+                    TextButton(onClick = translation::deleteCurrentSavedTranslation) {
+                        Text(stringResource(R.string.ai_delete_saved_translation), color = AppColors.danger)
+                    }
                 }
             }
             TranslationEngine.Google, null -> Unit

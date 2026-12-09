@@ -55,6 +55,7 @@ import com.lume.app.llm.LlmConfig
 import com.lume.app.llm.LlmPreset
 import com.lume.app.llm.ServiceCheck
 import com.lume.app.ui.components.ChoiceChip
+import com.lume.app.ui.components.SwitchRow
 import com.lume.app.ui.screens.settings.SettingItem
 import com.lume.app.ui.screens.settings.SettingsGroup
 import com.lume.app.ui.screens.settings.SettingsLabel
@@ -86,6 +87,8 @@ internal fun AiSettingsScreen() {
     val longBreakDays by app.prefs.recapLongBreakDays.collectAsStateWithLifecycle()
     val recapChapters by app.prefs.recapChapters.collectAsStateWithLifecycle()
     val storyNotes by app.prefs.storyNotes.collectAsStateWithLifecycle()
+    val saveAiTranslations by app.prefs.saveAiTranslations.collectAsStateWithLifecycle()
+    val llmChunkParagraphs by app.prefs.llmChunkParagraphs.collectAsStateWithLifecycle()
     val active = LlmPreset.fromId(presetId)
     /** The service (or DeepL) being checked right now. */
     var checking by remember { mutableStateOf<String?>(null) }
@@ -255,6 +258,38 @@ internal fun AiSettingsScreen() {
                 }
             }
             SettingsNote(stringResource(R.string.settings_story_long_break_hint), Modifier.padding(top = 6.dp))
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    // ---- AI translation options ----
+    SettingsGroup {
+        SettingsLabel(stringResource(R.string.ai_translation_options))
+        SettingItem("save_ai_translations") {
+            SwitchRow(
+                label = stringResource(R.string.ai_save_translations),
+                hint = stringResource(R.string.ai_save_translations_hint),
+                checked = saveAiTranslations,
+                onCheckedChange = { scope.launch { app.prefs.setSaveAiTranslations(it) } },
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        SettingItem("llm_chunk_paragraphs") {
+            SettingsLabel(stringResource(R.string.ai_chunk_size_label))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CHUNK_PARAGRAPH_CHOICES.forEach { count ->
+                    ChoiceChip(
+                        label = if (count == 0) {
+                            stringResource(R.string.ai_chunk_whole_chapter)
+                        } else {
+                            pluralStringResource(R.plurals.ai_chunk_paragraphs, count, count)
+                        },
+                        selected = count == llmChunkParagraphs,
+                        onClick = { scope.launch { app.prefs.setLlmChunkParagraphs(count) } },
+                    )
+                }
+            }
+            SettingsNote(stringResource(R.string.ai_chunk_size_hint), Modifier.padding(top = 6.dp))
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -452,6 +487,8 @@ private val LONG_BREAK_CHOICES = listOf(
     14 to R.string.settings_story_long_break_14d,
     30 to R.string.settings_story_long_break_30d,
 )
+
+private val CHUNK_PARAGRAPH_CHOICES = listOf(0, 10, 20, 40, 60)
 
 /** Indexing & recap model: same as translation, automatic fast/cheap, or a picked model. */
 @Composable
