@@ -395,11 +395,6 @@ class NovelReaderViewModel(
         currentChapterId = anchor.chapterId
         viewModelScope.launch { initSettings() }
         viewModelScope.launch {
-            dao.observeTitlePrefs(sourceId, titleId).collect { prefs ->
-                if (prefs != null) titleAi = prefs
-            }
-        }
-        viewModelScope.launch {
             pendingSave.filterNotNull().debounce(SAVE_DEBOUNCE_MS).collect { persist(it) }
         }
         // A solved Cloudflare check / reconnect while the error screen is up: try again.
@@ -891,6 +886,14 @@ class NovelReaderViewModel(
     /** Per-title AI settings (`aiEnabled = false` by default until user opts in). */
     var titleAi by mutableStateOf(TitlePrefsEntity(sourceId = sourceId, titleId = titleId))
         private set
+
+    init {
+        viewModelScope.launch {
+            dao.observeTitlePrefs(sourceId, titleId).collect { prefs ->
+                if (prefs != null) titleAi = prefs
+            }
+        }
+    }
 
     val aiEnabled: Boolean get() = titleAi.aiEnabled
     val effectiveIndexingMode: String
