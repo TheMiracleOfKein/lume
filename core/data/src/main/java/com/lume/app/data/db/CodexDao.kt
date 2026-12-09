@@ -149,6 +149,9 @@ interface CodexFactQueries {
 
     @Query("SELECT * FROM codex_facts")
     suspend fun allFacts(): List<CodexFactEntity>
+
+    @Query("DELETE FROM codex_facts WHERE sourceId = :sourceId AND titleId = :titleId")
+    suspend fun deleteTitleFacts(sourceId: String, titleId: String)
 }
 
 interface CodexRelationQueries {
@@ -231,6 +234,15 @@ interface CodexQueries {
 
     @Query("DELETE FROM codex_entries WHERE id = :id")
     suspend fun deleteCodexEntry(id: Long)
+
+    @Query("DELETE FROM codex_entries WHERE sourceId = :sourceId AND titleId = :titleId AND origin = 'ai'")
+    suspend fun deleteTitleAiCodexEntries(sourceId: String, titleId: String)
+
+    @Query(
+        "UPDATE codex_entries SET summary = NULL, summaryOrigin = NULL, summaryUpToChapterId = NULL, " +
+            "importanceScore = 0.0, mentionCount = 0 WHERE sourceId = :sourceId AND titleId = :titleId",
+    )
+    suspend fun clearTitleCodexSummaries(sourceId: String, titleId: String)
 
     @Query("UPDATE codex_entries SET importanceScore = :score, mentionCount = :mentions WHERE id = :id")
     suspend fun updateCodexImportance(id: Long, score: Double, mentions: Int)

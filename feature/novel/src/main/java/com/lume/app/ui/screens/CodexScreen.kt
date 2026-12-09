@@ -201,6 +201,7 @@ fun CodexScreen(
     val allFacts by remember(sourceId, titleId) { app.dao.observeTitleFacts(sourceId, titleId) }.collectAsStateWithLifecycle(emptyList())
     val allRelations by remember(sourceId, titleId) { app.dao.observeTitleRelations(sourceId, titleId) }.collectAsStateWithLifecycle(emptyList())
     val terms by remember(sourceId, titleId) { app.dao.glossary(sourceId, titleId) }.collectAsStateWithLifecycle(emptyList())
+    val indexedChapterCount by remember(sourceId, titleId) { app.dao.observeDigestedChapterCount(sourceId, titleId) }.collectAsStateWithLifecycle(0)
 
     var horizon by remember { mutableStateOf<CodexHorizon?>(null) }
     var cachedChapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
@@ -285,6 +286,7 @@ fun CodexScreen(
     var editingCodexId by rememberSaveable { mutableStateOf<Long?>(null) }
     var addingCodex by rememberSaveable { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
+    var confirmClearIndexing by rememberSaveable { mutableStateOf(false) }
 
     // Detail sheet AI summary state
     var summarizingId by remember { mutableStateOf<Long?>(null) }
@@ -407,6 +409,13 @@ fun CodexScreen(
                                             }
                                             snackbarHostState.showSnackbar(msg)
                                         }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chapters_clear_indexing), color = AppColors.danger) },
+                                    onClick = {
+                                        overflowOpen = false
+                                        confirmClearIndexing = true
                                     },
                                 )
                             }
@@ -884,6 +893,33 @@ fun CodexScreen(
                 importingTerms = false
             },
             onDismiss = { importingTerms = false },
+        )
+    }
+    if (confirmClearIndexing) {
+        AlertDialog(
+            onDismissRequest = { confirmClearIndexing = false },
+            title = { Text(stringResource(R.string.dialog_clear_indexing_title)) },
+            text = { Text(stringResource(R.string.dialog_clear_indexing_text, indexedChapterCount)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearIndexing = false
+                        detailId = null
+                        detailBackStack.clear()
+                        scope.launch {
+                            withContext(Dispatchers.IO) { app.dao.clearTitleIndexing(sourceId, titleId) }
+                            snackbarHostState.showSnackbar(resources.getString(R.string.codex_indexing_cleared))
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.action_delete), color = AppColors.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearIndexing = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
         )
     }
 }

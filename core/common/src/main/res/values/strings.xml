@@ -1809,6 +1809,10 @@
         <item quantity="other">Removed %1$d noisy relations</item>
     </plurals>
     <string name="codex_cleaned_relations_none">No noisy relations found</string>
+    <string name="chapters_clear_indexing">Clear all indexing</string>
+    <string name="dialog_clear_indexing_title">Clear all indexing?</string>
+    <string name="dialog_clear_indexing_text">Remove indexed digests (%1$d chapters), AI codex entries, facts, and relations for this title. Your own codex entries and notes stay.</string>
+    <string name="codex_indexing_cleared">Indexing cleared for this title</string>
     <plurals name="codex_chapters_short">
         <item quantity="one">%1$d ch.</item>
         <item quantity="other">%1$d ch.</item>

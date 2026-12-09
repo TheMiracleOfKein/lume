@@ -58,7 +58,7 @@ class ChapterTranslator(private val context: Context) {
         glossary: List<GlossaryEntry>,
         start: Int = 0,
         onPartial: suspend (blocks: List<NovelBlock>, done: Int, total: Int) -> Unit = { _, _, _ -> },
-    ): List<NovelBlock> = translateWithRaw(blocks, route, glossary, start, onPartial).blocks
+    ): List<NovelBlock> = translateWithRaw(blocks, route, glossary, start, onPartial = onPartial).blocks
 
     /** Like [translate], also returning the JSON-encoded raw HTML per block for persistent storage. */
     suspend fun translateWithRaw(
@@ -66,13 +66,15 @@ class ChapterTranslator(private val context: Context) {
         route: TranslationRoute,
         glossary: List<GlossaryEntry>,
         start: Int = 0,
+        skipCache: Boolean = false,
         onPartial: suspend (blocks: List<NovelBlock>, done: Int, total: Int) -> Unit = { _, _, _ -> },
     ): TranslatedChapter {
-        cachedWithRaw(blocks, route, glossary)?.let { return it }
+        if (!skipCache) cachedWithRaw(blocks, route, glossary)?.let { return it }
         val markGlossary = if (route.provider.usesGlossaryMarks) glossary else emptyList()
         val inputs = withContext(Dispatchers.Default) { blocks.map { TranslationMarkup.toHtml(it, markGlossary) } }
         val file = cacheFile(blocks, route, glossary)
         val partFile = File(cacheDir, file.name.removeSuffix(".json") + PART_SUFFIX)
+        if (skipCache) withContext(Dispatchers.IO) { partFile.delete() }
         val raw = arrayOfNulls<String>(blocks.size)
         val current = blocks.toMutableList()
         // Parts that came back before an error (a timeout, a closed reader) aren't asked for again.
@@ -144,11 +146,13 @@ class ChapterTranslator(private val context: Context) {
     }
 
     /** Translates and caches a chapter title string for providers that support it. */
-    suspend fun translateTitle(title: String, route: TranslationRoute): String? {
+    suspend fun translateTitle(title: String, route: TranslationRoute, skipCache: Boolean = false): String? {
         val clean = title.trim()
         if (clean.isEmpty()) return null
         val file = titleCacheFile(clean, route)
-        withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!skipCache) {
+            withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }?.takeIf { it.isNotBlank() }?.let { return it }
+        }
         val provider = route.provider
         val translated = if (provider is LlmProvider) {
             provider.translateTitle(route.from, route.to, clean)

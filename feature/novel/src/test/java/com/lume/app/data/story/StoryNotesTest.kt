@@ -237,5 +237,46 @@ class StoryNotesTest {
         assertEquals(1, dao.titleRelations("s", "t").size)
     }
 
+    @Test
+    fun clearTitleIndexingRemovesAiDataAndKeepsUserEntries() = runBlocking {
+        // Save a user entry with a note and an AI summary.
+        val userId = dao.saveCodexEntry(
+            CodexEntryEntity(
+                sourceId = "s", titleId = "t", name = "My Hero", kind = "character",
+                note = "My note", summary = "AI summary", summaryOrigin = "facts:m",
+                summaryUpToChapterId = "c1", origin = CODEX_USER, importanceScore = 10.0, mentionCount = 3,
+            ),
+            listOf("Hero"),
+        )
+        // Save AI-indexed chapter data (digest, AI entries, facts, relations).
+        notes.save(
+            "c1", "ru", "m",
+            ChapterNotes(
+                summary = "Глава 1.",
+                names = listOf(
+                    NoteName("Kirito", kind = "character", fact = "Вошёл в игру."),
+                    NoteName("Asuna", kind = "character", fact = "Появилась в городе."),
+                ),
+                relations = listOf(NoteRelation("Kirito", "Asuna", "союзник")),
+            ),
+            order,
+        )
+        assertEquals(1, dao.digestedChapters("s", "t").size)
+        assertEquals(3, dao.codexOnce("s", "t").size)
+        assertEquals(2, dao.titleFacts("s", "t").size)
+        assertEquals(1, dao.titleRelations("s", "t").size)
+
+        dao.clearTitleIndexing("s", "t")
+
+        assertTrue(dao.digestedChapters("s", "t").isEmpty())
+        assertTrue(dao.titleFacts("s", "t").isEmpty())
+        assertTrue(dao.titleRelations("s", "t").isEmpty())
+        val remaining = dao.codexOnce("s", "t").single()
+        assertEquals(userId, remaining.entry.id)
+        assertEquals("My note", remaining.entry.note)
+        assertNull(remaining.entry.summary)
+        assertEquals(0, remaining.entry.mentionCount)
+    }
+
     private fun chapter(id: String, number: Double) = Chapter(id = id, title = id, url = "/$id", number = number.toString())
 }

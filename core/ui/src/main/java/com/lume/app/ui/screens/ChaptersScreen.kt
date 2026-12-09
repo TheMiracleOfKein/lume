@@ -178,6 +178,7 @@ fun ChaptersScreen(
     var aiMenu by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteAllAi by rememberSaveable { mutableStateOf(false) }
+    var confirmClearIndexing by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var collapsedVolumes by rememberSaveable(sourceId, titleId) { mutableStateOf(emptyList<String>()) }
@@ -367,6 +368,14 @@ fun ChaptersScreen(
                                     onClick = {
                                         aiMenu = false
                                         confirmDeleteAllAi = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chapters_clear_indexing), color = AppColors.danger) },
+                                    enabled = aiIndexedIds.isNotEmpty() && aiBatchState == null,
+                                    onClick = {
+                                        aiMenu = false
+                                        confirmClearIndexing = true
                                     },
                                 )
                             }
@@ -660,6 +669,16 @@ fun ChaptersScreen(
             confirmLabel = stringResource(R.string.action_delete),
             onConfirm = vm::deleteAllAiTranslations,
             onDismiss = { confirmDeleteAllAi = false },
+        )
+    }
+
+    if (confirmClearIndexing) {
+        ConfirmDialog(
+            title = stringResource(R.string.dialog_clear_indexing_title),
+            text = stringResource(R.string.dialog_clear_indexing_text, aiIndexedIds.size),
+            confirmLabel = stringResource(R.string.action_delete),
+            onConfirm = vm::clearTitleIndexing,
+            onDismiss = { confirmClearIndexing = false },
         )
     }
 }
