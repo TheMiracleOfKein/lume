@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.27.0](releases/v1.27.0.md) | Codex overhaul | pending |
 | [v1.26.1](releases/v1.26.1.md) | AI & codex polish | 2026-12-09 |
 | [v1.26.0](releases/v1.26.0.md) | Codex & AI batch | 2026-12-09 |
 | [v1.25.2](releases/v1.25.2.md) | Chapter indexing fix | 2026-12-09 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.24.2](releases/v1.24.2.md) | Chapter list & translations | 2026-12-08 |
 | [v1.24.1](releases/v1.24.1.md) | LLM setup & model picker | 2026-12-07 |
 | [v1.24.0](releases/v1.24.0.md) | Manga–novel bridge | 2026-12-07 |
-| [v1.23.0](releases/v1.23.0.md) | Smarter AI & Codex | 2026-12-06 |
 
 Every older version: [docs/releases/](releases/).
 
