@@ -238,3 +238,26 @@ interface CodexQueries {
         return id
     }
 }
+
+interface AiTranslationQueries {
+    @Query("SELECT * FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId AND chapterId = :chapterId")
+    suspend fun getAiTranslation(sourceId: String, titleId: String, chapterId: String): AiTranslationEntity?
+
+    @Query("SELECT chapterId FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId")
+    fun observeAiTranslatedChapterIds(sourceId: String, titleId: String): Flow<List<String>>
+
+    @Query("SELECT chapterId FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId")
+    suspend fun aiTranslatedChapterIds(sourceId: String, titleId: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiTranslation(row: AiTranslationEntity)
+
+    @Query("DELETE FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId AND chapterId = :chapterId")
+    suspend fun deleteAiTranslation(sourceId: String, titleId: String, chapterId: String)
+
+    @Query("DELETE FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId AND chapterId IN (:chapterIds)")
+    suspend fun deleteAiTranslations(sourceId: String, titleId: String, chapterIds: List<String>)
+
+    @Query("DELETE FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId")
+    suspend fun deleteTitleAiTranslations(sourceId: String, titleId: String)
+}

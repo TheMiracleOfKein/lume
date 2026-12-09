@@ -577,6 +577,30 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate28To29AddsAiTranslations() {
+        helper.createDatabase(dbName, 28).use { db ->
+            db.execSQL("INSERT INTO categories (id, name, sortOrder) VALUES (1, 'Reading', 0)")
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 29, true, LumeDatabase.MIGRATION_28_29)
+
+        db.query("SELECT name FROM categories").use {
+            it.moveToFirst()
+            assertEquals("Reading", it.getString(0))
+        }
+        db.execSQL(
+            "INSERT INTO ai_translations (sourceId, titleId, chapterId, fromLang, toLang, model, translatedTitle, updatedAt) " +
+                "VALUES ('royalroad', 't1', 'c1', 'en', 'ru', 'openrouter:gpt', 'Глава 1', 100)",
+        )
+        db.query("SELECT toLang, translatedTitle, updatedAt FROM ai_translations WHERE sourceId = 'royalroad' AND titleId = 't1' AND chapterId = 'c1'").use {
+            it.moveToFirst()
+            assertEquals("ru", it.getString(0))
+            assertEquals("Глава 1", it.getString(1))
+            assertEquals(100L, it.getLong(2))
+        }
+    }
+
+    @Test
     fun freshDatabaseOpensWithAllMigrations() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         helper.createDatabase(dbName, 7).close()

@@ -37,6 +37,8 @@ import coil3.compose.AsyncImage
 import com.lume.app.R
 import com.lume.app.data.novel.NovelBlock
 import com.lume.app.data.prefs.NovelReaderSettings
+import com.lume.app.data.story.CodexMatcher
+import com.lume.app.data.story.withCodexHighlights
 
 /**
  * The text of the loaded chapters as a scrolling list. Sizes are in sp, so the system font scale
@@ -52,7 +54,9 @@ internal fun NovelTextList(
     modifier: Modifier = Modifier,
     /** The sentence read aloud is on, highlighted. */
     spoken: SpokenRange? = null,
-    /** Collects each block's text layout, for finding the word under a long press. */
+    /** Visible codex terms for subtle in-text highlighting. */
+    codexMatcher: CodexMatcher? = null,
+    /** Collects each block's text layout, for finding the word under a tap or long press. */
     layouts: NovelTextLayouts? = null,
     /** Called when an inline illustration is tapped (image src). */
     onImageClick: ((String) -> Unit)? = null,
@@ -81,7 +85,8 @@ internal fun NovelTextList(
                         .semantics { heading() },
                 )
                 is NovelItem.Block -> NovelBlockView(item.block, settings, palette, body, item.key, layouts, onImageClick) {
-                    it.withSpoken(spoken, item.chapterId, item.index, spokenColor)
+                    it.withCodexHighlights(codexMatcher, palette)
+                        .withSpoken(spoken, item.chapterId, item.index, spokenColor)
                 }
             }
         }

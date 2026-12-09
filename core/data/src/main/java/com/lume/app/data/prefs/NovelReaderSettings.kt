@@ -62,6 +62,8 @@ data class NovelReaderSettings(
     val warmFilter: Boolean = false,
     /** Imported custom font filename in `filesDir/novel_fonts/`, or null for a built-in [font]. */
     val customFont: String? = null,
+    /** Subtly highlight codex terms in text and open their info on short tap. */
+    val codexHighlights: Boolean = true,
 ) {
     fun clamped(): NovelReaderSettings = copy(
         fontSize = fontSize.coerceIn(FONT_SIZE_RANGE),

@@ -1,0 +1,106 @@
+package com.lume.app.data.ai
+
+import android.content.Context
+import com.lume.app.data.db.AiTranslationEntity
+import com.lume.app.data.db.LibraryDao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+/** Metadata and decompressed block JSON of a persistently saved AI chapter translation. */
+data class SavedAiTranslation(
+    val meta: AiTranslationEntity,
+    val blocksJson: String,
+)
+
+/**
+ * Hybrid storage for saved AI chapter translations:
+ * - Room (`ai_translations`) keeps only lightweight metadata for instant chapter-list badges.
+ * - Chapter payload (`blocksJson`) is stored gzip-compressed in `filesDir/ai_translations/`,
+ *   keeping `lume.db` small and reclaiming disk space immediately on delete.
+ */
+class AiTranslationStore(context: Context, private val dao: LibraryDao) {
+    private val dir = File(context.filesDir, "ai_translations")
+
+    fun observeChapterIds(sourceId: String, titleId: String): Flow<List<String>> =
+        dao.observeAiTranslatedChapterIds(sourceId, titleId)
+
+    suspend fun save(
+        sourceId: String,
+        titleId: String,
+        chapterId: String,
+        fromLang: String,
+        toLang: String,
+        model: String,
+        translatedTitle: String?,
+        blocksJson: String,
+    ) = withContext(Dispatchers.IO) {
+        dir.mkdirs()
+        val target = fileFor(sourceId, titleId, chapterId)
+        val tmp = File(dir, "${target.name}.part")
+        GZIPOutputStream(tmp.outputStream().buffered()).use { gz ->
+            gz.write(blocksJson.toByteArray(Charsets.UTF_8))
+        }
+        if (target.exists()) target.delete()
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        dao.upsertAiTranslation(
+            AiTranslationEntity(
+                sourceId = sourceId,
+                titleId = titleId,
+                chapterId = chapterId,
+                fromLang = fromLang,
+                toLang = toLang,
+                model = model,
+                translatedTitle = translatedTitle,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun load(sourceId: String, titleId: String, chapterId: String): SavedAiTranslation? =
+        withContext(Dispatchers.IO) {
+            val meta = dao.getAiTranslation(sourceId, titleId, chapterId) ?: return@withContext null
+            val file = fileFor(sourceId, titleId, chapterId)
+            val json = runCatching {
+                if (!file.exists()) return@runCatching null
+                GZIPInputStream(file.inputStream().buffered()).use { it.readBytes().toString(Charsets.UTF_8) }
+            }.getOrNull()
+            if (json == null) {
+                dao.deleteAiTranslation(sourceId, titleId, chapterId)
+                file.delete()
+                return@withContext null
+            }
+            SavedAiTranslation(meta, json)
+        }
+
+    suspend fun delete(sourceId: String, titleId: String, chapterId: String) = withContext(Dispatchers.IO) {
+        fileFor(sourceId, titleId, chapterId).delete()
+        dao.deleteAiTranslation(sourceId, titleId, chapterId)
+    }
+
+    suspend fun deleteMany(sourceId: String, titleId: String, chapterIds: List<String>) = withContext(Dispatchers.IO) {
+        if (chapterIds.isEmpty()) return@withContext
+        chapterIds.forEach { fileFor(sourceId, titleId, it).delete() }
+        dao.deleteAiTranslations(sourceId, titleId, chapterIds)
+    }
+
+    suspend fun deleteTitle(sourceId: String, titleId: String) = withContext(Dispatchers.IO) {
+        val ids = dao.aiTranslatedChapterIds(sourceId, titleId)
+        ids.forEach { fileFor(sourceId, titleId, it).delete() }
+        dao.deleteTitleAiTranslations(sourceId, titleId)
+    }
+
+    internal fun fileFor(sourceId: String, titleId: String, chapterId: String): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update("$sourceId\u0000$titleId\u0000$chapterId".toByteArray(Charsets.UTF_8))
+        val name = digest.digest().joinToString("") { "%02x".format(it) }
+        return File(dir, "$name.json.gz")
+    }
+}

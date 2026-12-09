@@ -605,3 +605,24 @@ data class CrossModeLinkEntity(
     val updatedAt: Long = createdAt,
 )
 
+/**
+ * Lightweight metadata for a persistently saved AI translation of a novel chapter.
+ * The compressed block payload lives in `filesDir/ai_translations/` (see `AiTranslationStore`).
+ */
+@Entity(
+    tableName = "ai_translations",
+    primaryKeys = ["sourceId", "titleId", "chapterId"],
+    indices = [Index("sourceId", "titleId")],
+)
+data class AiTranslationEntity(
+    val sourceId: String,
+    val titleId: String,
+    val chapterId: String,
+    val fromLang: String,
+    val toLang: String,
+    val model: String,
+    val translatedTitle: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+

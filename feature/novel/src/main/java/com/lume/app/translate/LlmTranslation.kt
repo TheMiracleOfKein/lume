@@ -45,6 +45,7 @@ class LlmProvider(
     private val style: String?,
     private val extractTerms: Boolean = true,
     initialPrevious: List<String> = emptyList(),
+    chunkParagraphs: Int = 0,
     private val onTerms: suspend (List<SuggestedTerm>) -> Unit = {},
 ) : TranslationProvider {
     // The style note shapes the whole text, so another note is another cache entry.
@@ -53,7 +54,10 @@ class LlmProvider(
     override val glossaryInCacheKey: Boolean = false
     override val usesGlossaryMarks: Boolean = false
 
-    // Larger chunks reduce repeated prompt overhead while keeping first-screen latency low.
+    override val wholeChapter: Boolean = chunkParagraphs <= 0
+    override val maxParagraphsPerRun: Int = chunkParagraphs.coerceAtLeast(0)
+
+    // Fallback char budgets when not using whole-chapter or explicit paragraph chunking.
     override val firstRunChars: Int = 1_800
     override val runChars: Int = 10_000
 
@@ -163,7 +167,7 @@ class LlmProvider(
 
 /**
  * Sensible output token cap for [inputChars] of HTML from [from] to [to], scaled for script
- * expansion and clamped within common model output limits (`1200..7500`).
+ * expansion and clamped within common model output limits (`1200..16000`).
  */
 internal fun answerTokens(inputChars: Int, from: String = "en", to: String = "ru"): Int {
     val expansion = when (from.lowercase()) {
@@ -171,7 +175,7 @@ internal fun answerTokens(inputChars: Int, from: String = "en", to: String = "ru
         else -> if (to.lowercase() in setOf("ru", "uk", "de", "fr", "es")) 1.35f else 1.2f
     }
     val estimated = ((inputChars * expansion) / 2.2f).toInt() + 500
-    return estimated.coerceIn(1_200, 7_500)
+    return estimated.coerceIn(1_200, 16_000)
 }
 
 private fun plain(html: String): String = Jsoup.parseBodyFragment(html).text()

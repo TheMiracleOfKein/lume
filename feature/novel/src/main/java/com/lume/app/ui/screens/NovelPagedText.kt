@@ -51,6 +51,8 @@ import coil3.compose.AsyncImage
 import com.lume.app.R
 import com.lume.app.data.novel.NovelBlock
 import com.lume.app.data.prefs.NovelReaderSettings
+import com.lume.app.data.story.CodexMatcher
+import com.lume.app.data.story.withCodexHighlights
 import com.lume.app.ui.theme.Motion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -115,6 +117,7 @@ internal fun NovelReaderSettings.layoutOnly(): NovelReaderSettings {
         tapZones = d.tapZones,
         dim = d.dim,
         warmFilter = d.warmFilter,
+        codexHighlights = d.codexHighlights,
     )
 }
 
@@ -147,6 +150,10 @@ internal fun NovelPagedText(
     onTurned: () -> Unit,
     /** A block was long-pressed (chapter id, block index, character offset in the block's text or null). */
     onLongPress: (String, Int, Int?) -> Unit = { _, _, _ -> },
+    /** Short tap on a block; returns true when a highlighted codex term handled the tap. */
+    onTapCodex: (String, Int, Int?) -> Boolean = { _, _, _ -> false },
+    /** Visible codex terms for subtle in-text highlighting. */
+    codexMatcher: CodexMatcher? = null,
     /** Page turns from the volume keys: +1 forward, -1 back. */
     pageTurns: Flow<Int> = emptyFlow(),
     /** Called when an illustration page is tapped. */
@@ -266,6 +273,7 @@ internal fun NovelPagedText(
 
         val spoken = vm.spoken
         val spokenColor = spokenColor(palette)
+        val currentTapCodex by rememberUpdatedState(onTapCodex)
         val scope = rememberCoroutineScope()
         HorizontalPager(
             state = pagerState,
@@ -293,6 +301,19 @@ internal fun NovelPagedText(
                             onLongPress(block.chapterId, block.index, offset)
                         },
                     ) { tap ->
+                        val page = currentPages.getOrNull(pagerState.currentPage)
+                        val hit = page?.let { sliceHit(it, currentMeasures, tap.y - pageTop.toPx()) }
+                        val block = hit?.let { currentItems.getOrNull(it.item) as? NovelItem.Block }
+                        val row = hit?.let { currentRows.getOrNull(it.item) as? PagedRow.Text }
+                        if (block != null && row != null) {
+                            val layout = measurer.measure(
+                                row.text, row.style,
+                                constraints = Constraints(minWidth = currentTextWidth, maxWidth = currentTextWidth),
+                                density = density,
+                            )
+                            val offset = characterAt(layout, tap.x - currentSidePx, hit.yInText)
+                            if (currentTapCodex(block.chapterId, block.index, offset)) return@detectTapGestures
+                        }
                         val zone = tapZoneOf(tap.x, size.width.toFloat(), vm.settings.tapZones)
                         if (zone != TapZone.Menu && vm.readAloud != null) vm.changeFollowVoice(false)
                         when (zone) {
@@ -320,9 +341,13 @@ internal fun NovelPagedText(
                         )
                         is PagedRow.Text -> {
                             val lines = measure as? PageMeasure.Lines ?: continue
-                            // The highlight only adds a background, so the measured lines still fit.
+                            // The highlight only adds a background/tint, so the measured lines still fit.
                             val text = (items.getOrNull(slice.item) as? NovelItem.Block)
-                                ?.let { row.text.withSpoken(spoken, it.chapterId, it.index, spokenColor) }
+                                ?.let {
+                                    row.text
+                                        .withCodexHighlights(codexMatcher, palette)
+                                        .withSpoken(spoken, it.chapterId, it.index, spokenColor)
+                                }
                                 ?: row.text
                             TextSlice(row, text, lines, slice, settings.sideMargin.dp)
                         }

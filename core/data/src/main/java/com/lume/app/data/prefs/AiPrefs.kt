@@ -50,6 +50,8 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
     private val llmPresetKey = stringPreferencesKey("translate_llm_preset")
     private val llmBaseUrlKey = stringPreferencesKey("translate_llm_base_url")
     private val llmModelKey = stringPreferencesKey("translate_llm_model")
+    private val saveAiTranslationsKey = booleanPreferencesKey("save_ai_translations")
+    private val llmChunkParagraphsKey = intPreferencesKey("llm_chunk_paragraphs")
 
     // "secret" in the name: private store, encrypted, never in backups or sync.
     private val deeplKeySecret = stringPreferencesKey("translate_deepl_secret")
@@ -230,4 +232,17 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
 
     suspend fun setLlmKey(preset: String, key: String?) =
         putSecret(stringPreferencesKey(LLM_KEY_PREFIX + preset + LLM_KEY_SUFFIX), key?.trim())
+
+    /** Whether AI chapter translations are automatically saved persistently (default: true). */
+    val saveAiTranslations: StateFlow<Boolean> = state { it[saveAiTranslationsKey] ?: true }
+
+    suspend fun setSaveAiTranslations(enabled: Boolean) = put(saveAiTranslationsKey, enabled)
+
+    /**
+     * How AI translation splits a chapter: `0` sends the whole chapter in one request for better
+     * coherence; a positive number splits into chunks of that many paragraphs.
+     */
+    val llmChunkParagraphs: StateFlow<Int> = state { (it[llmChunkParagraphsKey] ?: 0).coerceAtLeast(0) }
+
+    suspend fun setLlmChunkParagraphs(count: Int) = put(llmChunkParagraphsKey, count.coerceAtLeast(0))
 }

@@ -100,6 +100,12 @@ class AppContainer(
     /** Launcher shortcuts and the home-screen widget for "Continue". */
     val continueReading = com.lume.app.data.continuity.ContinueReading(app, dao, prefs, { app.imageLoader }, appScope)
 
+    /** Bulk AI translation and indexing for novels, registered by the novel module when present. */
+    var novelAiBatch: com.lume.app.data.ai.NovelAiBatchController? = null
+
+    /** Hybrid storage (Room metadata + gzipped files) for saved AI chapter translations. */
+    val aiTranslations = com.lume.app.data.ai.AiTranslationStore(app, dao)
+
     /** Background start-up work: sources, download recovery, the library schedule. */
     /**
      * Source addresses from the hosts file: fetched at start (at most every 6 hours), again soon
@@ -127,6 +133,7 @@ class AppContainer(
     }
 
     fun start() {
+        installedModules.forEach { it.onStart(this) }
         com.lume.app.domain.ChapterLabels.volume = { com.lume.app.data.locale.appString(com.lume.app.R.string.chapter_volume, it) }
         com.lume.app.domain.ChapterLabels.chapter = { com.lume.app.data.locale.appString(com.lume.app.R.string.chapter_number, it) }
         appScope.launch { prefs.translateChapterLabels.collect { com.lume.app.domain.ChapterLabels.enabled = it } }

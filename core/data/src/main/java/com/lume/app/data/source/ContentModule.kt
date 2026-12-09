@@ -40,4 +40,7 @@ interface ContentModule {
 
     /** Engine id to factory. */
     val engines: Map<String, EngineFactory>
+
+    /** Optional module hook called once from [com.lume.app.AppContainer.start]. */
+    fun onStart(app: com.lume.app.AppContainer) {}
 }
