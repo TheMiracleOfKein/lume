@@ -1,6 +1,7 @@
 package com.lume.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import com.lume.app.readaloud.textLength
 import com.lume.app.ui.components.TapZone
@@ -148,6 +149,8 @@ internal fun NovelPagedText(
     onLongPress: (String, Int, Int?) -> Unit = { _, _, _ -> },
     /** Page turns from the volume keys: +1 forward, -1 back. */
     pageTurns: Flow<Int> = emptyFlow(),
+    /** Called when an illustration page is tapped. */
+    onImageClick: ((String) -> Unit)? = null,
 ) {
     // Only what shapes the pages: brightness or the volume keys changing must not paginate again.
     val settings = vm.settings.layoutOnly()
@@ -155,7 +158,8 @@ internal fun NovelPagedText(
     val session = vm.session
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    val body = novelBodyStyle(settings, palette)
+    val fontFamily = novelFontFamily(settings)
+    val body = novelBodyStyle(settings, palette, fontFamily)
 
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
         val widthPx = constraints.maxWidth
@@ -310,7 +314,9 @@ internal fun NovelPagedText(
                             model = row.src,
                             contentDescription = stringResource(R.string.novel_illustration),
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (onImageClick != null) Modifier.clickable { onImageClick(row.src) } else Modifier),
                         )
                         is PagedRow.Text -> {
                             val lines = measure as? PageMeasure.Lines ?: continue

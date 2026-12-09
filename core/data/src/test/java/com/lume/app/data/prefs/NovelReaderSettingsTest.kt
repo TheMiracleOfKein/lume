@@ -78,4 +78,17 @@ class NovelReaderSettingsTest {
     fun lineHeightSnapsToTwentiethsSoStoredDoublesCompareEqual() {
         assertEquals(1.45f, NovelReaderSettings(lineHeight = 1.4500001f).clamped().lineHeight)
     }
+
+    @Test
+    fun presetsApplyAndMatch() {
+        val base = NovelReaderSettings(fontSize = 20)
+        for (preset in NovelReadingPreset.entries) {
+            val applied = base.applyPreset(preset)
+            assertEquals(20, applied.fontSize)
+            assertEquals(preset.theme, applied.theme)
+            assertEquals(preset.warmFilter, applied.warmFilter)
+            assertEquals(preset, applied.matchingPreset())
+        }
+        assertEquals(null, NovelReaderSettings(theme = NovelTheme.Sepia).matchingPreset())
+    }
 }

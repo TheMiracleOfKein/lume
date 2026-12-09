@@ -140,6 +140,7 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
     private val novelTapZonesKey = booleanPreferencesKey("novel_tap_zones")
     private val novelDimKey = doublePreferencesKey("novel_dim")
     private val novelWarmFilterKey = booleanPreferencesKey("novel_warm_filter")
+    private val novelCustomFontKey = stringPreferencesKey("novel_custom_font")
     private val readAloudSpeedKey = doublePreferencesKey("read_aloud_speed")
     private val readAloudVoiceKey = stringPreferencesKey("read_aloud_voice")
     private val readAloudEngineKey = stringPreferencesKey("read_aloud_engine")
@@ -168,6 +169,7 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             tapZones = prefs[novelTapZonesKey] ?: defaults.tapZones,
             dim = (prefs[novelDimKey] ?: defaults.dim.toDouble()).toFloat(),
             warmFilter = prefs[novelWarmFilterKey] ?: defaults.warmFilter,
+            customFont = prefs[novelCustomFontKey]?.takeIf { it.isNotBlank() },
         ).clamped()
     }
 
@@ -237,6 +239,7 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             it[novelTapZonesKey] = s.tapZones
             it[novelDimKey] = s.dim.toDouble()
             it[novelWarmFilterKey] = s.warmFilter
+            if (s.customFont.isNullOrBlank()) it.remove(novelCustomFontKey) else it[novelCustomFontKey] = s.customFont
         }
     }
 

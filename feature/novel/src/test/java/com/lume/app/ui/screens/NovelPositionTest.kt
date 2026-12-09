@@ -143,4 +143,28 @@ class NovelPositionTest {
         assertEquals(0, chapterPercent(3, 0.5f, 0))
         assertEquals(100, chapterPercent(50, 0f, 10))
     }
+
+    @Test
+    fun remainingReadingMinutesEstimatesFromWordCountAndPosition() {
+        val words230 = (1..230).joinToString(" ") { "word$it" }
+        val blocks = listOf(
+            NovelBlock.Paragraph(listOf(Span(words230))),
+            NovelBlock.Image("https://example.com/1.jpg"),
+            NovelBlock.Paragraph(listOf(Span(words230))),
+        )
+        assertEquals(2, remainingReadingMinutes(blocks, 0, 0f, atChapterEnd = false))
+        assertEquals(2, remainingReadingMinutes(blocks, 0, 0.5f, atChapterEnd = false)) // 115 + 230 = 345 -> ceil(1.5) = 2
+        assertEquals(1, remainingReadingMinutes(blocks, 2, 0f, atChapterEnd = false))
+        assertEquals(0, remainingReadingMinutes(blocks, 2, 1f, atChapterEnd = true))
+        assertNull(remainingReadingMinutes(listOf(NovelBlock.Image("img"), NovelBlock.Divider), 0, 0f, atChapterEnd = false))
+    }
+
+    @Test
+    fun bookProgressPercentHandlesMultiAndSingleChapterBooks() {
+        assertNull(bookProgressPercent(0, 1, 50))
+        assertNull(bookProgressPercent(-1, 10, 50))
+        assertEquals(0, bookProgressPercent(0, 10, 0))
+        assertEquals(55, bookProgressPercent(5, 10, 50))
+        assertEquals(100, bookProgressPercent(9, 10, 100))
+    }
 }

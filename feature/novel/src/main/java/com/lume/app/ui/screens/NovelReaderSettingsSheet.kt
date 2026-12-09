@@ -1,5 +1,8 @@
 package com.lume.app.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,16 +13,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +44,7 @@ import com.lume.app.R
 import com.lume.app.data.prefs.AppPreferences
 import com.lume.app.data.prefs.NovelFont
 import com.lume.app.data.prefs.NovelReaderSettings
+import com.lume.app.data.prefs.NovelReadingPreset
 import com.lume.app.data.prefs.NovelTheme
 import com.lume.app.data.prefs.ReaderSettings
 import com.lume.app.ui.components.ChoiceChip
@@ -95,13 +109,27 @@ internal fun NovelReaderSettingsControls(
     val change: (NovelReaderSettings) -> Unit = { latest[0] = it; onChange(it) }
     val commitLatest: () -> Unit = { onCommit(latest[0]) }
     val palette = novelPalette(settings.theme)
+    val fontFamily = novelFontFamily(settings)
+    val context = LocalContext.current
+    var customFonts by remember { mutableStateOf(NovelFonts.listCustomFonts(context)) }
+    val importFailedMsg = stringResource(R.string.novel_font_import_failed)
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val imported = NovelFonts.importFont(context, uri)
+        if (imported != null) {
+            customFonts = NovelFonts.listCustomFonts(context)
+            onCommit(latest[0].copy(customFont = imported))
+        } else {
+            Toast.makeText(context, importFailedMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
     Column(Modifier.fillMaxWidth()) {
         // Preview: the same text style the reader uses.
         Text(
             text = stringResource(R.string.novel_preview_text),
             style = TextStyle(
                 color = palette.text,
-                fontFamily = settings.font.family(),
+                fontFamily = fontFamily,
                 fontSize = settings.fontSize.sp,
                 lineHeight = (settings.fontSize * settings.lineHeight).sp,
                 textAlign = if (settings.justify) TextAlign.Justify else TextAlign.Start,
@@ -114,6 +142,23 @@ internal fun NovelReaderSettingsControls(
                 .padding(horizontal = settings.sideMargin.dp.coerceAtMost(24.dp), vertical = 14.dp),
         )
         Spacer(Modifier.height(14.dp))
+
+        item("novel_presets") {
+            val activePreset = settings.matchingPreset()
+            Text(stringResource(R.string.novel_presets), color = AppColors.textSecondary, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NovelReadingPreset.entries.forEach { preset ->
+                    ChoiceChip(
+                        label = stringResource(presetLabel(preset)),
+                        selected = activePreset == preset,
+                        onClick = { onCommit(settings.applyPreset(preset)) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
 
         item("novel_font_size") {
             SliderRow(
@@ -164,19 +209,47 @@ internal fun NovelReaderSettingsControls(
         item("novel_font") {
             Text(stringResource(R.string.novel_font), color = AppColors.textSecondary, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(
-                    label = stringResource(R.string.novel_font_serif),
-                    selected = settings.font == NovelFont.Serif,
-                    onClick = { onCommit(settings.copy(font = NovelFont.Serif)) },
-                    modifier = Modifier.weight(1f),
-                )
-                ChoiceChip(
-                    label = stringResource(R.string.novel_font_sans),
-                    selected = settings.font == NovelFont.Sans,
-                    onClick = { onCommit(settings.copy(font = NovelFont.Sans)) },
-                    modifier = Modifier.weight(1f),
-                )
+            FlowRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (font in NovelFont.entries) {
+                    ChoiceChip(
+                        label = stringResource(fontLabel(font)),
+                        selected = settings.customFont == null && settings.font == font,
+                        onClick = { onCommit(settings.copy(font = font, customFont = null)) },
+                    )
+                }
+                for (fileName in customFonts) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ChoiceChip(
+                            label = NovelFonts.displayName(fileName),
+                            selected = settings.customFont == fileName,
+                            onClick = { onCommit(settings.copy(customFont = fileName)) },
+                        )
+                        IconButton(
+                            onClick = {
+                                NovelFonts.deleteFont(context, fileName)
+                                customFonts = NovelFonts.listCustomFonts(context)
+                                if (settings.customFont == fileName) {
+                                    onCommit(settings.copy(customFont = null))
+                                }
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.cd_delete_font),
+                                tint = AppColors.textSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            TextButton(onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")) }) {
+                Text(stringResource(R.string.novel_font_import), color = AppColors.accent)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -349,4 +422,17 @@ private fun themeLabel(theme: NovelTheme): Int = when (theme) {
     NovelTheme.Sepia -> R.string.novel_theme_sepia
     NovelTheme.Dark -> R.string.novel_theme_dark
     NovelTheme.Black -> R.string.novel_theme_black
+}
+
+private fun presetLabel(preset: NovelReadingPreset): Int = when (preset) {
+    NovelReadingPreset.Day -> R.string.novel_preset_day
+    NovelReadingPreset.Night -> R.string.novel_preset_night
+    NovelReadingPreset.Bedtime -> R.string.novel_preset_bedtime
+}
+
+private fun fontLabel(font: NovelFont): Int = when (font) {
+    NovelFont.Serif -> R.string.novel_font_serif
+    NovelFont.Sans -> R.string.novel_font_sans
+    NovelFont.Mono -> R.string.novel_font_mono
+    NovelFont.System -> R.string.novel_font_system
 }

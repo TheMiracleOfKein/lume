@@ -106,8 +106,13 @@ internal fun NovelTopBar(
     onTitleAi: (() -> Unit)? = null,
     /** Whether AI features are enabled for this title (highlights the AI button). */
     aiEnabled: Boolean = false,
-    /** Opens the saved words screen for this title; null hides the overflow menu. */
+    /** Opens the saved words screen for this title; null hides the overflow menu item. */
     onSavedWords: (() -> Unit)? = null,
+    /** Number of illustrations in loaded chapters + action to open the gallery. */
+    illustrationsCount: Int = 0,
+    onIllustrations: (() -> Unit)? = null,
+    /** Opens the text cleanup / regex rules sheet. */
+    onTextCleanup: (() -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -204,20 +209,40 @@ internal fun NovelTopBar(
                     )
                 }
             }
-            if (onSavedWords != null) {
+            if (onSavedWords != null || (onIllustrations != null && illustrationsCount > 0) || onTextCleanup != null) {
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = palette.text)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.words_open)) },
-                            onClick = {
-                                menuOpen = false
-                                onSavedWords()
-                            },
-                        )
+                        if (onSavedWords != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.words_open)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onSavedWords()
+                                },
+                            )
+                        }
+                        if (onIllustrations != null && illustrationsCount > 0) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.novel_illustrations_count, illustrationsCount)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onIllustrations()
+                                },
+                            )
+                        }
+                        if (onTextCleanup != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.novel_cleanup_title)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onTextCleanup()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -269,8 +294,22 @@ internal fun NovelBottomBar(
     /** Auto-scroll is running (true), stopped (false), or not offered (null, e.g. page by page). */
     autoScroll: Boolean? = null,
     onToggleAutoScroll: () -> Unit = {},
+    remainingMinutes: Int? = null,
+    bookChapterPosition: Pair<Int, Int>? = null,
+    bookPercent: Int? = null,
 ) {
     val progressLabel = stringResource(R.string.novel_chapter_progress, percent)
+    val timeLeft = when {
+        remainingMinutes == null -> null
+        remainingMinutes == 0 -> stringResource(R.string.novel_time_left_under_min)
+        else -> stringResource(R.string.novel_time_left_min, remainingMinutes)
+    }
+    val rightHint = listOfNotNull(
+        timeLeft,
+        bookChapterPosition?.let { (n, total) ->
+            if (bookPercent != null) "$n/$total ($bookPercent%)" else "$n/$total"
+        },
+    ).joinToString(" · ")
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -300,6 +339,14 @@ internal fun NovelBottomBar(
                 color = palette.accent,
                 trackColor = palette.textSecondary.copy(alpha = 0.3f),
             )
+            if (rightHint.isNotEmpty()) {
+                Text(
+                    text = rightHint,
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    softWrap = false,
+                )
+            }
         }
         Row(
             modifier = Modifier

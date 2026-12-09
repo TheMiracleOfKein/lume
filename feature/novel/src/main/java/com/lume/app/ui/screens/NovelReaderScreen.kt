@@ -143,6 +143,9 @@ fun NovelReaderScreen(
     var readAloudOpen by rememberSaveable { mutableStateOf(false) }
     var translateOpen by rememberSaveable { mutableStateOf(false) }
     var titleAiOpen by rememberSaveable { mutableStateOf(false) }
+    var galleryOpen by rememberSaveable { mutableStateOf(false) }
+    var lightboxIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var cleanupOpen by rememberSaveable { mutableStateOf(false) }
     /** The original shown for a long-pressed translated paragraph. */
     var originalText by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -163,7 +166,7 @@ fun NovelReaderScreen(
     val lookupOpen = vm.lookupState != null
     val recapOpen = vm.recapOpen
     val hideSystemBars = !chromeVisible && !settingsOpen && !chaptersOpen && !translationsOpen && !readAloudOpen && !translateOpen &&
-        !titleAiOpen && !lookupOpen && !recapOpen && !exiting
+        !titleAiOpen && !galleryOpen && lightboxIndex == null && !cleanupOpen && !lookupOpen && !recapOpen && !exiting
     LaunchedEffect(insetsController, hideSystemBars) {
         insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (hideSystemBars) {
@@ -185,7 +188,7 @@ fun NovelReaderScreen(
     val pageTurns = remember { MutableSharedFlow<Int>(extraBufferCapacity = 4) }
     val focusRequester = remember { FocusRequester() }
     val overlayOpen = settingsOpen || chaptersOpen || translationsOpen || readAloudOpen || translateOpen ||
-        titleAiOpen || lookupOpen || recapOpen || originalText != null
+        titleAiOpen || galleryOpen || lightboxIndex != null || cleanupOpen || lookupOpen || recapOpen || originalText != null
     LaunchedEffect(overlayOpen, vm.loading) {
         if (!overlayOpen && !vm.loading) runCatching { focusRequester.requestFocus() }
     }
@@ -224,6 +227,9 @@ fun NovelReaderScreen(
             onTitleAi = { titleAiOpen = true },
             aiEnabled = vm.aiEnabled,
             onSavedWords = { nav.navigate(wordsRoute(sourceId, titleId, vm.titleName)) },
+            illustrationsCount = vm.illustrations.size,
+            onIllustrations = { galleryOpen = true },
+            onTextCleanup = { cleanupOpen = true },
         )
     }
     // A long press looks the word up; with no word under it, a translated paragraph shows its original.
@@ -292,6 +298,10 @@ fun NovelReaderScreen(
                         pageTurns = pageTurns,
                         autoScroll = autoScroll,
                         onAutoScrollStop = { autoScroll = false },
+                        onImageClick = { src ->
+                            val idx = vm.illustrations.indexOfFirst { it.src == src }
+                            if (idx >= 0) lightboxIndex = idx
+                        },
                     )
                 }
                 // Night dimming above the text, below the bars.
@@ -335,6 +345,8 @@ fun NovelReaderScreen(
                         NovelStatusLine(
                             percent = vm.percent,
                             palette = palette,
+                            remainingMinutes = vm.remainingMinutes,
+                            bookChapterPosition = vm.bookChapterPosition,
                             modifier = if (readAloud != null) {
                                 Modifier
                             } else {
@@ -378,6 +390,9 @@ fun NovelReaderScreen(
                                 if (readAloud != null) readAloudOpen = true else vm.startReadAloud(context)
                             },
                             autoScroll = autoScroll.takeIf { !settings.paged && readAloud == null },
+                            remainingMinutes = vm.remainingMinutes,
+                            bookChapterPosition = vm.bookChapterPosition,
+                            bookPercent = vm.bookPercent,
                             onToggleAutoScroll = {
                                 autoScroll = !autoScroll
                                 if (autoScroll) chromeVisible = false
@@ -552,6 +567,41 @@ fun NovelReaderScreen(
             onDismiss = { translationsOpen = false },
         )
     }
+    if (galleryOpen) {
+        val sheetState = rememberEasyDismissSheetState()
+        LumeBottomSheet(onDismissRequest = { galleryOpen = false }, sheetState = sheetState) {
+            IllustrationGallerySheet(
+                illustrations = vm.illustrations,
+                onOpen = { idx ->
+                    galleryOpen = false
+                    lightboxIndex = idx
+                },
+                onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { galleryOpen = false } },
+            )
+        }
+    }
+    lightboxIndex?.let { idx ->
+        IllustrationLightboxDialog(
+            illustrations = vm.illustrations,
+            initialIndex = idx,
+            onDismiss = { lightboxIndex = null },
+        )
+    }
+    if (cleanupOpen) {
+        val sheetState = rememberEasyDismissSheetState()
+        val cleanupRules by vm.cleanupStore.rules.collectAsStateWithLifecycle()
+        LumeBottomSheet(onDismissRequest = { cleanupOpen = false }, sheetState = sheetState) {
+            TextCleanupSheet(
+                rules = cleanupRules,
+                titleKey = vm.cleanupTitleKey,
+                onAdd = vm::addCleanupRule,
+                onAddPreset = vm::addCleanupPreset,
+                onToggle = vm::toggleCleanupRule,
+                onDelete = vm::deleteCleanupRule,
+                onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { cleanupOpen = false } },
+            )
+        }
+    }
 }
 
 /**
@@ -573,6 +623,7 @@ private fun NovelReaderContent(
     /** Auto-scroll is on (scrolling mode only). */
     autoScroll: Boolean = false,
     onAutoScrollStop: () -> Unit = {},
+    onImageClick: ((String) -> Unit)? = null,
 ) {
     val layouts = remember { NovelTextLayouts() }
     val topPad = WindowInsets.statusBarsIgnoringVisibility.let { with(LocalDensity.current) { it.getTop(this).toDp() } }
@@ -583,6 +634,7 @@ private fun NovelReaderContent(
         NovelPagedText(
             vm, palette, topPad, bottomPad,
             onTapCentre = onTapCentre, onTurned = onScrolled, onLongPress = onLongPress, pageTurns = pageTurns,
+            onImageClick = onImageClick,
         )
         return
     }
@@ -712,6 +764,7 @@ private fun NovelReaderContent(
             contentPadding = PaddingValues(top = topPad + 16.dp, bottom = bottomPad + 48.dp),
             spoken = vm.spoken,
             layouts = layouts,
+            onImageClick = onImageClick,
         )
     }
 }

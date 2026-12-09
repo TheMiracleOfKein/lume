@@ -49,6 +49,10 @@ import com.lume.app.readaloud.ReadAloud
 import com.lume.app.readaloud.ReadAloudState
 import com.lume.app.readaloud.ReadAloudStatus
 import com.lume.app.data.novel.NovelBlock
+import com.lume.app.data.novel.TextCleanup
+import com.lume.app.data.novel.TextCleanupPreset
+import com.lume.app.data.novel.TextCleanupRule
+import com.lume.app.data.novel.TextCleanupStore
 import com.lume.app.translate.ReaderTranslation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -118,11 +122,46 @@ class NovelReaderViewModel(
 
     private var loaded: List<LoadedNovelChapter> = emptyList()
 
+    /** Illustrations across the currently loaded chapters, in reading order. */
+    internal var illustrations by mutableStateOf<List<NovelIllustration>>(emptyList())
+        private set
+
+    val cleanupTitleKey: String = "$sourceId:$titleId"
+    val cleanupStore: TextCleanupStore = TextCleanupStore(app.app.filesDir.resolve("text_cleanup_rules.json"))
+
     /** The rows of the list: every loaded chapter's title and blocks. */
     var items by mutableStateOf<List<NovelItem>>(emptyList())
         private set
 
-    private fun buildItems(): List<NovelItem> = buildNovelItems(loaded, settings.showChapterTitle)
+    private fun buildItems(): List<NovelItem> {
+        illustrations = collectIllustrations(loaded)
+        val rules = cleanupStore.rules.value
+        val displayLoaded = if (rules.none { it.enabled }) loaded else loaded.map { lc ->
+            val cleaned = TextCleanup.apply(lc.blocks, rules, cleanupTitleKey)
+            if (cleaned === lc.blocks) lc else LoadedNovelChapter(lc.chapter, cleaned, lc.original, lc.translatedTitle)
+        }
+        return buildNovelItems(displayLoaded, settings.showChapterTitle)
+    }
+
+    fun addCleanupRule(rule: TextCleanupRule) {
+        cleanupStore.add(rule)
+        items = buildItems()
+    }
+
+    fun addCleanupPreset(preset: TextCleanupPreset) {
+        cleanupStore.addAll(TextCleanup.presetRules(preset))
+        items = buildItems()
+    }
+
+    fun toggleCleanupRule(id: String) {
+        cleanupStore.toggle(id)
+        items = buildItems()
+    }
+
+    fun deleteCleanupRule(id: String) {
+        cleanupStore.delete(id)
+        items = buildItems()
+    }
 
     /**
      * Changes whenever the list is rebuilt from scratch (first load, retry, another chapter). The
@@ -158,6 +197,28 @@ class NovelReaderViewModel(
     /** Progress through the current chapter, 0..100. */
     val percent: Int
         get() = if (atChapterEnd) 100 else chapterPercent(currentBlock, anchor.fraction, currentBlockCount)
+
+    /** Estimated reading minutes left in the current chapter, or null when unknown. */
+    val remainingMinutes: Int?
+        get() {
+            val blocks = loaded.firstOrNull { it.chapter.id == currentChapterId }?.blocks ?: return null
+            return remainingReadingMinutes(blocks, currentBlock, anchor.fraction, atChapterEnd)
+        }
+
+    /** Overall book position as (1-based chapter index, total chapters), or null for a single chapter. */
+    val bookChapterPosition: Pair<Int, Int>?
+        get() {
+            if (chapters.size <= 1) return null
+            val idx = chapters.indexOfFirst { it.id == currentChapterId }
+            return if (idx < 0) null else (idx + 1) to chapters.size
+        }
+
+    /** Overall book progress 0..100, or null for a single chapter. */
+    val bookPercent: Int?
+        get() {
+            val idx = chapters.indexOfFirst { it.id == currentChapterId }
+            return bookProgressPercent(idx, chapters.size, percent)
+        }
 
     // ---- Settings -------------------------------------------------------------------------
     /** Read once; after that only the sheet changes it, so a DataStore round trip can't snap a slider back. */
