@@ -84,9 +84,10 @@ internal fun NovelStatusLine(
         timeLeft,
     ).joinToString(" · ")
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .background(palette.background)
+            .then(modifier)
             .padding(horizontal = 20.dp, vertical = 4.dp)
             .clearAndSetSemantics {},
         verticalAlignment = Alignment.CenterVertically,

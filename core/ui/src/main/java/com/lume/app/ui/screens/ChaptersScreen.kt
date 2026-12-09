@@ -222,7 +222,7 @@ fun ChaptersScreen(
     }
     val isLastReadVisible by remember(listState, lastReadLazyIndex) {
         derivedStateOf {
-            val target = lastReadLazyIndex ?: return@derivedStateOf true
+            val target = lastReadLazyIndex ?: return@derivedStateOf false
             listState.layoutInfo.visibleItemsInfo.any { it.index == target }
         }
     }

@@ -121,6 +121,7 @@ class NovelReaderViewModel(
         private set
 
     private var loaded: List<LoadedNovelChapter> = emptyList()
+    private var displayLoaded: List<LoadedNovelChapter> = emptyList()
 
     /** Illustrations across the currently loaded chapters, in reading order. */
     internal var illustrations by mutableStateOf<List<NovelIllustration>>(emptyList())
@@ -136,7 +137,7 @@ class NovelReaderViewModel(
     private fun buildItems(): List<NovelItem> {
         illustrations = collectIllustrations(loaded)
         val rules = cleanupStore.rules.value
-        val displayLoaded = if (rules.none { it.enabled }) loaded else loaded.map { lc ->
+        displayLoaded = if (rules.none { it.enabled }) loaded else loaded.map { lc ->
             val cleaned = TextCleanup.apply(lc.blocks, rules, cleanupTitleKey)
             if (cleaned === lc.blocks) lc else LoadedNovelChapter(lc.chapter, cleaned, lc.original, lc.translatedTitle)
         }
@@ -190,7 +191,7 @@ class NovelReaderViewModel(
         get() = loaded.firstOrNull { it.chapter.id == currentChapterId }?.let { it.translatedTitle ?: it.chapter.title }
             ?: currentChapter?.title.orEmpty()
     val currentBlockCount: Int
-        get() = loaded.firstOrNull { it.chapter.id == currentChapterId }?.blocks?.size ?: 0
+        get() = displayLoaded.firstOrNull { it.chapter.id == currentChapterId }?.blocks?.size ?: 0
     val neighbours: ChapterNeighbours
         get() = chapterNeighbours(chapters, currentChapterId)
 
@@ -201,7 +202,7 @@ class NovelReaderViewModel(
     /** Estimated reading minutes left in the current chapter, or null when unknown. */
     val remainingMinutes: Int?
         get() {
-            val blocks = loaded.firstOrNull { it.chapter.id == currentChapterId }?.blocks ?: return null
+            val blocks = displayLoaded.firstOrNull { it.chapter.id == currentChapterId }?.blocks ?: return null
             return remainingReadingMinutes(blocks, currentBlock, anchor.fraction, atChapterEnd)
         }
 
