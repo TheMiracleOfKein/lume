@@ -1847,6 +1847,8 @@
     <string name="ai_save_translations">Save AI translations</string>
     <string name="ai_save_translations_hint">Keep AI-translated chapters stored offline and mark them in the chapter list.</string>
     <string name="ai_delete_saved_translation">Delete saved AI translation</string>
+    <string name="translate_show_original">Show original</string>
+    <string name="translate_show_saved_ai">Show saved AI translation</string>
     <string name="ai_chunk_size_label">Chapter splitting</string>
     <string name="ai_chunk_whole_chapter">Whole chapter</string>
     <plurals name="ai_chunk_paragraphs">
@@ -1855,6 +1857,7 @@
     </plurals>
     <string name="ai_chunk_size_hint">Whole chapter gives better coherence across dialogue and tone; smaller chunks start showing text sooner.</string>
     <string name="chapter_ai_badge">AI</string>
+    <string name="chapter_indexed_badge">IDX</string>
     <string name="cd_ai_menu">AI actions</string>
     <string name="chapters_ai_translate_selected">AI translate selected</string>
     <string name="chapters_ai_index_selected">AI index selected</string>

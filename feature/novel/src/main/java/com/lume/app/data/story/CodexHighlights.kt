@@ -13,27 +13,32 @@ data class CodexTermMatch(val range: IntRange, val name: String)
 
 /**
  * Matches visible codex entries (names, display names, aliases, and linked glossary renderings)
- * inside a chapter's text in a single regex pass. Longest spellings win; non-CJK names of 4+
- * letters allow short grammatical endings (e.g. Russian case inflections).
+ * inside a chapter's text in a single regex pass.
+ *
+ * - Longest spellings win.
+ * - Multi-word Cyrillic phrases stem each inflectable word independently (handling Russian case,
+ *   gender, and number inflections across adjectives and nouns, plus `е`/`ё` equivalence).
+ * - Multi-word non-CJK phrases tolerate varying whitespace (` `, NBSP) and hyphens.
+ * - Uses full Unicode case-insensitive matching (`(?iu)`).
  */
 class CodexMatcher(
     entries: List<CodexEntryWithAliases>,
     glossary: List<GlossaryTermEntity> = emptyList(),
 ) {
     private val exactToCanonical: Map<String, String>
-    private val inflectedPrefixes: List<Pair<String, String>>
+    private val termMatchers: List<Pair<Regex, String>>
     private val regex: Regex?
 
     val isEmpty: Boolean get() = regex == null
 
     init {
-        val pairs = LinkedHashMap<String, String>() // lowercase spelling -> canonical name
+        val pairs = LinkedHashMap<String, String>() // normalized spelling -> canonical name
         fun addSpelling(raw: String?, canonical: String) {
-            val s = raw?.trim().orEmpty()
-            if (s.isEmpty()) return
-            val minLen = if (s.any(::isCjkChar)) 1 else 2
-            if (s.length < minLen) return
-            pairs.putIfAbsent(s.lowercase(), canonical)
+            val norm = normalizeSpellingKey(raw.orEmpty())
+            if (norm.isEmpty()) return
+            val minLen = if (norm.any(::isCjkChar)) 1 else 2
+            if (norm.length < minLen) return
+            pairs.putIfAbsent(norm, canonical)
         }
 
         for (e in entries) {
@@ -47,8 +52,8 @@ class CodexMatcher(
         // Link glossary source <-> target spellings so translated chapters highlight codex entries too.
         if (pairs.isNotEmpty() && glossary.isNotEmpty()) {
             for (g in glossary) {
-                val srcKey = g.source.trim().lowercase()
-                val tgtKey = g.target.trim().lowercase()
+                val srcKey = normalizeSpellingKey(g.source)
+                val tgtKey = normalizeSpellingKey(g.target)
                 val canonical = pairs[srcKey] ?: pairs[tgtKey] ?: continue
                 addSpelling(g.source, canonical)
                 addSpelling(g.target, canonical)
@@ -57,21 +62,22 @@ class CodexMatcher(
 
         exactToCanonical = pairs
         val sortedSpellings = pairs.keys.sortedByDescending { it.length }
-        inflectedPrefixes = sortedSpellings
-            .filter { it.length >= INFLECT_MIN_LEN && it.none(::isCjkChar) }
-            .map { it to pairs.getValue(it) }
 
         if (sortedSpellings.isEmpty()) {
             regex = null
+            termMatchers = emptyList()
         } else {
             val cjkTerms = mutableListOf<String>()
             val wordTerms = mutableListOf<String>()
+            val fallbacks = mutableListOf<Pair<Regex, String>>()
             for (s in sortedSpellings) {
+                val canonical = pairs.getValue(s)
                 if (s.any(::isCjkChar)) {
-                    cjkTerms += Regex.escape(s)
+                    cjkTerms += escapeRegexChars(s)
                 } else {
-                    val escaped = Regex.escape(s)
-                    wordTerms += if (s.length >= INFLECT_MIN_LEN) "$escaped\\p{L}{0,3}" else escaped
+                    val pattern = buildNonCjkPattern(s)
+                    wordTerms += pattern
+                    fallbacks += Regex("(?iu)^(?:$pattern)$") to canonical
                 }
             }
             val parts = buildList {
@@ -82,7 +88,8 @@ class CodexMatcher(
                     add("(?:${cjkTerms.joinToString("|")})")
                 }
             }
-            regex = Regex(parts.joinToString("|"), RegexOption.IGNORE_CASE)
+            regex = Regex("(?iu)" + parts.joinToString("|"))
+            termMatchers = fallbacks
         }
     }
 
@@ -105,20 +112,97 @@ class CodexMatcher(
     }
 
     private fun resolveCanonical(matched: String): String? {
-        val lower = matched.lowercase()
-        exactToCanonical[lower]?.let { return it }
-        // Strip up to 3 trailing letters to match the inflected base spelling.
-        for (trim in 1..3) {
-            if (lower.length - trim < INFLECT_MIN_LEN) break
-            exactToCanonical[lower.substring(0, lower.length - trim)]?.let { return it }
-        }
-        return inflectedPrefixes.firstOrNull { (prefix, _) -> lower.startsWith(prefix) }?.second
+        exactToCanonical[normalizeSpellingKey(matched)]?.let { return it }
+        return termMatchers.firstOrNull { (r, _) -> r.matches(matched) }?.second
     }
 
     private companion object {
         const val INFLECT_MIN_LEN = 4
+        val TOKEN_SPLIT = Regex("""[\s\u00A0\u200B\-–—]+""")
+        const val TOKEN_JOIN_PATTERN = """(?:[\s\u00A0\u200B]+|[-–—])"""
+
+        val RU_ENDINGS_3 = listOf("ого", "его", "ому", "ему", "ыми", "ими", "ами", "ями", "оей", "ией", "иям", "иях")
+        val RU_ENDINGS_2 = listOf(
+            "ый", "ий", "ой", "ая", "яя", "ое", "ее", "ые", "ие",
+            "ым", "им", "ом", "ем", "ую", "юю", "ей", "ам", "ям",
+            "ах", "ях", "ов", "ев", "ия", "ию", "ии", "ья", "ье", "ью", "ьи",
+        )
+        val RU_ENDINGS_1 = listOf("а", "я", "о", "е", "у", "ю", "ы", "и", "ь", "й")
+
+        fun normalizeSpellingKey(raw: String): String =
+            raw.trim().lowercase().replace('ё', 'е').replace(TOKEN_SPLIT, " ").trim()
+
+        fun buildNonCjkPattern(normalized: String): String {
+            val tokens = normalized.split(' ').filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) return escapeRegexChars(normalized)
+            return tokens.mapIndexed { idx, tok ->
+                if (tok.any(::isCyrillicChar)) {
+                    cyrillicTokenPattern(tok, multiWord = tokens.size > 1)
+                } else {
+                    val escaped = escapeRegexChars(tok)
+                    if (idx == tokens.lastIndex && tok.length >= INFLECT_MIN_LEN) "$escaped\\p{L}{0,3}" else escaped
+                }
+            }.joinToString(TOKEN_JOIN_PATTERN)
+        }
+
+        fun cyrillicTokenPattern(token: String, multiWord: Boolean): String {
+            if (token.length >= 6) {
+                for (end in RU_ENDINGS_3) {
+                    if (token.endsWith(end)) {
+                        return escapeWithYo(token.dropLast(3)) + "\\p{L}{0,4}"
+                    }
+                }
+            }
+            if (token.length >= 5) {
+                for (end in RU_ENDINGS_2) {
+                    if (token.endsWith(end)) {
+                        return escapeWithYo(token.dropLast(2)) + "\\p{L}{0,4}"
+                    }
+                }
+            }
+            if (token.length >= 4) {
+                for (end in RU_ENDINGS_1) {
+                    if (token.endsWith(end)) {
+                        return escapeWithYo(token.dropLast(1)) + "\\p{L}{0,3}"
+                    }
+                }
+                return escapeWithYo(token) + "\\p{L}{0,3}"
+            }
+            if (multiWord && token.length == 3) {
+                return escapeWithYo(token) + "\\p{L}{0,2}"
+            }
+            return escapeWithYo(token)
+        }
+
+        fun escapeWithYo(s: String): String = buildString(s.length + 8) {
+            for (c in s) {
+                when (c) {
+                    'е', 'ё' -> append("[её]")
+                    '\\', '.', '+', '*', '?', '^', '$', '(', ')', '[', ']', '{', '}', '|' -> {
+                        append('\\')
+                        append(c)
+                    }
+                    else -> append(c)
+                }
+            }
+        }
+
+        fun escapeRegexChars(s: String): String = buildString(s.length + 4) {
+            for (c in s) {
+                when (c) {
+                    '\\', '.', '+', '*', '?', '^', '$', '(', ')', '[', ']', '{', '}', '|' -> {
+                        append('\\')
+                        append(c)
+                    }
+                    else -> append(c)
+                }
+            }
+        }
     }
 }
+
+private fun isCyrillicChar(c: Char): Boolean =
+    Character.UnicodeScript.of(c.code) == Character.UnicodeScript.CYRILLIC
 
 private fun isCjkChar(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
     Character.UnicodeScript.HAN,

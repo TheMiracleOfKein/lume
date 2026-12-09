@@ -59,10 +59,39 @@ class CodexHighlightsTest {
             entries = listOf(entry(1, "Shadow Guild")),
             glossary = listOf(GlossaryTermEntity("s", "t", "Shadow Guild", "Гильдия Теней")),
         )
-        val text = "Агенты Гильдия Теней прибыли ночью."
+        val text = "Агенты Гильдии Теней прибыли ночью."
         val matches = matcher.findAll(text)
         assertEquals(1, matches.size)
         assertEquals("Shadow Guild", matches[0].name)
+        assertEquals("Гильдии Теней", text.substring(matches[0].range))
+    }
+
+    @Test
+    fun matchesMultiWordRussianCaseInflectionsAndYoEquivalence() {
+        val matcher = CodexMatcher(
+            entries = listOf(entry(1, "Abyssal Black Dragon", "Абиссальный чёрный дракон")),
+        )
+        val text = "Абиссальный черный дракон взревел. Чешуя абиссального черного дракона засияла, и они приблизились к абиссальному чёрному дракону."
+        val matches = matcher.findAll(text)
+        assertEquals(3, matches.size)
+        assertEquals("Абиссальный черный дракон", text.substring(matches[0].range))
+        assertEquals("абиссального черного дракона", text.substring(matches[1].range))
+        assertEquals("абиссальному чёрному дракону", text.substring(matches[2].range))
+        assertTrue(matches.all { it.name == "Abyssal Black Dragon" })
+    }
+
+    @Test
+    fun matchesRepeatedEnglishMentionsAcrossCaseNbspAndHyphen() {
+        val matcher = CodexMatcher(
+            entries = listOf(entry(1, "Abyssal Black Dragon")),
+        )
+        val text = "The Abyssal Black Dragon roared. Later, the abyssal black dragon struck, and the Abyssal\u00A0Black-Dragon's flames spread."
+        val matches = matcher.findAll(text)
+        assertEquals(3, matches.size)
+        assertEquals("Abyssal Black Dragon", text.substring(matches[0].range))
+        assertEquals("abyssal black dragon", text.substring(matches[1].range))
+        assertEquals("Abyssal\u00A0Black-Dragon", text.substring(matches[2].range))
+        assertTrue(matches.all { it.name == "Abyssal Black Dragon" })
     }
 
     @Test

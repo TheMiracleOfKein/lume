@@ -119,6 +119,16 @@ class ReaderTranslation(
     val hasCurrentSavedAiTranslation: Boolean
         get() = currentChapterId != null && currentChapterId in savedAiChapterIds
 
+    /** Language of the saved AI translation currently shown on [currentChapterId] when live translation is off. */
+    var shownSavedLang by mutableStateOf<String?>(null)
+        private set
+
+    /** Language currently shown to the reader: live [target] or a saved AI translation on the current chapter. */
+    val activeDisplayLang: String?
+        get() = target ?: shownSavedLang
+
+    private val shownSavedLangByChapter = HashMap<String, String>()
+
     /** Set when the user explicitly turns translation off in this reader session. */
     private var userDisabledInSession = false
 
@@ -306,6 +316,8 @@ class ReaderTranslation(
     /** Turns translation on into [to] with the current engine (which must be ready). */
     fun enable(to: String) {
         userDisabledInSession = false
+        shownSavedLangByChapter.clear()
+        shownSavedLang = null
         target = to
         save(to, enableAiIfLlm = engine == TranslationEngine.Llm)
         retranslate()
@@ -315,11 +327,20 @@ class ReaderTranslation(
     fun disable() {
         userDisabledInSession = true
         target = null
+        shownSavedLangByChapter.clear()
+        shownSavedLang = null
         rollingPrevious = emptyList()
         cancelAll()
         progress = TranslationProgress.Idle
         save(null)
         for (lc in loaded()) lc.original?.let { replace(lc.chapter.id, it, null, null) }
+    }
+
+    /** Displays the saved AI translation for the current chapter without turning on live translation. */
+    fun showSavedForCurrent() {
+        userDisabledInSession = false
+        val lc = loaded().firstOrNull { it.chapter.id == currentChapterId } ?: return
+        applySavedAiIfPresent(lc)
     }
 
     fun setEngine(engine: TranslationEngine) {
@@ -367,6 +388,8 @@ class ReaderTranslation(
     fun deleteCurrentSavedTranslation() {
         val id = currentChapterId ?: return
         jobs.remove(id)?.cancel()
+        shownSavedLangByChapter.remove(id)
+        if (id == currentChapterId) shownSavedLang = null
         scope.launch {
             app.aiTranslations.delete(sourceId, titleId, id)
             val lc = loaded().firstOrNull { it.chapter.id == id }
@@ -391,7 +414,7 @@ class ReaderTranslation(
         translate(lc)
     }
 
-    /** If [lc] has a persistently saved AI translation, displays it immediately without calling the API. */
+    /** If [lc] has a persistently saved AI translation, displays it immediately without calling the API or enabling live translation. */
     private fun applySavedAiIfPresent(lc: LoadedNovelChapter) {
         val id = lc.chapter.id
         if (jobs[id]?.isActive == true) return
@@ -399,9 +422,8 @@ class ReaderTranslation(
         jobs[id] = scope.launch {
             val saved = app.aiTranslations.load(sourceId, titleId, id) ?: return@launch
             val rendered = translator.renderSaved(original, saved.blocksJson) ?: return@launch
-            if (target == null && !userDisabledInSession) {
-                target = saved.meta.toLang
-            }
+            shownSavedLangByChapter[id] = saved.meta.toLang
+            if (id == currentChapterId) shownSavedLang = saved.meta.toLang
             replace(id, rendered, original, saved.meta.translatedTitle)
         }
     }
@@ -409,6 +431,7 @@ class ReaderTranslation(
     /** Called when the reader enters [chapterId]: ensures it starts translating if deferred earlier. */
     fun onCurrentChapterChanged(chapterId: String) {
         currentChapterId = chapterId
+        shownSavedLang = shownSavedLangByChapter[chapterId]
         if (target == null) return
         loaded().firstOrNull { it.chapter.id == chapterId }?.let { translate(it) }
     }
@@ -416,6 +439,8 @@ class ReaderTranslation(
     /** The list was rebuilt (another chapter opened): old work is dropped. */
     fun onListReset() {
         cancelAll()
+        shownSavedLangByChapter.clear()
+        shownSavedLang = null
         rollingPrevious = emptyList()
         progress = TranslationProgress.Idle
     }
