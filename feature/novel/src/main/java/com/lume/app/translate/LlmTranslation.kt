@@ -156,9 +156,10 @@ class LlmProvider(
 
     companion object {
         /**
-         * Version 2: clean delimited output with natural name inflections and prompt-cached core glossary.
+         * Version 3: natural literary localization guidance (no calques/transliteration of epithets)
+         * and base-form Russian glossary terms.
          */
-        const val PROMPT_VERSION = 2
+        const val PROMPT_VERSION = 3
         private const val PREVIOUS_PARAGRAPHS = 3
         private const val PREVIOUS_CHARS = 400
         private const val CORE_GLOSSARY_LIMIT = 60
@@ -209,8 +210,17 @@ internal fun systemPrompt(
     append("- Never merge, split, skip, summarize, or add paragraphs or commentary.\n")
     append("- Keep inline `<b>` and `<i>` tags around the corresponding translated phrases.\n")
     append("- Use glossary renderings consistently, inflecting names/terms grammatically where $targetLang requires it.\n")
+    append("- Avoid literal word-for-word calques and awkward transliterations of common adjectives or nouns; translate descriptive epithets, titles, skills, artifacts, and creatures by meaning into natural $targetLang unless the glossary specifies otherwise.\n")
+    if (to.equals("ru", ignoreCase = true)) {
+        append("- For Russian: write smooth, natural literary Russian customary for Russian web-novel/ranobe translations. Avoid anglicisms, stiff calques, and bureaucratic phrasing; render evocative epithets by sense rather than transliterating (e.g. 'abyssal' -> «глубинный» / «из Бездны», not «абиссальный»; 'void' -> «пустота» / «небытие», not «войд»). Keep personal names cleanly transliterated, use natural Russian word order and lively verbs.\n")
+    }
     if (extractTerms) {
-        append("- If new proper names or key terms (not already in the glossary) appear in these paragraphs, append a trailing `[TERMS]` section with one line per term: `Original = Translation | kind` where kind is character, group, item, place, or term (base form without honorifics/possessives). Omit `[TERMS]` if none.\n")
+        val baseHint = if (to.equals("ru", ignoreCase = true)) {
+            "base nominative singular form without honorifics/possessives or case inflections"
+        } else {
+            "base form without honorifics/possessives"
+        }
+        append("- If new proper names or key terms (not already in the glossary) appear in these paragraphs, append a trailing `[TERMS]` section with one line per term: `Original = Translation | kind` where kind is character, group, item, place, or term ($baseHint). Omit `[TERMS]` if none.\n")
     }
     if (!style.isNullOrBlank()) append("Style guide: ${style.trim()}\n")
     if (coreGlossary.isNotEmpty()) {
