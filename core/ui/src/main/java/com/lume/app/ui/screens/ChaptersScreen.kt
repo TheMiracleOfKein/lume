@@ -144,7 +144,6 @@ import com.lume.app.ui.components.loadStateOf
 import com.lume.app.ui.nav.openReader
 import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.Motion
-import com.lume.app.ui.theme.fadingItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -372,7 +371,7 @@ fun ChaptersScreen(
         },
     ) { padding ->
         AnimatedLoadState(
-            state = loadStateOf(vm.loading, vm.error),
+            state = loadStateOf(vm.loading || !meta.loaded, vm.error),
             modifier = Modifier.fillMaxSize(),
         ) { pane ->
             when (pane) {
@@ -458,7 +457,6 @@ fun ChaptersScreen(
                                             canDownload = canDownload,
                                             onDownload = { vm.enqueue(listOf(chapter)) },
                                             onCancel = { vm.cancelDownload(chapter.id) },
-                                            modifier = fadingItem(),
                                         )
                                     } else {
                                         ChapterGroupRow(
@@ -480,7 +478,6 @@ fun ChaptersScreen(
                                             canDownload = canDownload,
                                             onDownload = { chapter -> vm.enqueue(listOf(chapter)) },
                                             onCancel = { chapter -> vm.cancelDownload(chapter.id) },
-                                            modifier = fadingItem(),
                                         )
                                     }
                                 }
