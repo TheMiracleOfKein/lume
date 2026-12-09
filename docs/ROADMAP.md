@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.25.1](releases/v1.25.1.md) | Chapter list overlap fix | pending |
+| [v1.25.1](releases/v1.25.1.md) | Chapter list overlap fix | 2026-12-09 |
 | [v1.25.0](releases/v1.25.0.md) | Ranobe UX & chapters | 2026-12-09 |
 | [v1.24.2](releases/v1.24.2.md) | Chapter list & translations | 2026-12-08 |
 | [v1.24.1](releases/v1.24.1.md) | LLM setup & model picker | 2026-12-07 |
