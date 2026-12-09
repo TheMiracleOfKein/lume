@@ -1892,6 +1892,10 @@
         <item quantity="other">Удалено %1$d шумных связей</item>
     </plurals>
     <string name="codex_cleaned_relations_none">Шумных связей не найдено</string>
+    <string name="chapters_clear_indexing">Очистить индексацию</string>
+    <string name="dialog_clear_indexing_title">Очистить всю индексацию?</string>
+    <string name="dialog_clear_indexing_text">Удалить дайджесты (%1$d гл.), ИИ-записи кодекса, факты и связи для этого тайтла. Ваши собственные записи и заметки останутся.</string>
+    <string name="codex_indexing_cleared">Индексация тайтла очищена</string>
     <plurals name="codex_chapters_short">
         <item quantity="one">%1$d гл.</item>
         <item quantity="few">%1$d гл.</item>

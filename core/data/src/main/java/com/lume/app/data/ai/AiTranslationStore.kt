@@ -25,6 +25,7 @@ data class SavedAiTranslation(
  */
 class AiTranslationStore(context: Context, private val dao: LibraryDao) {
     private val dir = File(context.filesDir, "ai_translations")
+    private val translateCacheDir = File(context.cacheDir, "translate")
 
     fun observeChapterIds(sourceId: String, titleId: String): Flow<List<String>> =
         dao.observeAiTranslatedChapterIds(sourceId, titleId)
@@ -83,18 +84,26 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
     suspend fun delete(sourceId: String, titleId: String, chapterId: String) = withContext(Dispatchers.IO) {
         fileFor(sourceId, titleId, chapterId).delete()
         dao.deleteAiTranslation(sourceId, titleId, chapterId)
+        clearTranslateCache()
     }
 
     suspend fun deleteMany(sourceId: String, titleId: String, chapterIds: List<String>) = withContext(Dispatchers.IO) {
         if (chapterIds.isEmpty()) return@withContext
         chapterIds.forEach { fileFor(sourceId, titleId, it).delete() }
         dao.deleteAiTranslations(sourceId, titleId, chapterIds)
+        clearTranslateCache()
     }
 
     suspend fun deleteTitle(sourceId: String, titleId: String) = withContext(Dispatchers.IO) {
         val ids = dao.aiTranslatedChapterIds(sourceId, titleId)
         ids.forEach { fileFor(sourceId, titleId, it).delete() }
         dao.deleteTitleAiTranslations(sourceId, titleId)
+        clearTranslateCache()
+    }
+
+    /** Clears ChapterTranslator's ephemeral disk cache so deleted AI translations cannot be resurrected. */
+    private fun clearTranslateCache() {
+        runCatching { translateCacheDir.listFiles()?.forEach { it.delete() } }
     }
 
     internal fun fileFor(sourceId: String, titleId: String, chapterId: String): File {

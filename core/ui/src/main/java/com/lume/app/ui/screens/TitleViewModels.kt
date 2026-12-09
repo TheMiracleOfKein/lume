@@ -976,6 +976,10 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
         viewModelScope.launch { app.aiTranslations.deleteTitle(sourceId, titleId) }
     }
 
+    fun clearTitleIndexing() {
+        viewModelScope.launch { dao.clearTitleIndexing(sourceId, titleId) }
+    }
+
     fun cancelAiBatch() = app.novelAiBatch?.cancel(sourceId, titleId)
 
     fun dismissAiBatchError() = app.novelAiBatch?.dismissError(sourceId, titleId)

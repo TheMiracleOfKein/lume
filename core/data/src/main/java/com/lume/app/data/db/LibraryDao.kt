@@ -1,6 +1,7 @@
 package com.lume.app.data.db
 
 import androidx.room.Dao
+import androidx.room.Transaction
 
 /**
  * The library database access. The queries live in per-area interfaces (bookmarks, progress,
@@ -27,7 +28,22 @@ interface LibraryDao :
     SavedWordQueries,
     CrossModeLinkQueries,
     CodexQueries,
-    AiTranslationQueries
+    AiTranslationQueries {
+
+    /**
+     * Clears all AI indexing data for a title: chapter digests, codex facts, codex relations,
+     * AI-extracted codex entries (with their aliases via cascade), and AI summaries/scores on
+     * user-saved entries. User-created codex entries and notes are kept.
+     */
+    @Transaction
+    suspend fun clearTitleIndexing(sourceId: String, titleId: String) {
+        deleteTitleDigests(sourceId, titleId)
+        deleteTitleFacts(sourceId, titleId)
+        deleteTitleRelations(sourceId, titleId)
+        deleteTitleAiCodexEntries(sourceId, titleId)
+        clearTitleCodexSummaries(sourceId, titleId)
+    }
+}
 
 data class TitleKey(val sourceId: String, val titleId: String)
 

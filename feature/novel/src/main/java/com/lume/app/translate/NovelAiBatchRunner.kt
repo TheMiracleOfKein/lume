@@ -140,8 +140,8 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
                             )
                             val route = TranslationRoute(llm, fromLang, toLang)
                             val entries = glossaryList.map { GlossaryEntry(it.source, it.target) }
-                            val translated = translator.translateWithRaw(blocks, route, entries)
-                            val translatedTitle = runCatching { translator.translateTitle(ch.title, route) }.getOrNull()
+                            val translated = translator.translateWithRaw(blocks, route, entries, skipCache = true)
+                            val translatedTitle = runCatching { translator.translateTitle(ch.title, route, skipCache = true) }.getOrNull()
                             app.aiTranslations.save(
                                 sourceId = sourceId,
                                 titleId = titleId,
