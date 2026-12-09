@@ -187,6 +187,12 @@ interface CodexRelationQueries {
 
     @Query("DELETE FROM codex_relations WHERE id = :id")
     suspend fun deleteRelation(id: Long)
+
+    @Query("DELETE FROM codex_relations WHERE id IN (:ids)")
+    suspend fun deleteRelations(ids: List<Long>)
+
+    @Query("DELETE FROM codex_relations WHERE sourceId = :sourceId AND titleId = :titleId")
+    suspend fun deleteTitleRelations(sourceId: String, titleId: String)
 }
 
 interface CodexQueries {

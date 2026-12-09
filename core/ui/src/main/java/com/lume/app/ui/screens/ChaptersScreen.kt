@@ -334,6 +334,17 @@ fun ChaptersScreen(
                             }
                             DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.codex_hub_title)) },
+                                    onClick = {
+                                        aiMenu = false
+                                        val titleParam = android.net.Uri.encode(vm.details?.title.orEmpty())
+                                        nav.navigate(
+                                            "novel_codex/${android.net.Uri.encode(sourceId)}/${android.net.Uri.encode(titleId)}?name=$titleParam&tab=characters",
+                                        )
+                                    },
+                                )
+                                HorizontalDivider(color = AppColors.divider)
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.chapters_ai_translate_downloaded, downloadedIds.size)) },
                                     enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
                                     onClick = {

@@ -57,7 +57,7 @@ class StoryKnowledgeTest {
     @Test
     fun relationsAreCapped() {
         val many = (1..20).joinToString(",") { """{"name":"N$it","relation":"r"}""" }
-        assertEquals(8, parseKnowledge("""{"summary":"x","relations":[$many]}""", kirito).relations.size)
+        assertEquals(6, parseKnowledge("""{"summary":"x","relations":[$many]}""", kirito).relations.size)
     }
 
     @Test

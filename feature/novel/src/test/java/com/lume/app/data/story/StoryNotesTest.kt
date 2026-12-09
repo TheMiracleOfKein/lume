@@ -177,6 +177,64 @@ class StoryNotesTest {
         assertEquals(listOf("one", "two"), factsBefore(f, order, "c3").map { it.text })
         assertEquals(emptyList<String>(), factsBefore(f, order, "c1").map { it.text })
         assertNull(factsBefore(f, order, "unknown").firstOrNull())
+        // Including current chapter (when marked read) includes its facts too.
+        assertEquals(listOf("one", "two", "three"), factsUpTo(f, order, 2, includeCurrent = true).map { it.text })
+    }
+
+    @Test
+    fun horizonUsesFurthestOfLiveProgressAndReadMarks() {
+        val chapters = (1..10).map { chapter("c$it", it.toDouble()) }
+        // Opened ch 10 while reading_progress is still at ch 1: horizon jumps to ch 10 (not yet read).
+        val live = resolveCodexHorizon(chapters, liveChapterId = "c10", progressChapterId = "c1", readChapterIds = emptySet())!!
+        assertEquals("c10", live.chapterId)
+        assertEquals(9, live.orderIndex)
+        assertFalse(live.includeCurrent)
+
+        // Marked ch 1..10 as read while reading_progress is still at ch 1: horizon is ch 10 with includeCurrent = true.
+        val readAll = resolveCodexHorizon(
+            chapters,
+            liveChapterId = null,
+            progressChapterId = "c1",
+            readChapterIds = (1..10).map { "c$it" }.toSet(),
+        )!!
+        assertEquals("c10", readAll.chapterId)
+        assertEquals(9, readAll.orderIndex)
+        assertTrue(readAll.includeCurrent)
+        val ch10Rel = CodexRelationEntity(sourceId = "s", titleId = "t", fromName = "A", toName = "B", label = "союзник", upToChapterId = "c10", origin = "notes:m", createdAt = 0)
+        assertTrue(relationVisible(ch10Rel, readAll.order, readAll.orderIndex, readAll.includeCurrent))
+        assertFalse(relationVisible(ch10Rel, live.order, live.orderIndex, live.includeCurrent))
+    }
+
+    @Test
+    fun noisyOrphanAndDuplicateRelationsAreFilteredAndCleaned() = runBlocking {
+        notes.save(
+            "c1", "ru", "m",
+            ChapterNotes(
+                names = listOf(NoteName("Линь Фэн", kind = "character"), NoteName("Железный Мастер", kind = "character")),
+                relations = listOf(
+                    NoteRelation("Линь Фэн", "Железный Мастер", "наставник"),
+                    NoteRelation("Линь Фэн", "Железный Мастер", "благодарен за помощь"),
+                    NoteRelation("Линь Фэн", "Железный Мастер", "зло смотрел"),
+                    NoteRelation("Линь Фэн", "Неизвестный", "союзник"),
+                    NoteRelation("Железный Мастер", "Линь Фэн", "Наставник"),
+                ),
+            ),
+            order,
+        )
+        val saved = dao.titleRelations("s", "t")
+        assertEquals(1, saved.size)
+        assertEquals("наставник", saved.single().label)
+
+        // Legacy noisy rows already in DB are removed by cleanupNoisyRelations.
+        dao.insertRelations(
+            listOf(
+                CodexRelationEntity(sourceId = "s", titleId = "t", fromName = "Линь Фэн", toName = "Железный Мастер", label = "зло смотрел на него", upToChapterId = "c1", origin = "notes:m", createdAt = 1),
+                CodexRelationEntity(sourceId = "s", titleId = "t", fromName = "Линь Фэн", toName = "Ghost", label = "друг", upToChapterId = "c1", origin = "notes:m", createdAt = 2),
+            ),
+        )
+        val removed = cleanupNoisyRelations(dao, "s", "t")
+        assertEquals(2, removed)
+        assertEquals(1, dao.titleRelations("s", "t").size)
     }
 
     private fun chapter(id: String, number: Double) = Chapter(id = id, title = id, url = "/$id", number = number.toString())

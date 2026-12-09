@@ -158,7 +158,25 @@ internal fun entryKeys(entry: CodexEntryWithAliases): List<String> =
  */
 internal fun factsBefore(facts: List<CodexFactEntity>, order: Map<String, Int>, currentChapterId: String): List<CodexFactEntity> {
     val at = order[currentChapterId] ?: return emptyList()
-    return facts.filter { (order[it.chapterId] ?: Int.MAX_VALUE) < at }
+    return factsUpTo(facts, order, at, includeCurrent = false)
+}
+
+/**
+ * [facts] a reader at [currentOrder] may see, in reading order ([order]). When [includeCurrent]
+ * is true (the horizon chapter itself is already marked read or completed), facts from that
+ * chapter are included (`<=`); otherwise only strictly earlier chapters (`<`) are shown.
+ */
+internal fun factsUpTo(
+    facts: List<CodexFactEntity>,
+    order: Map<String, Int>,
+    currentOrder: Int,
+    includeCurrent: Boolean,
+): List<CodexFactEntity> {
+    if (currentOrder < 0) return emptyList()
+    return facts.filter {
+        val o = order[it.chapterId] ?: Int.MAX_VALUE
+        if (includeCurrent) o <= currentOrder else o < currentOrder
+    }
         .distinctBy { it.chapterId to it.text }
         .sortedBy { order[it.chapterId] }
 }
@@ -201,16 +219,108 @@ internal fun relevantDigests(all: List<Pair<String, String>>, names: List<String
 }
 
 /**
+ * Spoiler-safe reading horizon for a title: the furthest chapter reached via the live reader,
+ * saved reading progress, or marked-as-read chapters. When [includeCurrent] is true (the
+ * horizon chapter itself is already marked read or completed), facts and relations from that
+ * chapter are visible too.
+ */
+data class CodexHorizon(
+    val chapterId: String,
+    val chapterLabel: String,
+    val orderIndex: Int,
+    val includeCurrent: Boolean,
+    val order: Map<String, Int>,
+    val chapterLabels: Map<String, String>,
+)
+
+/** Builds an O(1) lookup table from chapter id to its 0-based reading-order index. */
+fun chapterOrderMap(chapters: List<Chapter>): Map<String, Int> {
+    if (chapters.isEmpty()) return emptyMap()
+    val ordered = chapters.inReadingOrder()
+    val map = HashMap<String, Int>(ordered.size * 2)
+    ordered.forEachIndexed { index, ch -> map.putIfAbsent(ch.id, index) }
+    return map
+}
+
+/**
+ * Resolves the furthest spoiler-safe [CodexHorizon] from all progress signals:
+ * the live reader's [liveChapterId], saved [progressChapterId], and [readChapterIds].
+ * Returns null if [chapters] is empty or none of the signals match a known chapter.
+ */
+fun resolveCodexHorizon(
+    chapters: List<Chapter>,
+    liveChapterId: String?,
+    progressChapterId: String?,
+    readChapterIds: Set<String>,
+    completedChapterIds: Set<String> = emptySet(),
+): CodexHorizon? {
+    if (chapters.isEmpty()) return null
+    val ordered = chapters.inReadingOrder()
+    val order = HashMap<String, Int>(ordered.size * 2)
+    val labels = HashMap<String, String>(ordered.size * 2)
+    ordered.forEachIndexed { index, ch ->
+        order.putIfAbsent(ch.id, index)
+        labels.putIfAbsent(ch.id, ch.title.ifBlank { ch.number?.let { n -> "#$n" } ?: ch.id })
+    }
+    val liveOrder = liveChapterId?.let { order[it] }
+    val progressOrder = progressChapterId?.let { order[it] }
+    val maxReadOrder = readChapterIds.mapNotNull { order[it] }.maxOrNull()
+    val bestOrder = listOfNotNull(liveOrder, progressOrder, maxReadOrder).maxOrNull() ?: return null
+    val bestChapter = ordered[bestOrder]
+    val includeCurrent = bestChapter.id in readChapterIds || bestChapter.id in completedChapterIds
+    return CodexHorizon(
+        chapterId = bestChapter.id,
+        chapterLabel = labels.getValue(bestChapter.id),
+        orderIndex = bestOrder,
+        includeCurrent = includeCurrent,
+        order = order,
+        chapterLabels = labels,
+    )
+}
+
+/** O(1) check whether something written up to [upToChapterId] is at or before [currentOrder]. */
+fun visibleAt(upToChapterId: String?, order: Map<String, Int>, currentOrder: Int): Boolean {
+    if (upToChapterId == null || currentOrder < 0) return false
+    val upTo = order[upToChapterId] ?: return false
+    return upTo <= currentOrder
+}
+
+/** O(1) check whether [chapterId] is before [currentOrder] (or at [currentOrder] when [includeCurrent]). */
+fun visibleBefore(chapterId: String?, order: Map<String, Int>, currentOrder: Int, includeCurrent: Boolean = false): Boolean {
+    if (chapterId == null || currentOrder < 0) return false
+    val at = order[chapterId] ?: return false
+    return if (includeCurrent) at <= currentOrder else at < currentOrder
+}
+
+/** O(1) entry visibility using a precomputed reading-order map. */
+fun entryVisible(entry: CodexEntryEntity, order: Map<String, Int>, currentOrder: Int): Boolean =
+    entry.origin != CODEX_AI || entry.firstChapterId == null || visibleAt(entry.firstChapterId, order, currentOrder)
+
+/** O(1) summary visibility using a precomputed reading-order map. */
+fun summaryVisible(entry: CodexEntryEntity, order: Map<String, Int>, currentOrder: Int, includeCurrent: Boolean = false): Boolean =
+    entry.summary != null && if (entry.summaryOrigin?.startsWith("facts:") == true) {
+        visibleBefore(entry.summaryUpToChapterId, order, currentOrder, includeCurrent)
+    } else {
+        visibleAt(entry.summaryUpToChapterId, order, currentOrder)
+    }
+
+/** O(1) relation visibility using a precomputed reading-order map. */
+fun relationVisible(relation: CodexRelationEntity, order: Map<String, Int>, currentOrder: Int, includeCurrent: Boolean = false): Boolean =
+    if (relation.origin.startsWith(StoryNotes.NOTES_ORIGIN)) {
+        visibleBefore(relation.upToChapterId, order, currentOrder, includeCurrent)
+    } else {
+        visibleAt(relation.upToChapterId, order, currentOrder)
+    }
+
+/**
  * Whether something written up to [upToChapterId] may be shown to a reader in [currentChapterId]:
  * only when that chapter is at or before the reader's in [chapters]' reading order. Unknown
  * chapters count as further on.
  */
 fun visibleAt(upToChapterId: String?, chapters: List<Chapter>, currentChapterId: String): Boolean {
-    if (upToChapterId == null) return false
-    val ordered = chapters.inReadingOrder()
-    val upTo = ordered.indexOfFirst { it.id == upToChapterId }
-    val current = ordered.indexOfFirst { it.id == currentChapterId }
-    return upTo >= 0 && current >= 0 && upTo <= current
+    val order = chapterOrderMap(chapters)
+    val current = order[currentChapterId] ?: return false
+    return visibleAt(upToChapterId, order, current)
 }
 
 /**
@@ -218,29 +328,31 @@ fun visibleAt(upToChapterId: String?, chapters: List<Chapter>, currentChapterId:
  * whole chapter, which a reader part way through it may not have reached.
  */
 fun visibleBefore(chapterId: String?, chapters: List<Chapter>, currentChapterId: String): Boolean {
-    if (chapterId == null) return false
-    val ordered = chapters.inReadingOrder()
-    val at = ordered.indexOfFirst { it.id == chapterId }
-    val current = ordered.indexOfFirst { it.id == currentChapterId }
-    return at >= 0 && current >= 0 && at < current
+    val order = chapterOrderMap(chapters)
+    val current = order[currentChapterId] ?: return false
+    return visibleBefore(chapterId, order, current, includeCurrent = false)
 }
 
 /** Whether a reader in [currentChapterId] may see [entry]: an entry the AI found only from the chapter it was first seen in. */
-fun entryVisible(entry: CodexEntryEntity, chapters: List<Chapter>, currentChapterId: String): Boolean =
-    entry.origin != CODEX_AI || entry.firstChapterId == null || visibleAt(entry.firstChapterId, chapters, currentChapterId)
+fun entryVisible(entry: CodexEntryEntity, chapters: List<Chapter>, currentChapterId: String): Boolean {
+    if (entry.origin != CODEX_AI || entry.firstChapterId == null) return true
+    return visibleAt(entry.firstChapterId, chapters, currentChapterId)
+}
 
 /** Whether a reader in [currentChapterId] may see [entry]'s summary: one from story-note facts only after its last chapter. */
-fun summaryVisible(entry: CodexEntryEntity, chapters: List<Chapter>, currentChapterId: String): Boolean =
-    entry.summary != null && if (entry.summaryOrigin?.startsWith("facts:") == true) {
-        visibleBefore(entry.summaryUpToChapterId, chapters, currentChapterId)
-    } else {
-        visibleAt(entry.summaryUpToChapterId, chapters, currentChapterId)
-    }
+fun summaryVisible(entry: CodexEntryEntity, chapters: List<Chapter>, currentChapterId: String): Boolean {
+    if (entry.summary == null) return false
+    val order = chapterOrderMap(chapters)
+    val current = order[currentChapterId] ?: return false
+    return summaryVisible(entry, order, current, includeCurrent = false)
+}
 
 /** Whether a reader in [currentChapterId] may see [relation]; one from story notes only after its chapter. */
-fun relationVisible(relation: CodexRelationEntity, chapters: List<Chapter>, currentChapterId: String): Boolean =
-    if (relation.origin.startsWith(StoryNotes.NOTES_ORIGIN)) visibleBefore(relation.upToChapterId, chapters, currentChapterId)
-    else visibleAt(relation.upToChapterId, chapters, currentChapterId)
+fun relationVisible(relation: CodexRelationEntity, chapters: List<Chapter>, currentChapterId: String): Boolean {
+    val order = chapterOrderMap(chapters)
+    val current = order[currentChapterId] ?: return false
+    return relationVisible(relation, order, current, includeCurrent = false)
+}
 
 private fun langName(code: String): String = when (code.lowercase()) {
     "ru" -> "Russian"
@@ -257,9 +369,10 @@ internal fun knowledgeSystemPrompt(lang: String): String =
     "You keep a reader's notes on a novel: characters, places, organizations and things. " +
         "From the chapter digests and the passages that mention the name, describe it in ${langName(lang)} for a reader at this point of the story: " +
         "who or what it is, its role, and what has happened with it so far. 2 to 5 sentences, under 100 words. " +
-        "Also list its relations to other names (family, allies, rivals, membership, ownership, places it belongs to), " +
-        "preferring names from known_names, each with a short label in ${langName(lang)} saying what that other name is to this one, " +
-        "such as \"sister\", \"mentor\", \"organization it belongs to\" or \"home town\". At most 8. " +
+        "Also list ONLY lasting, structurally important relations to other names (family, mentor/student, allies, enemies/rivals, romantic, organization membership/leadership, home/base, or wielder of a major artifact), " +
+        "preferring names from known_names, each with a concise 1 to 3 word role label in ${langName(lang)} saying what that other name is to this one " +
+        "(such as \"sister\", \"mentor\", \"rival\", \"guild member\", or \"home town\"). " +
+        "NEVER include one-off scene actions, fleeting emotions, or trivial remarks (e.g. thanked, glared at, spoke to). Return [] if none. At most 6. " +
         "Use only what is given; never guess what comes later. " +
         "Answer with only this JSON object: {\"summary\":\"…\",\"relations\":[{\"name\":\"…\",\"relation\":\"…\"}]}"
 
@@ -278,9 +391,9 @@ internal fun knowledgeUserPrompt(
     putJsonArray("passages") { mentions.forEach { (c, t) -> addJsonObject { put("chapter", c); put("text", t.take(800)) } } }
 }.toString()
 
-private const val MAX_RELATIONS = 8
+private const val MAX_RELATIONS = 6
 private const val MAX_NAME = 60
-private const val MAX_LABEL = 80
+private const val MAX_LABEL = 48
 
 /** The model's answer for [entry]: a summary (required) and relations to names other than the entry's own. */
 internal fun parseKnowledge(text: String, entry: CodexEntryWithAliases): EntryKnowledge {
@@ -294,6 +407,7 @@ internal fun parseKnowledge(text: String, entry: CodexEntryWithAliases): EntryKn
         val name = (o["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         val label = ((o["relation"] ?: o["label"]) as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         if (name.isEmpty() || label.isEmpty() || name.length > MAX_NAME || label.length > MAX_LABEL) return@mapNotNull null
+        if (isNoisyRelationLabel(label)) return@mapNotNull null
         if (name.lowercase() in own || !seen.add(name.lowercase())) return@mapNotNull null
         name to label
     }.take(MAX_RELATIONS)

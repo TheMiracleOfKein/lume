@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
@@ -84,9 +85,11 @@ internal fun NovelTextList(
                         .padding(start = settings.sideMargin.dp, end = settings.sideMargin.dp, top = 28.dp, bottom = 20.dp)
                         .semantics { heading() },
                 )
-                is NovelItem.Block -> NovelBlockView(item.block, settings, palette, body, item.key, layouts, onImageClick) {
-                    it.withCodexHighlights(codexMatcher, palette)
-                        .withSpoken(spoken, item.chapterId, item.index, spokenColor)
+                is NovelItem.Block -> NovelBlockView(item.block, settings, palette, body, item.key, layouts, onImageClick) { base ->
+                    val codexAnnotated = remember(item.key, base, codexMatcher, palette) {
+                        base.withCodexHighlights(codexMatcher, palette)
+                    }
+                    codexAnnotated.withSpoken(spoken, item.chapterId, item.index, spokenColor)
                 }
             }
         }
@@ -122,7 +125,7 @@ private fun NovelBlockView(
     key: String,
     layouts: NovelTextLayouts?,
     onImageClick: ((String) -> Unit)?,
-    marked: (AnnotatedString) -> AnnotatedString,
+    marked: @Composable (AnnotatedString) -> AnnotatedString,
 ) {
     val side = settings.sideMargin.dp
     val after = settings.paragraphSpacing.dp

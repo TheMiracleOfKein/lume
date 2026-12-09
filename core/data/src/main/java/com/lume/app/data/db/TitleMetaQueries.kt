@@ -115,6 +115,9 @@ interface GlossaryQueries {
 
     @Query("DELETE FROM glossary_terms WHERE sourceId = :sourceId AND titleId = :titleId AND source = :source")
     suspend fun deleteGlossaryTerm(sourceId: String, titleId: String, source: String)
+
+    @Query("DELETE FROM glossary_terms WHERE sourceId = :sourceId AND titleId = :titleId AND source IN (:sources)")
+    suspend fun deleteGlossaryTerms(sourceId: String, titleId: String, sources: List<String>)
 }
 
 interface SavedWordQueries {

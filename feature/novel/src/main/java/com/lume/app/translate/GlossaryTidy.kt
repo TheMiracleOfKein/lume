@@ -35,5 +35,6 @@ internal fun confirmedDuplicates(terms: List<GlossaryTermEntity>): List<List<Glo
  * were merged (up to v1.10.0, "Yu San A" and "Yu San A-san" could both be suggested).
  */
 suspend fun tidyGlossary(dao: LibraryDao, sourceId: String, titleId: String) {
-    redundantSuggestions(dao.glossaryOnce(sourceId, titleId)).forEach { dao.deleteGlossaryTerm(sourceId, titleId, it.source) }
+    val drop = redundantSuggestions(dao.glossaryOnce(sourceId, titleId)).map { it.source }
+    if (drop.isNotEmpty()) dao.deleteGlossaryTerms(sourceId, titleId, drop)
 }
