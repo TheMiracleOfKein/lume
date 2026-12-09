@@ -813,6 +813,10 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
     val aiTranslatedIds: StateFlow<Set<String>> =
         app.aiTranslations.observeChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
 
+    /** Chapters of this title that have been AI-indexed (digest / codex extraction). */
+    val aiIndexedIds: StateFlow<Set<String>> =
+        dao.observeDigestedChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
+
     /** Live progress of any bulk AI translate/index job for this title. */
     val aiBatchState: StateFlow<NovelAiBatchState?> =
         app.novelAiBatch?.state

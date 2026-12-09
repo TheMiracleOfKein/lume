@@ -119,6 +119,9 @@ interface DigestQueries {
     @Query("SELECT DISTINCT chapterId FROM chapter_digests WHERE sourceId = :sourceId AND titleId = :titleId")
     suspend fun digestedChapters(sourceId: String, titleId: String): List<String>
 
+    @Query("SELECT DISTINCT chapterId FROM chapter_digests WHERE sourceId = :sourceId AND titleId = :titleId")
+    fun observeDigestedChapterIds(sourceId: String, titleId: String): Flow<List<String>>
+
     @Query("SELECT COUNT(DISTINCT chapterId) FROM chapter_digests WHERE sourceId = :sourceId AND titleId = :titleId")
     fun observeDigestedChapterCount(sourceId: String, titleId: String): Flow<Int>
 

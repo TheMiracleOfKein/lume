@@ -1928,6 +1928,8 @@
     <string name="ai_save_translations">Сохранять ИИ-переводы</string>
     <string name="ai_save_translations_hint">Хранить переведённые ИИ главы офлайн и помечать их в списке глав.</string>
     <string name="ai_delete_saved_translation">Удалить сохранённый ИИ-перевод</string>
+    <string name="translate_show_original">Показать оригинал</string>
+    <string name="translate_show_saved_ai">Показать сохранённый ИИ-перевод</string>
     <string name="ai_chunk_size_label">Отправка текста в ИИ</string>
     <string name="ai_chunk_whole_chapter">Глава целиком</string>
     <plurals name="ai_chunk_paragraphs">
@@ -1938,6 +1940,7 @@
     </plurals>
     <string name="ai_chunk_size_hint">Глава целиком даёт более цельный и связный перевод; разбиение по частям быстрее показывает начало главы.</string>
     <string name="chapter_ai_badge">AI</string>
+    <string name="chapter_indexed_badge">Инд</string>
     <string name="cd_ai_menu">Действия ИИ</string>
     <string name="chapters_ai_translate_selected">Перевести ИИ выбранные</string>
     <string name="chapters_ai_index_selected">Индексировать ИИ выбранные</string>
