@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -536,11 +537,15 @@ fun PasswordField(
     )
 }
 
-/** Small empty-state message, centered. */
+/** Empty-state placeholder, centered with [LumeEmptyState]. */
 @Composable
-fun EmptyBox(message: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = AppColors.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+fun EmptyBox(
+    message: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Outlined.Inbox,
+) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        LumeEmptyState(icon = icon, title = message)
     }
 }
 

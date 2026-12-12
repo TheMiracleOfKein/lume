@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +46,17 @@ fun LumeActionSheet(
     title: String,
     onDismissRequest: () -> Unit,
     subtitle: String? = null,
+    easyDismiss: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val sheetState = if (easyDismiss) {
+        rememberEasyDismissSheetState()
+    } else {
+        rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    }
     LumeBottomSheet(
         onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
         containerColor = AppColors.surface,
     ) {
         Column(

@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,13 +71,22 @@ import com.lume.app.ui.theme.Motion
 @Composable
 fun LumeFloatingActionBar(
     modifier: Modifier = Modifier,
+    applyNavigationBarInsets: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier
-            .windowInsetsPadding(
-                WindowInsets.navigationBars.union(WindowInsets.displayCutout)
-                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+            .then(
+                if (applyNavigationBarInsets) {
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    )
+                } else {
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                    )
+                },
             )
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .fillMaxWidth(),
@@ -141,6 +152,7 @@ fun LumeSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
     onSubmit: (() -> Unit)? = null,
 ) {
     Row(
@@ -179,6 +191,7 @@ fun LumeSearchField(
                 keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                     .semantics { contentDescription = placeholder },
             )
         }
