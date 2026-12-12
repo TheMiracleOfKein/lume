@@ -20,21 +20,24 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.lume.app.ui.components.ActionSheetRow
+import com.lume.app.ui.components.LumeActionSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -164,42 +167,50 @@ internal fun LookupSheet(
                     }
                 },
             )
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = AppColors.textSecondary)
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (onShowOriginal != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.lookup_show_original)) },
-                            onClick = {
-                                menuOpen = false
-                                onShowOriginal()
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.lookup_all_entries)) },
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = AppColors.textSecondary)
+            }
+        }
+
+        if (menuOpen) {
+            LumeActionSheet(
+                title = stringResource(R.string.lookup_more),
+                onDismissRequest = { menuOpen = false },
+            ) {
+                if (onShowOriginal != null) {
+                    ActionSheetRow(
+                        icon = Icons.Outlined.Translate,
+                        label = stringResource(R.string.lookup_show_original),
                         onClick = {
                             menuOpen = false
-                            onAllEntries()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.words_open)) },
-                        onClick = {
-                            menuOpen = false
-                            onSavedWords()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.lookup_rebuild)) },
-                        onClick = {
-                            menuOpen = false
-                            onRebuild()
+                            onShowOriginal()
                         },
                     )
                 }
+                ActionSheetRow(
+                    icon = Icons.Outlined.AutoStories,
+                    label = stringResource(R.string.lookup_all_entries),
+                    onClick = {
+                        menuOpen = false
+                        onAllEntries()
+                    },
+                )
+                ActionSheetRow(
+                    icon = Icons.Outlined.Bookmarks,
+                    label = stringResource(R.string.words_open),
+                    onClick = {
+                        menuOpen = false
+                        onSavedWords()
+                    },
+                )
+                ActionSheetRow(
+                    icon = Icons.Outlined.Refresh,
+                    label = stringResource(R.string.lookup_rebuild),
+                    onClick = {
+                        menuOpen = false
+                        onRebuild()
+                    },
+                )
             }
         }
 

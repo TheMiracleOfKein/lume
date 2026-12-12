@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,6 +42,7 @@ import com.lume.app.llm.LlmConfig
 import com.lume.app.llm.LlmModel
 import com.lume.app.llm.LlmPreset
 import com.lume.app.llm.ServiceCheck
+import com.lume.app.ui.components.LumePillChip
 import com.lume.app.ui.theme.AppColors
 import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
@@ -75,8 +75,8 @@ internal fun LlmQuickChoice(onPreset: (LlmPreset) -> Unit, onModel: (String?) ->
         return
     }
     Text(stringResource(R.string.ai_service), color = AppColors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ready.forEach { p -> FilterChip(selected = p == active, onClick = { onPreset(p) }, label = { Text(presetName(p)) }) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ready.forEach { p -> LumePillChip(label = presetName(p), selected = p == active, onClick = { onPreset(p) }) }
     }
     if (active !in ready) {
         Hint(stringResource(R.string.ai_active_not_set_up, presetName(active)))
@@ -87,14 +87,14 @@ internal fun LlmQuickChoice(onPreset: (LlmPreset) -> Unit, onModel: (String?) ->
     val picked = models[active.id]?.takeIf { it.isNotBlank() }
     val auto = AiServices.autoModel(app, active)
     Text(stringResource(R.string.translate_llm_model), color = AppColors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LumePillChip(
+            label = auto?.let { stringResource(R.string.ai_model_auto_named, it) } ?: stringResource(R.string.ai_model_auto),
             selected = picked == null,
             onClick = { onModel(null) },
-            label = { Text(auto?.let { stringResource(R.string.ai_model_auto_named, it) } ?: stringResource(R.string.ai_model_auto)) },
         )
-        if (picked != null) FilterChip(selected = true, onClick = {}, label = { Text(picked) })
-        FilterChip(selected = false, onClick = { picking = true }, label = { Text(stringResource(R.string.ai_model_other)) })
+        if (picked != null) LumePillChip(label = picked, selected = true, onClick = {})
+        LumePillChip(label = stringResource(R.string.ai_model_other), selected = false, onClick = { picking = true })
     }
     Hint(if (picked == null) autoHint(active, auto) else stringResource(R.string.ai_model_picked_hint))
     Hint(checkLine(check, hasKey = true, isCustom = active == LlmPreset.Custom))
