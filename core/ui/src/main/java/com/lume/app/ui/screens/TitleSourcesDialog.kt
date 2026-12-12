@@ -25,12 +25,13 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.lume.app.ui.components.ActionSheetDivider
+import com.lume.app.ui.components.ActionSheetRow
+import com.lume.app.ui.components.LumeActionSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -296,14 +297,32 @@ private class MenuAction(
 @Composable
 private fun MoreMenu(enabled: Boolean, items: List<MenuAction>) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        SmallIconButton(Icons.Outlined.MoreVert, stringResource(R.string.source_action_more), enabled = enabled) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items.forEach { item ->
-                val color = if (item.danger) AppColors.danger else AppColors.textPrimary
-                DropdownMenuItem(
-                    text = { Text(item.label, color = color) },
-                    leadingIcon = { Icon(item.icon, contentDescription = null, tint = color) },
+    SmallIconButton(Icons.Outlined.MoreVert, stringResource(R.string.source_action_more), enabled = enabled) { open = true }
+    if (open) {
+        val regular = items.filter { !it.danger }
+        val destructive = items.filter { it.danger }
+        LumeActionSheet(
+            title = stringResource(R.string.source_action_more),
+            onDismissRequest = { open = false },
+        ) {
+            regular.forEach { item ->
+                ActionSheetRow(
+                    icon = item.icon,
+                    label = item.label,
+                    onClick = {
+                        open = false
+                        item.onClick()
+                    },
+                )
+            }
+            if (regular.isNotEmpty() && destructive.isNotEmpty()) {
+                ActionSheetDivider()
+            }
+            destructive.forEach { item ->
+                ActionSheetRow(
+                    icon = item.icon,
+                    label = item.label,
+                    danger = true,
                     onClick = {
                         open = false
                         item.onClick()
