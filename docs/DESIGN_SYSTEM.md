@@ -102,8 +102,9 @@ Status of screens adopting this design system:
 
 - [x] **Chapters list** (`core/ui/.../ChaptersScreen.kt`) — `LumeFloatingActionBar`, `LumeActionSheet`, `LumeSearchField`, `LumeBadge`, `LumePillChip`, `LumeEmptyState`.
 - [x] **Glossary & Codex hub** (`feature/novel/.../CodexScreen.kt`) — `PrimaryScrollableTabRow`, `LumeSearchField`, `LumePillChip`, `LumeActionSheet`, `LumeEmptyState`, `LumeBottomSheet` forms, delete confirmation.
-- [x] **Reader Lookup sheet** (`feature/novel/.../LookupSheet.kt`) — `LumeSearchField`, `LumeBadge`, unified `CodexCard`.
-- [ ] **Library** (`core/ui/.../LibraryScreen.kt`) — migrate `SelectionBar` + `MoreVert` `DropdownMenu` to `LumeFloatingActionBar` + `LumeActionSheet`; unify `FilterChipRow` with `LumePillChip`.
-- [ ] **Saved words** (`feature/novel/.../WordsScreen.kt`) — migrate export `DropdownMenu` to `LumeActionSheet`, empty state to `LumeEmptyState`, list rows to rounded `AppColors.surface` cards.
-- [ ] **Title details** (`core/ui/.../TitleScreen.kt`) — unify action buttons and genre pills with the surface/chip tokens.
-- [ ] **Downloads / History / Updates / Sources** (`core/ui/.../`) — adopt `LumeEmptyState`, `LumeActionSheet` for bulk menus, and unified card rhythm.
+- [x] **Reader Lookup sheet** (`feature/novel/.../LookupSheet.kt`) — `LumeSearchField`, `LumeBadge`, `LumeActionSheet`, unified `CodexCard`.
+- [x] **Library** (`core/ui/.../LibraryScreen.kt`) — `LumeFloatingActionBar`, `LumeActionSheet`, `LumeSearchField`, `LumeBadge`, `LumeEmptyState`, unified `CategoryChip` & `FilterChipRow`.
+- [x] **Saved words** (`feature/novel/.../WordsScreen.kt`) — `LumeActionSheet` for export, `LumeEmptyState`, `LumePillChip` scope toggle, rounded `AppColors.surface` cards.
+- [x] **Title details** (`core/ui/.../TitleScreen.kt`) — tonal `AppColors.surface` action cards (`TitleActionCard`), `LumePillChip` genre pills, rounded primary Read CTA.
+- [x] **Downloads / History / Updates / Sources** (`core/ui/.../`) — `LumeEmptyState`, `LumeActionSheet` for queue/row/source menus, `LumeBadge`, and rounded `AppColors.surface` cards.
+- [x] **Readers, AI setup & shared empty states** (`ReaderChrome.kt`, `NovelReaderChrome.kt`, `TitleSourcesDialog.kt`, `LlmSetup.kt`, `Widgets.kt`) — migrated all remaining `DropdownMenu`s to `LumeActionSheet` (with easy-dismiss in readers), replaced raw `FilterChip`s with `LumePillChip`, and upgraded `EmptyBox` to `LumeEmptyState`.

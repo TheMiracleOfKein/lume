@@ -25,11 +25,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -37,9 +40,9 @@ import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import com.lume.app.ui.components.ActionSheetRow
+import com.lume.app.ui.components.LumeActionSheet
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -211,14 +214,19 @@ internal fun NovelTopBar(
             }
             if (onSavedWords != null || (onIllustrations != null && illustrationsCount > 0) || onTextCleanup != null) {
                 var menuOpen by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = palette.text)
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = palette.text)
+                }
+                if (menuOpen) {
+                    LumeActionSheet(
+                        title = stringResource(R.string.lookup_more),
+                        easyDismiss = true,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
                         if (onSavedWords != null) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.words_open)) },
+                            ActionSheetRow(
+                                icon = Icons.Outlined.Bookmarks,
+                                label = stringResource(R.string.words_open),
                                 onClick = {
                                     menuOpen = false
                                     onSavedWords()
@@ -226,8 +234,9 @@ internal fun NovelTopBar(
                             )
                         }
                         if (onIllustrations != null && illustrationsCount > 0) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.novel_illustrations_count, illustrationsCount)) },
+                            ActionSheetRow(
+                                icon = Icons.Outlined.Image,
+                                label = stringResource(R.string.novel_illustrations_count, illustrationsCount),
                                 onClick = {
                                     menuOpen = false
                                     onIllustrations()
@@ -235,8 +244,9 @@ internal fun NovelTopBar(
                             )
                         }
                         if (onTextCleanup != null) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.novel_cleanup_title)) },
+                            ActionSheetRow(
+                                icon = Icons.Outlined.CleaningServices,
+                                label = stringResource(R.string.novel_cleanup_title),
                                 onClick = {
                                     menuOpen = false
                                     onTextCleanup()

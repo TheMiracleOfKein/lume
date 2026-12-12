@@ -30,18 +30,28 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.lume.app.ui.components.ActionSheetDivider
+import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.BackButton
+import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.LumeBadge
+import com.lume.app.ui.components.LumeEmptyState
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -176,11 +186,9 @@ fun SourcesScreen(nav: NavHostController) {
                 item(key = "mode-empty") {
                     val activeMode by container.prefs.activeMode.collectAsState()
                     val label = container.installedModules.firstOrNull { it.kind == activeMode }?.labelRes
-                    Text(
-                        stringResource(R.string.mode_coming_title, label?.let { stringResource(it) }.orEmpty()),
-                        color = AppColors.textSecondary,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(vertical = 16.dp),
+                    LumeEmptyState(
+                        icon = Icons.Outlined.Explore,
+                        title = stringResource(R.string.mode_coming_title, label?.let { stringResource(it) }.orEmpty()),
                     )
                 }
             }
@@ -657,9 +665,11 @@ private fun CatalogSourceRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) AppColors.selection else AppColors.surface)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(vertical = 6.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
@@ -676,12 +686,13 @@ private fun CatalogSourceRow(
                     source.manifest.name,
                     color = AppColors.textPrimary,
                     fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.padding(horizontal = 4.dp))
-                Text(langBadge, color = AppColors.accentText, fontSize = 11.sp)
+                LumeBadge(text = langBadge)
                 if (pinned) {
                     Icon(
                         Icons.Outlined.PushPin,
@@ -739,46 +750,70 @@ private fun CatalogSourceRow(
                 )
             }
         }
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(Icons.Outlined.MoreVert, stringResource(R.string.source_action_more), tint = AppColors.textSecondary)
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                fun pick(action: () -> Unit) {
-                    menuOpen = false
-                    action()
-                }
-                DropdownMenuItem(text = { Text(stringResource(R.string.source_action_browse)) }, onClick = { pick(onBrowse) })
-                if (isServer) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.server_action_edit)) }, onClick = { pick(onEditServer) })
-                }
-                if (hasSettings) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.source_action_settings)) }, onClick = { pick(onSettings) })
-                }
-                if (onImportBookmarks != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.source_action_import_bookmarks)) },
-                        enabled = !importingBookmarks,
-                        onClick = { pick(onImportBookmarks) },
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text(stringResource(if (pinned) R.string.source_action_unpin else R.string.source_action_pin)) },
-                    onClick = { pick { onPin(!pinned) } },
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(Icons.Outlined.MoreVert, stringResource(R.string.source_action_more), tint = AppColors.textSecondary)
+        }
+    }
+
+    if (menuOpen) {
+        fun pick(action: () -> Unit) {
+            menuOpen = false
+            action()
+        }
+        LumeActionSheet(
+            title = source.manifest.name,
+            subtitle = source.manifest.baseUrl,
+            onDismissRequest = { menuOpen = false },
+        ) {
+            ActionSheetRow(
+                icon = Icons.Outlined.Explore,
+                label = stringResource(R.string.source_action_browse),
+                accent = true,
+                onClick = { pick(onBrowse) },
+            )
+            if (isServer) {
+                ActionSheetRow(
+                    icon = Icons.Outlined.Edit,
+                    label = stringResource(R.string.server_action_edit),
+                    onClick = { pick(onEditServer) },
                 )
-                // The active source stays enabled.
-                if (!selected || disabled) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (disabled) R.string.source_action_enable else R.string.source_action_disable)) },
-                        onClick = { pick { onDisable(!disabled) } },
-                    )
-                }
-                if (removable) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_remove), color = AppColors.danger) },
-                        onClick = { pick(onRemove) },
-                    )
-                }
+            }
+            if (hasSettings) {
+                ActionSheetRow(
+                    icon = Icons.Outlined.Settings,
+                    label = stringResource(R.string.source_action_settings),
+                    onClick = { pick(onSettings) },
+                )
+            }
+            if (onImportBookmarks != null) {
+                ActionSheetRow(
+                    icon = Icons.Outlined.CloudDownload,
+                    label = stringResource(R.string.source_action_import_bookmarks),
+                    enabled = !importingBookmarks,
+                    onClick = { pick(onImportBookmarks) },
+                )
+            }
+            ActionSheetRow(
+                icon = Icons.Outlined.PushPin,
+                label = stringResource(if (pinned) R.string.source_action_unpin else R.string.source_action_pin),
+                onClick = { pick { onPin(!pinned) } },
+            )
+            // The active source stays enabled.
+            if (!selected || disabled) {
+                ActionSheetRow(
+                    icon = if (disabled) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                    label = stringResource(if (disabled) R.string.source_action_enable else R.string.source_action_disable),
+                    onClick = { pick { onDisable(!disabled) } },
+                )
+            }
+            if (removable) {
+                ActionSheetDivider()
+                ActionSheetRow(
+                    icon = Icons.Outlined.Delete,
+                    label = stringResource(R.string.action_remove),
+                    danger = true,
+                    onClick = { pick(onRemove) },
+                )
             }
         }
     }

@@ -7,12 +7,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Slider
+import com.lume.app.ui.components.ActionSheetRow
+import com.lume.app.ui.components.LumeActionSheet
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.lume.app.ui.components.lumeSliderColors
@@ -258,21 +261,28 @@ internal fun ReaderTopBar(
                     tint = if (inLibrary) AppColors.accent else Color.White,
                 )
             }
-            Box {
-                IconButton(onClick = { pageMenu = true }) {
-                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.reader_page_menu), tint = Color.White)
-                }
-                DropdownMenu(expanded = pageMenu, onDismissRequest = { pageMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.reader_page_share)) },
+            IconButton(onClick = { pageMenu = true }) {
+                Icon(Icons.Outlined.MoreVert, stringResource(R.string.reader_page_menu), tint = Color.White)
+            }
+            if (pageMenu) {
+                LumeActionSheet(
+                    title = stringResource(R.string.reader_page_menu),
+                    easyDismiss = true,
+                    onDismissRequest = { pageMenu = false },
+                ) {
+                    ActionSheetRow(
+                        icon = Icons.Outlined.Share,
+                        label = stringResource(R.string.reader_page_share),
                         onClick = { pageMenu = false; onSharePage() },
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.reader_panel_share)) },
+                    ActionSheetRow(
+                        icon = Icons.Outlined.Crop,
+                        label = stringResource(R.string.reader_panel_share),
                         onClick = { pageMenu = false; onSharePanel() },
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.reader_page_save)) },
+                    ActionSheetRow(
+                        icon = Icons.Outlined.Download,
+                        label = stringResource(R.string.reader_page_save),
                         onClick = { pageMenu = false; onSavePage() },
                     )
                 }

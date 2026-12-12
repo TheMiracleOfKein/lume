@@ -1994,4 +1994,8 @@
     <string name="codex_actions_title">Действия кодекса</string>
     <string name="glossary_actions_title">Действия глоссария</string>
     <string name="glossary_copied">Скопировано в буфер</string>
+
+    <!-- Унификация интерфейса -->
+    <string name="action_more_short">Ещё</string>
+    <string name="library_more_actions_title">Действия с выбранным</string>
 </resources>

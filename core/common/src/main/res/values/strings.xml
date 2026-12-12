@@ -1907,4 +1907,8 @@
     <string name="codex_actions_title">Codex actions</string>
     <string name="glossary_actions_title">Glossary actions</string>
     <string name="glossary_copied">Copied to clipboard</string>
+
+    <!-- UI design system unification -->
+    <string name="action_more_short">More</string>
+    <string name="library_more_actions_title">Selection actions</string>
 </resources>

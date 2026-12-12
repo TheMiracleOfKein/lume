@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,11 +18,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.ConfirmDialog
+import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.LumeEmptyState
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Pause
@@ -29,14 +37,15 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.SendToMobile
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.VerticalAlignTop
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import android.text.format.Formatter
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,12 +60,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import com.lume.app.ui.components.EmptyBox
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
@@ -135,11 +144,18 @@ fun DownloadsScreen(nav: NavHostController) {
                 .padding(padding)
                 .fillMaxSize()
                 .background(AppColors.background),
+            contentAlignment = Alignment.Center,
         ) {
             if (groups.isEmpty() && activeQueue.isEmpty() && failedQueue.isEmpty()) {
-                EmptyBox(stringResource(R.string.downloads_empty))
+                LumeEmptyState(
+                    icon = Icons.Outlined.DownloadForOffline,
+                    title = stringResource(R.string.downloads_empty),
+                )
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
                     if (usageTotal > 0) {
                         item(key = "usage") {
                             Text(
@@ -160,6 +176,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                     if (paused) stringResource(R.string.downloads_paused) else stringResource(R.string.downloads_queued),
                                     color = if (paused) AppColors.accentText else AppColors.textSecondary,
                                     fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f).padding(vertical = 10.dp),
                                 )
                                 TextButton(onClick = vm::cancelAll) {
@@ -171,11 +188,14 @@ fun DownloadsScreen(nav: NavHostController) {
                             Row(
                                 modifier = fadingItem()
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(AppColors.surface)
+                                    .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.titleName, color = AppColors.textPrimary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(item.titleName, color = AppColors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text(item.chapterName, color = AppColors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (item.status == DownloadQueueEntity.STATUS_RUNNING) {
                                         val progress by animateFloatAsState(item.progress, Motion.medium(), label = "dl")
@@ -193,6 +213,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                 }
                                 if (item.status == DownloadQueueEntity.STATUS_PENDING) {
                                     QueueOrderMenu(
+                                        title = item.chapterName,
                                         onTop = { vm.moveToTop(item.id) },
                                         onUp = { vm.move(item.id, -1) },
                                         onDown = { vm.move(item.id, 1) },
@@ -214,6 +235,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                     stringResource(R.string.downloads_failed),
                                     color = AppColors.danger,
                                     fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f).padding(vertical = 10.dp),
                                 )
                                 if (failedQueue.size > 1) {
@@ -227,11 +249,14 @@ fun DownloadsScreen(nav: NavHostController) {
                             Row(
                                 modifier = fadingItem()
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(AppColors.surface)
+                                    .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.titleName, color = AppColors.textPrimary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(item.titleName, color = AppColors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text(item.chapterName, color = AppColors.textSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         stringResource(R.string.downloads_failed_hint),
@@ -251,11 +276,17 @@ fun DownloadsScreen(nav: NavHostController) {
                     items(groups, key = { "${it.sourceId}:${it.titleId}" }) { group ->
                         val key = "${group.sourceId}|${group.titleId}"
                         val isOpen = key in expanded
-                        Column(modifier = fadingItem().fillMaxWidth()) {
+                        Column(
+                            modifier = fadingItem()
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(AppColors.surface),
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
@@ -267,7 +298,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                         url = group.coverUrl,
                                         width = 48.dp,
                                         height = 64.dp,
-                                        radius = 6.dp,
+                                        radius = 8.dp,
                                     )
                                 }
                                 Column(
@@ -278,7 +309,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                             nav.navigate(Routes.title(group.sourceId, group.titleId))
                                         },
                                 ) {
-                                    Text(group.titleName, color = AppColors.textPrimary, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(group.titleName, color = AppColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     val bytes = usageByTitle[key] ?: 0L
                                     Text(
                                         stringResource(R.string.chapters_count_short, group.chapters.size) +
@@ -312,6 +343,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                 exit = shrinkVertically(Motion.medium()) + fadeOut(Motion.short()),
                             ) {
                                 Column {
+                                    HorizontalDivider(color = AppColors.divider, modifier = Modifier.padding(horizontal = 12.dp))
                                     group.chapters.forEach { item ->
                                         Row(
                                             modifier = Modifier
@@ -319,7 +351,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                                 .clickable {
                                                     nav.openReader(item.sourceId, item.titleId, item.chapterId)
                                                 }
-                                                .padding(start = 76.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
@@ -363,16 +395,33 @@ private data class PendingDelete(val sourceId: String, val titleId: String, val 
 
 /** Move a waiting download: first, up or down. */
 @Composable
-private fun QueueOrderMenu(onTop: () -> Unit, onUp: () -> Unit, onDown: () -> Unit) {
+private fun QueueOrderMenu(title: String, onTop: () -> Unit, onUp: () -> Unit, onDown: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Outlined.SwapVert, stringResource(R.string.downloads_reorder), tint = AppColors.textSecondary)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.downloads_move_top)) }, onClick = { open = false; onTop() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.downloads_move_up)) }, onClick = { open = false; onUp() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.downloads_move_down)) }, onClick = { open = false; onDown() })
+    IconButton(onClick = { open = true }) {
+        Icon(Icons.Outlined.SwapVert, stringResource(R.string.downloads_reorder), tint = AppColors.textSecondary)
+    }
+    if (open) {
+        LumeActionSheet(
+            title = stringResource(R.string.downloads_reorder),
+            subtitle = title,
+            onDismissRequest = { open = false },
+        ) {
+            ActionSheetRow(
+                icon = Icons.Outlined.VerticalAlignTop,
+                label = stringResource(R.string.downloads_move_top),
+                accent = true,
+                onClick = { open = false; onTop() },
+            )
+            ActionSheetRow(
+                icon = Icons.Outlined.ArrowUpward,
+                label = stringResource(R.string.downloads_move_up),
+                onClick = { open = false; onUp() },
+            )
+            ActionSheetRow(
+                icon = Icons.Outlined.ArrowDownward,
+                label = stringResource(R.string.downloads_move_down),
+                onClick = { open = false; onDown() },
+            )
         }
     }
 }

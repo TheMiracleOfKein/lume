@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,19 +41,23 @@ import androidx.compose.material.icons.Icons
 import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.releaseForecastText
 import com.lume.app.ui.components.SwitchRow
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -62,7 +67,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.lume.app.ui.components.LumeRefreshIndicator
@@ -79,8 +83,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +106,7 @@ import com.lume.app.ui.components.CoverImage
 import com.lume.app.ui.components.ErrorRetryBox
 import com.lume.app.ui.components.LoadState
 import com.lume.app.ui.components.LoadingBox
+import com.lume.app.ui.components.LumePillChip
 import com.lume.app.ui.components.loadStateOf
 import com.lume.app.ui.components.openInBrowser
 import com.lume.app.ui.components.shareLink
@@ -338,69 +345,47 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        if (showChaptersButton) {
-                            OutlinedButton(
-                                onClick = { nav.navigate(Routes.chapters(sourceId, titleId)) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    stringResource(R.string.title_chapters_list, chapterCount),
-                                    color = AppColors.textPrimary,
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (showChaptersButton) {
+                                TitleActionCard(
+                                    icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                                    label = stringResource(R.string.title_chapters_list, chapterCount),
+                                    accent = true,
+                                    onClick = { nav.navigate(Routes.chapters(sourceId, titleId)) },
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        OutlinedButton(
-                            onClick = { showSources = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            val names = listOf(sourceId) + titleSources
+                            val sourceNames = listOf(sourceId) + titleSources
                                 .filter { it.state == TitleSourceEntity.LINKED }
                                 .map { it.linkSourceId }
-                            Text(
-                                stringResource(
+                            TitleActionCard(
+                                icon = Icons.Outlined.Language,
+                                label = stringResource(
                                     R.string.title_sources,
-                                    names.distinct().joinToString { container.sources.sourceById(it)?.manifest?.name ?: it },
+                                    sourceNames.distinct().joinToString { container.sources.sourceById(it)?.manifest?.name ?: it },
                                 ),
-                                color = AppColors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                onClick = { showSources = true },
                             )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { showTrackers = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            val linked = if (links.isEmpty()) {
+                            val linkedTrackers = if (links.isEmpty()) {
                                 stringResource(R.string.none_short)
                             } else {
                                 links.joinToString { it.tracker }
                             }
-                            Text(
-                                stringResource(R.string.title_trackers, linked),
-                                color = AppColors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            TitleActionCard(
+                                icon = Icons.Outlined.Sync,
+                                label = stringResource(R.string.title_trackers, linkedTrackers),
+                                onClick = { showTrackers = true },
                             )
-                        }
-                        if (vm.canBridge && vm.bridgeCards.isEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = { showBridge = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    stringResource(
+                            if (vm.canBridge && vm.bridgeCards.isEmpty()) {
+                                TitleActionCard(
+                                    icon = Icons.Outlined.CompareArrows,
+                                    label = stringResource(
                                         if (vm.bridgeTargetKind == com.lume.app.domain.MediaKind.Novel) {
                                             R.string.bridge_button_link_novel
                                         } else {
                                             R.string.bridge_button_link_manga
                                         },
                                     ),
-                                    color = AppColors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    onClick = { showBridge = true },
                                 )
                             }
                         }
@@ -423,20 +408,16 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                         }
                         if (d.genres.isNotEmpty()) {
                             Spacer(Modifier.height(12.dp))
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 // A tap opens this source's catalogue with the genre in its filters.
                                 d.genres.forEach { genre ->
-                                    Text(
-                                        text = genre,
-                                        color = AppColors.textSecondary,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier
-                                            .padding(end = 8.dp)
-                                            .minimumInteractiveComponentSize()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(AppColors.card)
-                                            .clickable { nav.navigate(Routes.browse(sourceId, genre)) }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    LumePillChip(
+                                        label = genre,
+                                        selected = false,
+                                        onClick = { nav.navigate(Routes.browse(sourceId, genre)) },
                                     )
                                 }
                             }
@@ -624,7 +605,7 @@ internal fun TitleHeader(
                                 url = d.coverUrl,
                                 width = 120.dp,
                                 height = 170.dp,
-                                radius = 8.dp,
+                                radius = 12.dp,
                                 sourceId = sourceId,
                             )
                             Spacer(Modifier.width(16.dp))
@@ -709,6 +690,7 @@ internal fun TitleReadBar(
     ) {
         Button(
             onClick = onRead,
+            shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = AppColors.accent,
                 contentColor = AppColors.onAccent,
@@ -725,7 +707,58 @@ internal fun TitleReadBar(
                 } else {
                     stringResource(R.string.action_read)
                 },
+                fontWeight = FontWeight.SemiBold,
             )
         }
+    }
+}
+
+@Composable
+private fun TitleActionCard(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    accent: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppColors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (accent) AppColors.accent.copy(alpha = 0.16f) else AppColors.card),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (accent) AppColors.accentText else AppColors.textPrimary,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            color = AppColors.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = AppColors.textTertiary,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

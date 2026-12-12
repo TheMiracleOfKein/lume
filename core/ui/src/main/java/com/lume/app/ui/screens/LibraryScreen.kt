@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectableGroup
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -50,19 +51,24 @@ import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.IconButton
+import com.lume.app.ui.components.ActionSheetDivider
+import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.ConfirmDialog
+import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.LumeBadge
 import com.lume.app.ui.components.LumeBottomSheet
+import com.lume.app.ui.components.LumeEmptyState
+import com.lume.app.ui.components.LumeFloatingActionBar
+import com.lume.app.ui.components.LumeFloatingBarItem
+import com.lume.app.ui.components.LumeSearchField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,9 +79,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -96,11 +99,9 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
-import com.lume.app.ui.components.EmptyBox
 import com.lume.app.ui.components.SwipeTabPager
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import com.lume.app.ui.components.TooltipIconButton
 import com.lume.app.ui.components.LocalShellBottomPadding
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.nav.Routes
@@ -120,6 +121,7 @@ fun LibraryScreen(nav: NavHostController) {
     val shuffleSeed by vm.shuffleSeed.collectAsState()
     val online by vm.online.collectAsState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    var moreActionsOpen by rememberSaveable { mutableStateOf(false) }
     var categoriesDialog by rememberSaveable { mutableStateOf(false) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteDownloads by rememberSaveable { mutableStateOf(false) }
@@ -198,12 +200,15 @@ fun LibraryScreen(nav: NavHostController) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         !loaded -> Unit
-                        pageItems.isEmpty() -> EmptyBox(
-                            stringResource(
-                                if (vm.search.isNotBlank() || settings.activeFilterCount > 0) R.string.library_no_results
-                                else R.string.library_empty,
-                            ),
-                        )
+                        pageItems.isEmpty() -> {
+                            val filtered = vm.search.isNotBlank() || settings.activeFilterCount > 0
+                            LumeEmptyState(
+                                icon = if (filtered) Icons.Outlined.SearchOff else Icons.Outlined.Bookmarks,
+                                title = stringResource(
+                                    if (filtered) R.string.library_no_results else R.string.library_empty,
+                                ),
+                            )
+                        }
                         else -> LibraryContent(
                             items = pageItems,
                             settings = settings,
@@ -249,9 +254,32 @@ fun LibraryScreen(nav: NavHostController) {
             SelectionBar(
                 onCategories = { categoriesDialog = true },
                 onMarkRead = vm::markRead,
-                onMarkUnread = vm::markUnread,
                 onDownload = vm::downloadUnread,
-                onBell = {
+                onMore = { moreActionsOpen = true },
+                onRemove = { confirmRemove = true },
+            )
+        }
+    }
+
+    if (moreActionsOpen && vm.selecting) {
+        LumeActionSheet(
+            title = stringResource(R.string.library_more_actions_title),
+            subtitle = stringResource(R.string.chapters_ai_selected_subtitle, vm.selected.size),
+            onDismissRequest = { moreActionsOpen = false },
+        ) {
+            ActionSheetRow(
+                icon = Icons.Outlined.RemoveDone,
+                label = stringResource(R.string.action_mark_unread),
+                onClick = {
+                    moreActionsOpen = false
+                    vm.markUnread()
+                },
+            )
+            ActionSheetRow(
+                icon = Icons.Outlined.NotificationsActive,
+                label = stringResource(R.string.library_bell_action),
+                onClick = {
+                    moreActionsOpen = false
                     vm.toggleBells { outcome ->
                         val res = resources
                         val text = when (outcome) {
@@ -265,9 +293,24 @@ fun LibraryScreen(nav: NavHostController) {
                         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
                     }
                 },
-                onShare = { exporting = vm.exportItems() },
-                onDeleteDownloads = { confirmDeleteDownloads = true },
-                onRemove = { confirmRemove = true },
+            )
+            ActionSheetRow(
+                icon = Icons.Outlined.Share,
+                label = stringResource(R.string.reading_list_share),
+                onClick = {
+                    moreActionsOpen = false
+                    exporting = vm.exportItems()
+                },
+            )
+            ActionSheetDivider()
+            ActionSheetRow(
+                icon = Icons.Outlined.DeleteSweep,
+                label = stringResource(R.string.action_delete_downloads),
+                danger = true,
+                onClick = {
+                    moreActionsOpen = false
+                    confirmDeleteDownloads = true
+                },
             )
         }
     }
@@ -333,7 +376,7 @@ fun LibraryScreen(nav: NavHostController) {
     }
 }
 
-private val SelectionBarHeight = 64.dp
+private val SelectionBarHeight = 76.dp
 
 @Composable
 private fun LibraryTopBar(
@@ -375,29 +418,15 @@ private fun LibraryTopBar(
                 }
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
-                TextField(
+                LumeSearchField(
                     value = vm.search,
                     onValueChange = { vm.search = it },
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.library_search_hint), color = AppColors.textTertiary) },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = AppColors.textPrimary,
-                        unfocusedTextColor = AppColors.textPrimary,
-                        cursorColor = AppColors.accent,
-                    ),
+                    placeholder = stringResource(R.string.library_search_hint),
+                    focusRequester = focus,
                     modifier = Modifier
                         .weight(1f)
-                        .focusRequester(focus),
+                        .padding(end = 12.dp),
                 )
-                if (vm.search.isNotEmpty()) {
-                    IconButton(onClick = { vm.search = "" }) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.action_clear), tint = AppColors.textSecondary)
-                    }
-                }
             }
             else -> {
                 Text(
@@ -408,10 +437,10 @@ private fun LibraryTopBar(
                     modifier = Modifier.padding(start = 12.dp),
                 )
                 if (count > 0) {
-                    Text(
-                        "$count",
-                        color = AppColors.textTertiary,
-                        fontSize = 14.sp,
+                    LumeBadge(
+                        text = "$count",
+                        containerColor = AppColors.card,
+                        contentColor = AppColors.textSecondary,
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
@@ -482,6 +511,12 @@ private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) 
         Motion.short(),
         label = "chipBackground",
     )
+    val border by animateColorAsState(
+        if (selected) AppColors.accent.copy(alpha = 0.65f) else AppColors.divider,
+        Motion.short(),
+        label = "chipBorder",
+    )
+    val shape = RoundedCornerShape(12.dp)
     // Chosen by a swipe across the categories: scroll the row so the chip is in view.
     val inView = remember { BringIntoViewRequester() }
     LaunchedEffect(selected) { if (selected) inView.bringIntoView() }
@@ -495,10 +530,11 @@ private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) 
             .bringIntoViewRequester(inView)
             .padding(end = 8.dp)
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(background)
+            .border(1.dp, border, shape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
     )
 }
 
@@ -532,35 +568,52 @@ internal fun FilterChipRow(settings: LibrarySettings, onCycle: (LibraryFilter) -
                 label = "filterChipText",
             )
             val background by animateColorAsState(
-                if (state == TriState.Off) AppColors.card else AppColors.selection,
+                when (state) {
+                    TriState.Off -> AppColors.card
+                    TriState.Include -> AppColors.selection
+                    TriState.Exclude -> AppColors.danger.copy(alpha = 0.14f)
+                },
                 Motion.short(),
                 label = "filterChipBackground",
             )
+            val border by animateColorAsState(
+                when (state) {
+                    TriState.Off -> AppColors.divider
+                    TriState.Include -> AppColors.accent.copy(alpha = 0.65f)
+                    TriState.Exclude -> AppColors.danger.copy(alpha = 0.55f)
+                },
+                Motion.short(),
+                label = "filterChipBorder",
+            )
+            val shape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
                     .padding(end = 8.dp)
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(shape)
                     .background(background)
-                    .clickable(onClick = { onCycle(filter) })
+                    .border(1.dp, border, shape)
+                    .clickable(role = Role.Button, onClick = { onCycle(filter) })
                     .semantics(mergeDescendants = true) { stateDescription = stateText }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 if (state != TriState.Off) {
                     Icon(
                         if (state == TriState.Include) Icons.Outlined.Check else Icons.Outlined.Remove,
                         contentDescription = null,
-                        tint = color,
-                        modifier = Modifier.padding(end = 2.dp).size(16.dp),
+                        tint = if (state == TriState.Include) AppColors.accentText else AppColors.danger,
+                        modifier = Modifier.size(15.dp),
                     )
                 }
                 Text(
                     text = label,
                     color = color,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
+                    fontWeight = if (state != TriState.Off) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = 13.sp,
                     textDecoration = if (state == TriState.Exclude) TextDecoration.LineThrough else null,
+                    maxLines = 1,
                 )
             }
         }
@@ -571,52 +624,36 @@ internal fun FilterChipRow(settings: LibrarySettings, onCycle: (LibraryFilter) -
 private fun SelectionBar(
     onCategories: () -> Unit,
     onMarkRead: () -> Unit,
-    onMarkUnread: () -> Unit,
     onDownload: () -> Unit,
-    onBell: () -> Unit,
-    onShare: () -> Unit,
-    onDeleteDownloads: () -> Unit,
+    onMore: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .fillMaxWidth()
-            .height(SelectionBarHeight - 12.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(AppColors.cardHigh),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SelectionAction(Icons.AutoMirrored.Outlined.Label, stringResource(R.string.dialog_categories), onCategories)
-        SelectionAction(Icons.Outlined.DoneAll, stringResource(R.string.action_mark_read), onMarkRead)
-        SelectionAction(Icons.Outlined.Download, stringResource(R.string.action_download_unread), onDownload)
-        Box {
-            var moreOpen by remember { mutableStateOf(false) }
-            IconButton(onClick = { moreOpen = true }) {
-                Icon(Icons.Outlined.MoreVert, stringResource(R.string.source_action_more), tint = AppColors.textPrimary)
-            }
-            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                MoreItem(Icons.Outlined.RemoveDone, stringResource(R.string.action_mark_unread)) { moreOpen = false; onMarkUnread() }
-                MoreItem(Icons.Outlined.NotificationsActive, stringResource(R.string.library_bell_action)) { moreOpen = false; onBell() }
-                MoreItem(Icons.Outlined.Share, stringResource(R.string.reading_list_share)) { moreOpen = false; onShare() }
-                MoreItem(Icons.Outlined.DeleteSweep, stringResource(R.string.action_delete_downloads)) { moreOpen = false; onDeleteDownloads() }
-            }
-        }
-        SelectionAction(Icons.Outlined.Delete, stringResource(R.string.action_remove), onRemove, AppColors.danger)
+    LumeFloatingActionBar(applyNavigationBarInsets = false) {
+        LumeFloatingBarItem(
+            icon = Icons.AutoMirrored.Outlined.Label,
+            label = stringResource(R.string.dialog_categories),
+            onClick = onCategories,
+        )
+        LumeFloatingBarItem(
+            icon = Icons.Outlined.DoneAll,
+            label = stringResource(R.string.chapters_bar_read),
+            onClick = onMarkRead,
+        )
+        LumeFloatingBarItem(
+            icon = Icons.Outlined.Download,
+            label = stringResource(R.string.chapters_bar_download),
+            onClick = onDownload,
+        )
+        LumeFloatingBarItem(
+            icon = Icons.Outlined.MoreVert,
+            label = stringResource(R.string.action_more_short),
+            onClick = onMore,
+        )
+        LumeFloatingBarItem(
+            icon = Icons.Outlined.Delete,
+            label = stringResource(R.string.action_remove),
+            tint = AppColors.danger,
+            onClick = onRemove,
+        )
     }
-}
-
-@Composable
-private fun MoreItem(icon: ImageVector, label: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label, color = AppColors.textPrimary) },
-        leadingIcon = { Icon(icon, contentDescription = null, tint = AppColors.textSecondary) },
-        onClick = onClick,
-    )
-}
-
-@Composable
-private fun SelectionAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = AppColors.textPrimary) {
-    TooltipIconButton(icon, label, onClick, tint)
 }

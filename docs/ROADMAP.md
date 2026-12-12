@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.29.0](releases/v1.29.0.md) | UI unification | pending |
 | [v1.28.0](releases/v1.28.0.md) | Chapters & Codex UI | 2026-12-12 |
 | [v1.27.1](releases/v1.27.1.md) | Indexing clear & translation cache fix | 2026-12-10 |
 | [v1.27.0](releases/v1.27.0.md) | Codex overhaul | 2026-12-10 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.25.2](releases/v1.25.2.md) | Chapter indexing fix | 2026-12-09 |
 | [v1.25.1](releases/v1.25.1.md) | Chapter list overlap fix | 2026-12-09 |
 | [v1.25.0](releases/v1.25.0.md) | Ranobe UX & chapters | 2026-12-09 |
-| [v1.24.2](releases/v1.24.2.md) | Chapter list & translations | 2026-12-08 |
 
 Every older version: [docs/releases/](releases/).
 
