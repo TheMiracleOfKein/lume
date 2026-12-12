@@ -19,13 +19,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,8 +36,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.lume.app.ui.components.ActionSheetRow
+import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.LumeEmptyState
 import com.lume.app.ui.components.LumeRefreshIndicator
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.runtime.Composable
@@ -171,19 +178,19 @@ fun UpdatesScreen(nav: NavHostController) {
         ) {
             if (updates.isEmpty()) {
                 // Scrollable, so pull to refresh works on the empty screen too.
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 120.dp)) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 64.dp, bottom = LocalShellBottomPadding.current + 24.dp),
+                ) {
                     item {
-                        Text(
-                            stringResource(R.string.updates_empty),
-                            color = AppColors.textSecondary,
-                            fontSize = 15.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 32.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        LumeEmptyState(
+                            icon = Icons.Outlined.NotificationsNone,
+                            title = stringResource(R.string.updates_empty),
+                            message = if (watched > 0) stringResource(R.string.updates_watched_hint, watched) else stringResource(R.string.updates_watched_none),
+                            actionLabel = if (checking == null) stringResource(R.string.action_update_now) else null,
+                            onAction = if (checking == null) vm::updateNow else null,
                         )
                     }
-                    item { WatchedHint(watched, Modifier.padding(horizontal = 32.dp, vertical = 16.dp)) }
                 }
             } else {
                 LazyColumn(
@@ -248,13 +255,16 @@ private fun UpdateRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppColors.surface)
                 .semantics { if (row.read) stateDescription = readDescription }
                 .combinedClickable(onClick = onOpen, onLongClickLabel = stringResource(R.string.source_action_more), onLongClick = { menu = true })
-                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.alpha(if (row.read) 0.6f else 1f)) {
-                CoverImage(url = row.coverUrl, width = 48.dp, height = 64.dp, radius = 6.dp)
+                CoverImage(url = row.coverUrl, width = 48.dp, height = 64.dp, radius = 8.dp)
             }
             Spacer(Modifier.width(12.dp))
             Column(
@@ -303,21 +313,40 @@ private fun UpdateRowItem(
                 }
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(if (row.read) R.string.action_mark_unread else R.string.action_mark_read)) },
-                onClick = {
-                    menu = false
-                    onSetRead(!row.read)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_open_title)) },
-                onClick = {
-                    menu = false
-                    onOpenTitle()
-                },
-            )
+        if (menu) {
+            LumeActionSheet(
+                title = row.titleName,
+                subtitle = row.chapterName,
+                onDismissRequest = { menu = false },
+            ) {
+                ActionSheetRow(
+                    icon = if (row.read) Icons.Outlined.RemoveDone else Icons.Outlined.DoneAll,
+                    label = stringResource(if (row.read) R.string.action_mark_unread else R.string.action_mark_read),
+                    onClick = {
+                        menu = false
+                        onSetRead(!row.read)
+                    },
+                )
+                ActionSheetRow(
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
+                    label = stringResource(R.string.action_open_title),
+                    onClick = {
+                        menu = false
+                        onOpenTitle()
+                    },
+                )
+                if (!downloaded && !queued && canDownload) {
+                    ActionSheetRow(
+                        icon = Icons.Outlined.Download,
+                        label = stringResource(R.string.action_download),
+                        accent = true,
+                        onClick = {
+                            menu = false
+                            onDownload()
+                        },
+                    )
+                }
+            }
         }
     }
 }

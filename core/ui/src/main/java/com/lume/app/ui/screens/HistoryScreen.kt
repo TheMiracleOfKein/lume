@@ -2,19 +2,23 @@ package com.lume.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.History
 import com.lume.app.ui.nav.Routes
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.ConfirmDialog
+import com.lume.app.ui.components.LumeEmptyState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,12 +31,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
-import com.lume.app.ui.components.EmptyBox
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.components.TitleListRow
 import com.lume.app.ui.nav.openReader
@@ -98,12 +103,21 @@ fun HistoryScreen(nav: NavHostController) {
             contentAlignment = Alignment.Center,
         ) {
             if (history.isEmpty()) {
-                EmptyBox(stringResource(R.string.history_empty))
+                LumeEmptyState(
+                    icon = Icons.Outlined.History,
+                    title = stringResource(R.string.history_empty),
+                )
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                ) {
                     items(history, key = { "${it.sourceId}:${it.titleId}" }) { item ->
                         TitleListRow(
-                            modifier = animatedItem(),
+                            modifier = animatedItem()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(AppColors.surface),
                             title = item.titleName,
                             coverUrl = item.coverUrl,
                             subtitle = item.chapterName,
