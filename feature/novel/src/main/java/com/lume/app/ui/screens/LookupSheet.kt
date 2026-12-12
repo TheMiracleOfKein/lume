@@ -64,6 +64,8 @@ import com.lume.app.data.story.StoryContext
 import com.lume.app.data.story.StoryMention
 import com.lume.app.data.story.highlightRanges
 import com.lume.app.data.story.snippetAround
+import com.lume.app.ui.components.LumeBadge
+import com.lume.app.ui.components.LumeSearchField
 import com.lume.app.ui.components.SheetHeader
 import com.lume.app.ui.theme.AppColors
 import kotlinx.coroutines.launch
@@ -147,20 +149,12 @@ internal fun LookupSheet(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LumeSearchField(
                 value = field,
                 onValueChange = { field = it },
-                label = { Text(stringResource(R.string.lookup_term_hint)) },
-                singleLine = true,
-                trailingIcon = {
-                    IconButton(onClick = { onSearch(field) }) {
-                        Icon(Icons.Outlined.Search, stringResource(R.string.action_search))
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch(field) }),
-                // A hardware Enter skips the IME action.
+                placeholder = stringResource(R.string.lookup_term_hint),
+                onSubmit = { onSearch(field) },
                 modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
                     if (e.key == Key.Enter && e.type == KeyEventType.KeyUp) {
                         onSearch(field)
@@ -296,25 +290,39 @@ private fun CodexCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(AppColors.card)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(entry.entry.name, color = AppColors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-            Text(
-                stringResource(codexKindLabel(entry.entry.kind)),
-                color = AppColors.accentText,
-                fontSize = 12.sp,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
                 modifier = Modifier
-                    .padding(start = 8.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(AppColors.accentMuted)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AppColors.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = codexKindIcon(entry.entry.kind),
+                    contentDescription = null,
+                    tint = AppColors.accentText,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                entry.entry.name,
+                color = AppColors.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
-            Box(Modifier.weight(1f))
-            TextButton(onClick = onEdit) { Text(stringResource(R.string.lookup_codex_edit)) }
+            LumeBadge(
+                text = stringResource(codexKindLabel(entry.entry.kind)),
+                containerColor = AppColors.accent.copy(alpha = 0.16f),
+                contentColor = AppColors.accentText,
+            )
+            TextButton(onClick = onEdit) { Text(stringResource(R.string.lookup_codex_edit), color = AppColors.accentText) }
         }
         if (entry.aliases.isNotEmpty()) {
             Text(entry.aliases.joinToString(", ") { it.alias }, color = AppColors.textSecondary, fontSize = 13.sp)

@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -23,29 +25,40 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SortByAlpha
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -67,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -114,10 +128,19 @@ import com.lume.app.translate.mergeTerms
 import com.lume.app.translate.parseGlossary
 import com.lume.app.translate.saveTerm
 import com.lume.app.translate.tidyGlossary
+import com.lume.app.ui.components.ActionSheetDivider
+import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.ChoiceChip
+import com.lume.app.ui.components.ConfirmDialog
+import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.LumeBadge
 import com.lume.app.ui.components.LumeBottomSheet
+import com.lume.app.ui.components.LumeEmptyState
 import com.lume.app.ui.components.LumeInsets
+import com.lume.app.ui.components.LumePillChip
+import com.lume.app.ui.components.LumeSearchField
+import com.lume.app.ui.components.SheetHeader
 import com.lume.app.ui.components.rememberEasyDismissSheetState
 import com.lume.app.ui.theme.AppColors
 import kotlinx.coroutines.CancellationException
@@ -169,6 +192,22 @@ internal fun codexKindLabel(kind: String): Int = when (kind) {
     "item" -> R.string.codex_kind_item
     "term" -> R.string.codex_kind_term
     else -> R.string.codex_kind_other
+}
+
+internal fun codexKindIcon(kind: String): ImageVector = when (kind) {
+    "character" -> Icons.Outlined.PersonOutline
+    "place" -> Icons.Outlined.Place
+    "group" -> Icons.Outlined.Groups
+    "item" -> Icons.Outlined.Inventory2
+    "term" -> Icons.Outlined.Translate
+    else -> Icons.Outlined.AutoAwesome
+}
+
+private fun codexTabIcon(tab: CodexTab): ImageVector = when (tab) {
+    CodexTab.Characters -> Icons.Outlined.PersonOutline
+    CodexTab.Items -> Icons.Outlined.Inventory2
+    CodexTab.Organizations -> Icons.Outlined.AccountBalance
+    CodexTab.Terms -> Icons.Outlined.Translate
 }
 
 /** Precomputed codex view state built on [Dispatchers.Default] to keep the main thread jank-free. */
@@ -285,8 +324,9 @@ fun CodexScreen(
     val detailBackStack = remember { mutableStateListOf<Long>() }
     var editingCodexId by rememberSaveable { mutableStateOf<Long?>(null) }
     var addingCodex by rememberSaveable { mutableStateOf(false) }
-    var overflowOpen by remember { mutableStateOf(false) }
+    var actionsSheetOpen by rememberSaveable { mutableStateOf(false) }
     var confirmClearIndexing by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteEntryId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // Detail sheet AI summary state
     var summarizingId by remember { mutableStateOf<Long?>(null) }
@@ -367,59 +407,8 @@ fun CodexScreen(
                 },
                 navigationIcon = { BackButton(onClick = { nav.popBackStack() }) },
                 actions = {
-                    if (activeTab == CodexTab.Terms) {
-                        IconButton(onClick = { termsByName = !termsByName }) {
-                            Icon(
-                                Icons.Outlined.SortByAlpha,
-                                stringResource(if (termsByName) R.string.glossary_sort_newest else R.string.glossary_sort_name),
-                                tint = if (termsByName) AppColors.accent else AppColors.textSecondary,
-                            )
-                        }
-                        IconButton(onClick = { importingTerms = true }) {
-                            Icon(Icons.Outlined.ContentPaste, stringResource(R.string.glossary_import), tint = AppColors.textSecondary)
-                        }
-                        IconButton(onClick = { clipboard.setText(AnnotatedString(formatGlossary(terms))) }, enabled = terms.isNotEmpty()) {
-                            Icon(Icons.Outlined.ContentCopy, stringResource(R.string.glossary_copy_all), tint = AppColors.textSecondary)
-                        }
-                    } else {
-                        IconButton(onClick = ::cycleSort) {
-                            Icon(
-                                Icons.Outlined.SortByAlpha,
-                                stringResource(R.string.codex_sort_cycle),
-                                tint = if (sortMode != CodexSort.Importance) AppColors.accent else AppColors.textSecondary,
-                            )
-                        }
-                        Box {
-                            IconButton(onClick = { overflowOpen = true }) {
-                                Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = AppColors.textSecondary)
-                            }
-                            DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.codex_clean_relations)) },
-                                    onClick = {
-                                        overflowOpen = false
-                                        scope.launch {
-                                            val removed = withContext(Dispatchers.IO) {
-                                                cleanupNoisyRelations(app.dao, sourceId, titleId)
-                                            }
-                                            val msg = if (removed > 0) {
-                                                resources.getQuantityString(R.plurals.codex_cleaned_relations, removed, removed)
-                                            } else {
-                                                resources.getString(R.string.codex_cleaned_relations_none)
-                                            }
-                                            snackbarHostState.showSnackbar(msg)
-                                        }
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chapters_clear_indexing), color = AppColors.danger) },
-                                    onClick = {
-                                        overflowOpen = false
-                                        confirmClearIndexing = true
-                                    },
-                                )
-                            }
-                        }
+                    IconButton(onClick = { actionsSheetOpen = true }) {
+                        Icon(Icons.Outlined.MoreVert, stringResource(R.string.lookup_more), tint = AppColors.textPrimary)
                     }
                 },
                 windowInsets = LumeInsets.topBar,
@@ -430,6 +419,7 @@ fun CodexScreen(
             FloatingActionButton(
                 onClick = { if (activeTab == CodexTab.Terms) addingTerm = true else addingCodex = true },
                 containerColor = AppColors.accent,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Icon(
                     Icons.Outlined.Add,
@@ -440,19 +430,38 @@ fun CodexScreen(
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            PrimaryTabRow(selectedTabIndex = activeTab.ordinal, containerColor = AppColors.background) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = activeTab.ordinal,
+                containerColor = AppColors.background,
+                edgePadding = 12.dp,
+                divider = { HorizontalDivider(color = AppColors.divider) },
+            ) {
                 CodexTab.entries.forEach { tab ->
+                    val selected = activeTab == tab
                     val count = tabCounts[tab] ?: 0
-                    val label = stringResource(tab.labelRes)
                     Tab(
-                        selected = activeTab == tab,
+                        selected = selected,
                         onClick = { activeTab = tab },
+                        selectedContentColor = AppColors.accentText,
+                        unselectedContentColor = AppColors.textSecondary,
                         text = {
-                            Text(
-                                text = if (count > 0) "$label ($count)" else label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(tab.labelRes),
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                                if (count > 0) {
+                                    LumeBadge(
+                                        text = count.toString(),
+                                        containerColor = if (selected) AppColors.accent.copy(alpha = 0.18f) else AppColors.card,
+                                        contentColor = if (selected) AppColors.accentText else AppColors.textSecondary,
+                                    )
+                                }
+                            }
                         },
                     )
                 }
@@ -460,31 +469,35 @@ fun CodexScreen(
 
             LazyColumn(Modifier.fillMaxSize()) {
                 item(key = "search-bar") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                    Column(
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LumeSearchField(
                             value = query,
                             onValueChange = { query = it },
-                            leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                            placeholder = {
-                                Text(
-                                    stringResource(
-                                        if (activeTab == CodexTab.Terms) R.string.glossary_search else R.string.codex_search,
-                                    ),
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = stringResource(
+                                if (activeTab == CodexTab.Terms) R.string.glossary_search else R.string.codex_search,
+                            ),
                         )
                         if (activeTab != CodexTab.Terms) {
                             horizon?.let { h ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(AppColors.surface)
-                                        .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (showSpoilers) AppColors.danger.copy(alpha = 0.12f) else AppColors.surface)
+                                        .clickable { showSpoilers = !showSpoilers }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    Icon(
+                                        imageVector = if (showSpoilers) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                                        contentDescription = null,
+                                        tint = if (showSpoilers) AppColors.danger else AppColors.accentText,
+                                        modifier = Modifier.size(16.dp),
+                                    )
                                     Text(
                                         text = if (showSpoilers) {
                                             stringResource(R.string.codex_horizon_all)
@@ -497,213 +510,308 @@ fun CodexScreen(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    TextButton(onClick = { showSpoilers = !showSpoilers }) {
-                                        Text(
-                                            stringResource(if (showSpoilers) R.string.codex_hide_spoilers else R.string.codex_show_spoilers),
-                                            fontSize = 12.sp,
+                                    Text(
+                                        text = stringResource(if (showSpoilers) R.string.codex_hide_spoilers else R.string.codex_show_spoilers),
+                                        color = if (showSpoilers) AppColors.danger else AppColors.accentText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            if (tabRanked.isNotEmpty() || activeTab == CodexTab.Organizations) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    LumePillChip(
+                                        label = stringResource(sortMode.labelRes),
+                                        selected = sortMode != CodexSort.Importance,
+                                        leadingIcon = Icons.Outlined.SwapVert,
+                                        onClick = ::cycleSort,
+                                    )
+                                    if (hasMinorToggle) {
+                                        LumePillChip(
+                                            label = stringResource(R.string.codex_show_minor),
+                                            selected = showMinor,
+                                            onClick = { showMinor = !showMinor },
+                                        )
+                                    }
+                                    if (activeTab == CodexTab.Organizations) {
+                                        LumePillChip(
+                                            label = stringResource(R.string.codex_include_places),
+                                            selected = orgIncludePlaces,
+                                            onClick = { orgIncludePlaces = !orgIncludePlaces },
                                         )
                                     }
                                 }
                             }
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilterChip(
-                                    selected = sortMode != CodexSort.Importance,
-                                    onClick = ::cycleSort,
-                                    label = { Text(stringResource(sortMode.labelRes)) },
+                            if (shownEntities.isNotEmpty()) {
+                                Text(
+                                    pluralStringResource(R.plurals.codex_count, shownEntities.size, shownEntities.size),
+                                    color = AppColors.textTertiary,
+                                    fontSize = 12.sp,
                                 )
-                                if (hasMinorToggle) {
-                                    FilterChip(
-                                        selected = showMinor,
-                                        onClick = { showMinor = !showMinor },
-                                        label = { Text(stringResource(R.string.codex_show_minor)) },
+                            }
+                        } else {
+                            if (terms.isNotEmpty()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    LumePillChip(
+                                        label = stringResource(if (termsByName) R.string.glossary_sort_name else R.string.glossary_sort_newest),
+                                        selected = !termsByName,
+                                        leadingIcon = Icons.Outlined.SortByAlpha,
+                                        onClick = { termsByName = !termsByName },
                                     )
-                                }
-                                if (activeTab == CodexTab.Organizations) {
-                                    FilterChip(
-                                        selected = orgIncludePlaces,
-                                        onClick = { orgIncludePlaces = !orgIncludePlaces },
-                                        label = { Text(stringResource(R.string.codex_include_places)) },
+                                    Text(
+                                        pluralStringResource(R.plurals.glossary_count, terms.size, terms.size),
+                                        color = AppColors.textTertiary,
+                                        fontSize = 12.sp,
                                     )
                                 }
                             }
-                            Text(
-                                when {
-                                    tabRanked.isEmpty() -> stringResource(R.string.codex_empty)
-                                    shownEntities.isEmpty() -> stringResource(R.string.library_no_results)
-                                    else -> pluralStringResource(R.plurals.codex_count, shownEntities.size, shownEntities.size)
-                                },
-                                color = AppColors.textSecondary,
-                                fontSize = 13.sp,
-                            )
-                        } else {
-                            Text(
-                                if (terms.isEmpty()) stringResource(R.string.glossary_empty)
-                                else pluralStringResource(R.plurals.glossary_count, terms.size, terms.size),
-                                color = AppColors.textSecondary,
-                                fontSize = 13.sp,
-                            )
-                            Text(stringResource(R.string.translate_glossary_hint), color = AppColors.textSecondary, fontSize = 12.sp)
                         }
                     }
                 }
 
                 if (activeTab != CodexTab.Terms) {
-                    items(shownEntities, key = { it.entry.entry.id }) { scored ->
-                        val e = scored.entry
-                        val term = glossaryByKey[nameKey(e.entry.name)]
-                        val display = e.entry.displayName?.takeIf { it.isNotBlank() } ?: term?.target
-                        val summary = effectiveHorizon?.let { h ->
-                            e.entry.summary?.takeIf { summaryVisible(e.entry, h.order, h.orderIndex, h.includeCurrent) }
-                        } ?: e.entry.summary
-                        val preview = e.entry.note ?: summary ?: prepared.latestFactPreview[e.entry.id]
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 3.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(AppColors.surface)
-                                .clickable {
+                    if (shownEntities.isEmpty()) {
+                        item(key = "codex-empty") {
+                            LumeEmptyState(
+                                icon = if (query.isNotBlank()) Icons.Outlined.Search else codexTabIcon(activeTab),
+                                title = stringResource(if (tabRanked.isEmpty()) R.string.codex_empty_title else R.string.library_no_results),
+                                message = if (tabRanked.isEmpty()) stringResource(R.string.codex_empty) else null,
+                                actionLabel = if (tabRanked.isEmpty()) stringResource(R.string.codex_add) else null,
+                                onAction = if (tabRanked.isEmpty()) { { addingCodex = true } } else null,
+                            )
+                        }
+                    } else {
+                        items(shownEntities, key = { it.entry.entry.id }) { scored ->
+                            val e = scored.entry
+                            val term = glossaryByKey[nameKey(e.entry.name)]
+                            val display = e.entry.displayName?.takeIf { it.isNotBlank() } ?: term?.target
+                            val summary = effectiveHorizon?.let { h ->
+                                e.entry.summary?.takeIf { summaryVisible(e.entry, h.order, h.orderIndex, h.includeCurrent) }
+                            } ?: e.entry.summary
+                            val preview = e.entry.note ?: summary ?: prepared.latestFactPreview[e.entry.id]
+                            CodexEntityCard(
+                                entry = e,
+                                display = display,
+                                preview = preview,
+                                mentionCount = scored.mentionCount,
+                                onClick = {
                                     detailBackStack.clear()
                                     summarizeError = null
                                     detailId = e.entry.id
-                                }
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (e.entry.pinned) {
-                                    Icon(Icons.Outlined.PushPin, null, tint = AppColors.accent, modifier = Modifier.size(15.dp))
-                                }
-                                Text(
-                                    text = if (!display.isNullOrBlank() && !display.equals(e.entry.name, true)) {
-                                        "$display (${e.entry.name})"
-                                    } else {
-                                        e.entry.name
-                                    },
-                                    color = AppColors.textPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Text(stringResource(codexKindLabel(e.entry.kind)), color = AppColors.accentText, fontSize = 12.sp)
-                                if (scored.mentionCount > 0) {
-                                    Text(
-                                        pluralStringResource(R.plurals.codex_chapters_short, scored.mentionCount, scored.mentionCount),
-                                        color = AppColors.textTertiary,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                            }
-                            if (e.aliases.isNotEmpty()) {
-                                Text(
-                                    e.aliases.joinToString(", ") { it.alias },
-                                    color = AppColors.textSecondary,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (!preview.isNullOrBlank()) {
-                                Text(preview, color = AppColors.textSecondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
+                                },
+                            )
                         }
                     }
                 } else {
-                    if (suggestedTerms.isNotEmpty()) {
-                        item(key = "suggested-head") {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        pluralStringResource(R.plurals.glossary_suggested_title, suggestedTerms.size, suggestedTerms.size),
-                                        color = AppColors.textPrimary,
-                                        fontSize = 15.sp,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(onClick = { scope.launch { acceptSuggestions(app, suggestedTerms) } }) {
-                                        Text(stringResource(R.string.glossary_accept_all))
+                    if (terms.isEmpty()) {
+                        item(key = "terms-empty") {
+                            LumeEmptyState(
+                                icon = Icons.Outlined.Translate,
+                                title = stringResource(R.string.codex_empty_title),
+                                message = stringResource(R.string.glossary_empty),
+                                actionLabel = stringResource(R.string.translate_glossary_add),
+                                onAction = { addingTerm = true },
+                            )
+                        }
+                    } else {
+                        if (suggestedTerms.isNotEmpty()) {
+                            item(key = "suggested-head") {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            pluralStringResource(R.plurals.glossary_suggested_title, suggestedTerms.size, suggestedTerms.size),
+                                            color = AppColors.textPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = { scope.launch { acceptSuggestions(app, suggestedTerms) } }) {
+                                            Text(stringResource(R.string.glossary_accept_all), color = AppColors.accentText)
+                                        }
+                                    }
+                                    Text(stringResource(R.string.glossary_suggested_hint), color = AppColors.textSecondary, fontSize = 12.sp)
+                                }
+                            }
+                            items(suggestedTerms, key = { "s:" + it.source }) { term ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(AppColors.selection.copy(alpha = 0.55f))
+                                        .clickable { editingTermSource = term.source }
+                                        .heightIn(min = 56.dp)
+                                        .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("${term.source} → ${term.target}", color = AppColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                        term.kind?.let {
+                                            LumeBadge(
+                                                text = stringResource(codexKindLabel(it)),
+                                                containerColor = AppColors.card,
+                                                contentColor = AppColors.textSecondary,
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = { scope.launch { acceptSuggestions(app, listOf(term)) } }) {
+                                        Icon(Icons.Outlined.Check, stringResource(R.string.glossary_accept), tint = AppColors.accentText)
+                                    }
+                                    IconButton(onClick = {
+                                        scope.launch { app.dao.setGlossaryStatus(sourceId, titleId, term.source, GLOSSARY_REJECTED, System.currentTimeMillis()) }
+                                    }) {
+                                        Icon(Icons.Outlined.Close, stringResource(R.string.glossary_reject), tint = AppColors.textSecondary)
                                     }
                                 }
-                                Text(stringResource(R.string.glossary_suggested_hint), color = AppColors.textSecondary, fontSize = 12.sp)
                             }
+                            item(key = "suggested-end") { Spacer(Modifier.height(10.dp)) }
                         }
-                        items(suggestedTerms, key = { "s:" + it.source }) { term ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 2.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(AppColors.surface)
-                                    .clickable { editingTermSource = term.source }
-                                    .heightIn(min = 52.dp)
-                                    .padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${term.source} → ${term.target}", color = AppColors.textPrimary, fontSize = 15.sp)
-                                    term.kind?.let { Text(stringResource(codexKindLabel(it)), color = AppColors.textSecondary, fontSize = 12.sp) }
-                                }
-                                IconButton(onClick = { scope.launch { acceptSuggestions(app, listOf(term)) } }) {
-                                    Icon(Icons.Outlined.Check, stringResource(R.string.glossary_accept), tint = AppColors.accent)
-                                }
-                                IconButton(onClick = {
-                                    scope.launch { app.dao.setGlossaryStatus(sourceId, titleId, term.source, GLOSSARY_REJECTED, System.currentTimeMillis()) }
-                                }) {
-                                    Icon(Icons.Outlined.Close, stringResource(R.string.glossary_reject), tint = AppColors.textSecondary)
+                        if (duplicates.isNotEmpty()) {
+                            item(key = "dup-head") {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                    Text(stringResource(R.string.glossary_duplicates_title), color = AppColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.glossary_duplicates_hint), color = AppColors.textSecondary, fontSize = 12.sp)
                                 }
                             }
-                        }
-                        item(key = "suggested-end") { Spacer(Modifier.padding(bottom = 12.dp)) }
-                    }
-                    if (duplicates.isNotEmpty()) {
-                        item(key = "dup-head") {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                                Text(stringResource(R.string.glossary_duplicates_title), color = AppColors.textPrimary, fontSize = 15.sp)
-                                Text(stringResource(R.string.glossary_duplicates_hint), color = AppColors.textSecondary, fontSize = 12.sp)
-                            }
-                        }
-                        items(duplicates, key = { "d:" + it.first().source }) { group ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 2.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(AppColors.surface)
-                                    .heightIn(min = 52.dp)
-                                    .padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    group.forEach { t -> Text("${t.source} → ${t.target}", color = AppColors.textPrimary, fontSize = 14.sp) }
+                            items(duplicates, key = { "d:" + it.first().source }) { group ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(AppColors.surface)
+                                        .heightIn(min = 54.dp)
+                                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        group.forEach { t -> Text("${t.source} → ${t.target}", color = AppColors.textPrimary, fontSize = 14.sp) }
+                                    }
+                                    TextButton(onClick = { scope.launch { mergeTerms(app, group) } }) {
+                                        Text(stringResource(R.string.glossary_merge), color = AppColors.accentText)
+                                    }
                                 }
-                                TextButton(onClick = { scope.launch { mergeTerms(app, group) } }) { Text(stringResource(R.string.glossary_merge)) }
                             }
+                            item(key = "dup-end") { Spacer(Modifier.height(10.dp)) }
                         }
-                        item(key = "dup-end") { Spacer(Modifier.padding(bottom = 12.dp)) }
-                    }
-                    items(confirmedTerms, key = { "t:" + it.source }) { term ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 2.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(AppColors.surface)
-                                .clickable { editingTermSource = term.source }
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(term.source, color = AppColors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            Text("→", color = AppColors.textSecondary, fontSize = 15.sp)
-                            Text(term.target, color = AppColors.accentText, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        if (confirmedTerms.isEmpty() && query.isNotBlank()) {
+                            item(key = "terms-no-match") {
+                                LumeEmptyState(
+                                    icon = Icons.Outlined.Search,
+                                    title = stringResource(R.string.library_no_results),
+                                )
+                            }
+                        } else {
+                            items(confirmedTerms, key = { "t:" + it.source }) { term ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(AppColors.surface)
+                                        .clickable { editingTermSource = term.source }
+                                        .heightIn(min = 52.dp)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(term.source, color = AppColors.textPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                                    Text("→", color = AppColors.textTertiary, fontSize = 14.sp)
+                                    Text(
+                                        term.target,
+                                        color = AppColors.accentText,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-                item(key = "end") { Spacer(Modifier.padding(bottom = 88.dp)) }
+                item(key = "end") { Spacer(Modifier.height(88.dp)) }
+            }
+        }
+    }
+
+    // ---- Top-bar overflow Action Sheet ----
+    if (actionsSheetOpen) {
+        if (activeTab == CodexTab.Terms) {
+            LumeActionSheet(
+                title = stringResource(R.string.glossary_actions_title),
+                onDismissRequest = { actionsSheetOpen = false },
+            ) {
+                ActionSheetRow(
+                    icon = Icons.Outlined.SortByAlpha,
+                    label = stringResource(if (termsByName) R.string.glossary_sort_newest else R.string.glossary_sort_name),
+                    onClick = {
+                        actionsSheetOpen = false
+                        termsByName = !termsByName
+                    },
+                )
+                ActionSheetRow(
+                    icon = Icons.Outlined.ContentPaste,
+                    label = stringResource(R.string.glossary_import),
+                    accent = true,
+                    onClick = {
+                        actionsSheetOpen = false
+                        importingTerms = true
+                    },
+                )
+                ActionSheetRow(
+                    icon = Icons.Outlined.ContentCopy,
+                    label = stringResource(R.string.glossary_copy_all),
+                    badge = if (terms.isNotEmpty()) terms.size.toString() else null,
+                    enabled = terms.isNotEmpty(),
+                    onClick = {
+                        actionsSheetOpen = false
+                        clipboard.setText(AnnotatedString(formatGlossary(terms)))
+                        scope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.glossary_copied)) }
+                    },
+                )
+            }
+        } else {
+            LumeActionSheet(
+                title = stringResource(R.string.codex_actions_title),
+                onDismissRequest = { actionsSheetOpen = false },
+            ) {
+                ActionSheetRow(
+                    icon = Icons.Outlined.AutoAwesome,
+                    label = stringResource(R.string.codex_clean_relations),
+                    onClick = {
+                        actionsSheetOpen = false
+                        scope.launch {
+                            val removed = withContext(Dispatchers.IO) {
+                                cleanupNoisyRelations(app.dao, sourceId, titleId)
+                            }
+                            val msg = if (removed > 0) {
+                                resources.getQuantityString(R.plurals.codex_cleaned_relations, removed, removed)
+                            } else {
+                                resources.getString(R.string.codex_cleaned_relations_none)
+                            }
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    },
+                )
+                ActionSheetDivider()
+                ActionSheetRow(
+                    icon = Icons.Outlined.DeleteSweep,
+                    label = stringResource(R.string.chapters_clear_indexing),
+                    badge = if (indexedChapterCount > 0) indexedChapterCount.toString() else null,
+                    enabled = indexedChapterCount > 0,
+                    danger = true,
+                    onClick = {
+                        actionsSheetOpen = false
+                        confirmClearIndexing = true
+                    },
+                )
             }
         }
     }
@@ -749,6 +857,7 @@ fun CodexScreen(
                 summarizeError = null
             },
             sheetState = sheetState,
+            containerColor = AppColors.surface,
         ) {
             EntityDetailSheet(
                 entry = detailEntry,
@@ -816,17 +925,33 @@ fun CodexScreen(
                     detailBackStack.clear()
                     editingCodexId = detailEntry.entry.id
                 },
-                onDelete = {
-                    detailId = null
-                    detailBackStack.clear()
-                    scope.launch { removeCodexEntry(app.dao, detailEntry.entry) }
+                onRequestDelete = {
+                    confirmDeleteEntryId = detailEntry.entry.id
                 },
                 onDeleteRelation = { rel -> scope.launch { app.dao.deleteRelation(rel.id) } },
             )
         }
     }
 
-    // ---- Codex Add / Edit Dialog ----
+    // ---- Delete Codex Entry Confirmation ----
+    val entryToDelete = visibleEntries.firstOrNull { it.entry.id == confirmDeleteEntryId }
+    if (entryToDelete != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.codex_delete_confirm_title),
+            text = stringResource(R.string.codex_delete_confirm_text, entryToDelete.entry.displayName ?: entryToDelete.entry.name),
+            confirmLabel = stringResource(R.string.action_delete),
+            onConfirm = {
+                if (detailId == entryToDelete.entry.id) {
+                    detailId = null
+                    detailBackStack.clear()
+                }
+                scope.launch { removeCodexEntry(app.dao, entryToDelete.entry) }
+            },
+            onDismiss = { confirmDeleteEntryId = null },
+        )
+    }
+
+    // ---- Codex Add / Edit Sheet ----
     val editingCodex = visibleEntries.firstOrNull { it.entry.id == editingCodexId }
     if (addingCodex || editingCodex != null) {
         val initialTranslation = editingCodex?.let {
@@ -854,7 +979,12 @@ fun CodexScreen(
                 addingCodex = false
                 editingCodexId = null
             },
-            onDelete = editingCodex?.let { c -> { scope.launch { removeCodexEntry(app.dao, c.entry) }; editingCodexId = null } },
+            onDelete = editingCodex?.let { c ->
+                {
+                    editingCodexId = null
+                    confirmDeleteEntryId = c.entry.id
+                }
+            },
             onDismiss = {
                 addingCodex = false
                 editingCodexId = null
@@ -862,10 +992,10 @@ fun CodexScreen(
         )
     }
 
-    // ---- Glossary Term Add / Edit / Import Dialogs ----
+    // ---- Glossary Term Add / Edit / Import Sheets ----
     val currentTerm = terms.firstOrNull { it.source == editingTermSource }
     if (addingTerm || currentTerm != null) {
-        HubTermDialog(
+        HubTermSheet(
             initial = currentTerm,
             onSave = { source, target ->
                 scope.launch {
@@ -887,7 +1017,7 @@ fun CodexScreen(
         )
     }
     if (importingTerms) {
-        HubImportDialog(
+        HubImportSheet(
             onImport = { lines ->
                 parseGlossary(lines).forEach { (s, t) -> saveTerm(app, sourceId, titleId, s, t) }
                 importingTerms = false
@@ -896,34 +1026,120 @@ fun CodexScreen(
         )
     }
     if (confirmClearIndexing) {
-        AlertDialog(
-            onDismissRequest = { confirmClearIndexing = false },
-            title = { Text(stringResource(R.string.dialog_clear_indexing_title)) },
-            text = { Text(stringResource(R.string.dialog_clear_indexing_text, indexedChapterCount)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmClearIndexing = false
-                        detailId = null
-                        detailBackStack.clear()
-                        scope.launch {
-                            withContext(Dispatchers.IO) { app.dao.clearTitleIndexing(sourceId, titleId) }
-                            snackbarHostState.showSnackbar(resources.getString(R.string.codex_indexing_cleared))
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.action_delete), color = AppColors.danger)
+        ConfirmDialog(
+            title = stringResource(R.string.dialog_clear_indexing_title),
+            text = stringResource(R.string.dialog_clear_indexing_text, indexedChapterCount),
+            confirmLabel = stringResource(R.string.action_delete),
+            onConfirm = {
+                detailId = null
+                detailBackStack.clear()
+                scope.launch {
+                    withContext(Dispatchers.IO) { app.dao.clearTitleIndexing(sourceId, titleId) }
+                    snackbarHostState.showSnackbar(resources.getString(R.string.codex_indexing_cleared))
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmClearIndexing = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { confirmClearIndexing = false },
         )
     }
 }
 
+@Composable
+private fun CodexEntityCard(
+    entry: CodexEntryWithAliases,
+    display: String?,
+    preview: String?,
+    mentionCount: Int,
+    onClick: () -> Unit,
+) {
+    val primary = display?.takeIf { it.isNotBlank() } ?: entry.entry.name
+    val secondary = entry.entry.name.takeIf { !it.equals(primary, ignoreCase = true) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(AppColors.surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(if (entry.entry.pinned) AppColors.selection else AppColors.card),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = codexKindIcon(entry.entry.kind),
+                contentDescription = null,
+                tint = if (entry.entry.pinned) AppColors.accentText else AppColors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (entry.entry.pinned) {
+                    Icon(
+                        Icons.Outlined.PushPin,
+                        contentDescription = null,
+                        tint = AppColors.accentText,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    text = primary,
+                    color = AppColors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (mentionCount > 0) {
+                    LumeBadge(
+                        text = pluralStringResource(R.plurals.codex_chapters_short, mentionCount, mentionCount),
+                        containerColor = AppColors.card,
+                        contentColor = AppColors.textSecondary,
+                    )
+                }
+            }
+            val meta = listOfNotNull(
+                secondary,
+                entry.aliases.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.alias },
+            ).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta,
+                    color = if (secondary != null) AppColors.accentText else AppColors.textTertiary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!preview.isNullOrBlank()) {
+                Text(
+                    text = preview,
+                    color = AppColors.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EntityDetailSheet(
     entry: CodexEntryWithAliases,
@@ -944,7 +1160,7 @@ private fun EntityDetailSheet(
     onSummarize: () -> Unit,
     onTogglePin: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    onRequestDelete: () -> Unit,
     onDeleteRelation: (CodexRelationEntity) -> Unit,
 ) {
     var showAllFacts by remember(entry.entry.id) { mutableStateOf(false) }
@@ -957,64 +1173,121 @@ private fun EntityDetailSheet(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
             .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Header: clean title + kind badge without squeezing 6 icons into one row.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (canGoBack) {
-                IconButton(onClick = onGoBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.cd_back), tint = AppColors.textSecondary)
+                IconButton(onClick = onGoBack, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.cd_back), tint = AppColors.textPrimary)
                 }
             }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppColors.card),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = codexKindIcon(entry.entry.kind),
+                    contentDescription = null,
+                    tint = AppColors.accentText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Column(Modifier.weight(1f)) {
-                Text(primaryTitle, color = AppColors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(primaryTitle, color = AppColors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 if (secondaryName != null) {
                     Text(secondaryName, color = AppColors.accentText, fontSize = 13.sp)
                 }
             }
-            Text(
-                stringResource(codexKindLabel(entry.entry.kind)),
-                color = AppColors.accentText,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(AppColors.accentMuted)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            LumeBadge(
+                text = stringResource(codexKindLabel(entry.entry.kind)),
+                containerColor = AppColors.accent.copy(alpha = 0.16f),
+                contentColor = AppColors.accentText,
             )
-            IconButton(onClick = onTogglePin) {
-                Icon(
-                    Icons.Outlined.PushPin,
-                    stringResource(if (entry.entry.pinned) R.string.codex_unpin else R.string.codex_pin),
-                    tint = if (entry.entry.pinned) AppColors.accent else AppColors.textSecondary,
-                )
-            }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Outlined.Edit, stringResource(R.string.lookup_codex_edit), tint = AppColors.textSecondary)
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.action_delete), tint = AppColors.danger)
-            }
         }
+
+        // Action pills row: spacious, readable, and safe.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LumePillChip(
+                label = stringResource(if (entry.entry.pinned) R.string.codex_unpin else R.string.codex_pin),
+                selected = entry.entry.pinned,
+                leadingIcon = Icons.Outlined.PushPin,
+                onClick = onTogglePin,
+            )
+            LumePillChip(
+                label = stringResource(R.string.lookup_codex_edit),
+                selected = false,
+                leadingIcon = Icons.Outlined.Edit,
+                onClick = onEdit,
+            )
+            LumePillChip(
+                label = stringResource(R.string.action_delete),
+                selected = false,
+                leadingIcon = Icons.Outlined.DeleteOutline,
+                onClick = onRequestDelete,
+            )
+        }
+
         if (entry.aliases.isNotEmpty()) {
-            Text(entry.aliases.joinToString(", ") { it.alias }, color = AppColors.textSecondary, fontSize = 13.sp)
+            Text(
+                entry.aliases.joinToString(", ") { it.alias },
+                color = AppColors.textSecondary,
+                fontSize = 13.sp,
+            )
         }
-        entry.entry.note?.let {
-            Text(it, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+        entry.entry.note?.takeIf { it.isNotBlank() }?.let { note ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AppColors.card)
+                    .padding(14.dp),
+            ) {
+                Text(note, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+            }
         }
         if (visibleSummary != null) {
-            HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
-            Text(stringResource(R.string.codex_summary_label), color = AppColors.textTertiary, fontSize = 12.sp)
-            Text(visibleSummary, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AppColors.card)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    stringResource(R.string.codex_summary_label),
+                    color = AppColors.accentText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(visibleSummary, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+            }
         } else if (summaryHidden) {
-            HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
             Text(stringResource(R.string.codex_summary_hidden), color = AppColors.textTertiary, fontSize = 12.sp)
         }
         when {
             summarizing -> {
-                Text(stringResource(R.string.codex_summary_writing), color = AppColors.textTertiary, fontSize = 12.sp)
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.codex_summary_writing), color = AppColors.textSecondary, fontSize = 12.sp)
+                    LinearProgressIndicator(
+                        color = AppColors.accent,
+                        trackColor = AppColors.divider,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                    )
+                }
             }
             canSummarize -> {
-                TextButton(onClick = onSummarize) {
+                OutlinedButton(
+                    onClick = onSummarize,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(if (visibleSummary == null) R.string.codex_summarize else R.string.codex_summarize_again))
                 }
             }
@@ -1023,50 +1296,91 @@ private fun EntityDetailSheet(
             Text(stringResource(R.string.codex_summary_failed, it), color = AppColors.danger, fontSize = 12.sp)
         }
         if (facts.isNotEmpty()) {
-            HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
-            Text(stringResource(R.string.codex_facts), color = AppColors.textTertiary, fontSize = 12.sp)
-            val shown = if (showAllFacts) facts else facts.takeLast(DETAIL_FACTS_COLLAPSED)
-            if (shown.size < facts.size) {
-                TextButton(onClick = { showAllFacts = true }) {
-                    Text(stringResource(R.string.codex_facts_all, facts.size))
+            HorizontalDivider(color = AppColors.divider)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.codex_facts),
+                    color = AppColors.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                val shown = if (showAllFacts) facts else facts.takeLast(DETAIL_FACTS_COLLAPSED)
+                if (shown.size < facts.size) {
+                    TextButton(onClick = { showAllFacts = true }) {
+                        Text(stringResource(R.string.codex_facts_all, facts.size), color = AppColors.accentText, fontSize = 12.sp)
+                    }
                 }
             }
-            shown.forEach { f ->
-                val label = chapterLabels[f.chapterId] ?: f.chapterId
-                Text(stringResource(R.string.codex_fact, label, f.text), color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+            val shown = if (showAllFacts) facts else facts.takeLast(DETAIL_FACTS_COLLAPSED)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.forEach { f ->
+                    val label = chapterLabels[f.chapterId] ?: f.chapterId
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.card)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LumeBadge(
+                            text = label,
+                            containerColor = AppColors.surface,
+                            contentColor = AppColors.textSecondary,
+                        )
+                        Text(f.text, color = AppColors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                }
             }
         }
         if (relations.isNotEmpty()) {
-            HorizontalDivider(color = AppColors.textTertiary.copy(alpha = 0.2f))
-            Text(stringResource(R.string.codex_relations), color = AppColors.textTertiary, fontSize = 12.sp)
-            relations.forEach { r ->
-                val isForward = r.fromName.equals(entry.entry.name, true)
-                val otherRaw = if (isForward) r.toName else r.fromName
-                val otherEntry = entryByNameKey[nameKey(otherRaw)]
-                val otherDisplay = otherEntry?.entry?.displayName?.takeIf { it.isNotBlank() }
-                    ?: glossaryByKey[nameKey(otherRaw)]?.target
-                    ?: otherRaw
-                val line = if (isForward) {
-                    stringResource(R.string.codex_relation, otherDisplay, r.label)
-                } else {
-                    stringResource(R.string.codex_relation_reverse, otherDisplay, r.label)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .then(if (otherEntry != null) Modifier.clickable { onOpenRelated(otherEntry) } else Modifier)
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = line,
-                        color = if (otherEntry != null) AppColors.accentText else AppColors.textPrimary,
-                        fontSize = 14.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { onDeleteRelation(r) }) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.codex_relation_remove), tint = AppColors.textTertiary)
+            HorizontalDivider(color = AppColors.divider)
+            Text(
+                stringResource(R.string.codex_relations),
+                color = AppColors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                relations.forEach { r ->
+                    val isForward = r.fromName.equals(entry.entry.name, true)
+                    val otherRaw = if (isForward) r.toName else r.fromName
+                    val otherEntry = entryByNameKey[nameKey(otherRaw)]
+                    val otherDisplay = otherEntry?.entry?.displayName?.takeIf { it.isNotBlank() }
+                        ?: glossaryByKey[nameKey(otherRaw)]?.target
+                        ?: otherRaw
+                    val line = if (isForward) {
+                        stringResource(R.string.codex_relation, otherDisplay, r.label)
+                    } else {
+                        stringResource(R.string.codex_relation_reverse, otherDisplay, r.label)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.card)
+                            .then(if (otherEntry != null) Modifier.clickable { onOpenRelated(otherEntry) } else Modifier)
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = line,
+                            color = if (otherEntry != null) AppColors.accentText else AppColors.textPrimary,
+                            fontSize = 14.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (otherEntry != null) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = AppColors.textTertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(onClick = { onDeleteRelation(r) }) {
+                            Icon(Icons.Outlined.Close, stringResource(R.string.codex_relation_remove), tint = AppColors.textTertiary, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -1078,8 +1392,9 @@ private const val DETAIL_FACTS_COLLAPSED = 6
 
 /**
  * Name, kind, translation spelling, other spellings (comma-separated), and note of a codex entry.
+ * Presented as a [LumeBottomSheet] so the form stays spacious and keyboard-friendly.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun CodexEditDialog(
     initial: CodexEntryWithAliases?,
@@ -1095,39 +1410,82 @@ internal fun CodexEditDialog(
     var kind by rememberSaveable { mutableStateOf(initial?.entry?.kind ?: defaultKind) }
     var aliases by rememberSaveable { mutableStateOf(initial?.aliases?.joinToString(", ") { it.alias }.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(initial?.entry?.note.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (initial == null) R.string.codex_new else R.string.codex_edit)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.codex_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(translation, { translation = it }, label = { Text(stringResource(R.string.translate_glossary_target)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text(stringResource(R.string.codex_kind), color = AppColors.textSecondary, fontSize = 13.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CODEX_KINDS.forEach { k ->
-                        ChoiceChip(label = stringResource(codexKindLabel(k)), selected = k == kind, onClick = { kind = k })
+    LumeBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SheetHeader(stringResource(if (initial == null) R.string.codex_new else R.string.codex_edit), onClose = onDismiss)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.codex_name)) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = translation,
+                onValueChange = { translation = it },
+                label = { Text(stringResource(R.string.translate_glossary_target)) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(stringResource(R.string.codex_kind), color = AppColors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CODEX_KINDS.forEach { k ->
+                    ChoiceChip(label = stringResource(codexKindLabel(k)), selected = k == kind, onClick = { kind = k })
+                }
+            }
+            OutlinedTextField(
+                value = aliases,
+                onValueChange = { aliases = it },
+                label = { Text(stringResource(R.string.codex_aliases)) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text(stringResource(R.string.codex_note)) },
+                minLines = 2,
+                maxLines = 5,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text(stringResource(R.string.action_delete), color = AppColors.danger)
                     }
                 }
-                OutlinedTextField(aliases, { aliases = it }, label = { Text(stringResource(R.string.codex_aliases)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.codex_note)) }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(name.trim(), kind, note, parseAliases(aliases, name), translation.trim()) }, enabled = name.isNotBlank()) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete), color = AppColors.danger) }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                Button(
+                    onClick = { onSave(name.trim(), kind, note, parseAliases(aliases, name), translation.trim()) },
+                    enabled = name.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.accent,
+                        contentColor = AppColors.onAccent,
+                    ),
+                ) {
+                    Text(stringResource(R.string.action_save), fontWeight = FontWeight.SemiBold)
+                }
             }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HubTermDialog(
+private fun HubTermSheet(
     initial: GlossaryTermEntity?,
     onSave: (String, String) -> Unit,
     onDelete: (() -> Unit)?,
@@ -1135,49 +1493,98 @@ private fun HubTermDialog(
 ) {
     var source by rememberSaveable { mutableStateOf(initial?.source.orEmpty()) }
     var target by rememberSaveable { mutableStateOf(initial?.target.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (initial == null) R.string.glossary_new_term else R.string.glossary_edit_term)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(source, { source = it }, label = { Text(stringResource(R.string.translate_glossary_source)) }, singleLine = true)
-                OutlinedTextField(target, { target = it }, label = { Text(stringResource(R.string.translate_glossary_target)) }, singleLine = true)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(source, target) }, enabled = source.isNotBlank() && target.isNotBlank()) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete), color = AppColors.danger) }
+    LumeBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SheetHeader(stringResource(if (initial == null) R.string.glossary_new_term else R.string.glossary_edit_term), onClose = onDismiss)
+            OutlinedTextField(
+                value = source,
+                onValueChange = { source = it },
+                label = { Text(stringResource(R.string.translate_glossary_source)) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = target,
+                onValueChange = { target = it },
+                label = { Text(stringResource(R.string.translate_glossary_target)) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text(stringResource(R.string.action_delete), color = AppColors.danger)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                Button(
+                    onClick = { onSave(source, target) },
+                    enabled = source.isNotBlank() && target.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.accent,
+                        contentColor = AppColors.onAccent,
+                    ),
+                ) {
+                    Text(stringResource(R.string.action_save), fontWeight = FontWeight.SemiBold)
+                }
             }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HubImportDialog(onImport: (String) -> Unit, onDismiss: () -> Unit) {
+private fun HubImportSheet(onImport: (String) -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val count = parseGlossary(text).size
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.glossary_import)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.glossary_import_hint), color = AppColors.textSecondary, fontSize = 13.sp)
-                OutlinedTextField(text, { text = it }, minLines = 6, maxLines = 12, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+    LumeBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SheetHeader(stringResource(R.string.glossary_import), onClose = onDismiss)
+            Text(stringResource(R.string.glossary_import_hint), color = AppColors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                minLines = 6,
+                maxLines = 12,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { onImport(text) },
+                    enabled = count > 0,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.accent,
+                        contentColor = AppColors.onAccent,
+                    ),
+                ) {
+                    Text(pluralStringResource(R.plurals.glossary_import_count, count, count), fontWeight = FontWeight.SemiBold)
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onImport(text) }, enabled = count > 0) {
-                Text(pluralStringResource(R.plurals.glossary_import_count, count, count))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }
 
 /** Filters ranked entries to the selected [CodexTab]. */
