@@ -1977,4 +1977,21 @@
     <string name="chapters_ai_indexing_progress">ИИ-индексация: %1$d из %2$d</string>
     <string name="dialog_delete_ai_title">Удалить ИИ-переводы?</string>
     <string name="dialog_delete_ai_text">Удалить сохранённые ИИ-переводы для глав (%1$d)? Оригинальные главы останутся на месте.</string>
+
+    <!-- Улучшение интерфейса глав, кодекса и глоссария -->
+    <string name="chapters_bar_read">Прочитано</string>
+    <string name="chapters_bar_unread">Не проч.</string>
+    <string name="chapters_bar_previous">До этой</string>
+    <string name="chapters_bar_download">Скачать</string>
+    <string name="chapters_bar_ai">ИИ</string>
+    <string name="chapters_bar_delete">Удалить</string>
+    <string name="chapters_ai_sheet_title">Действия ИИ</string>
+    <string name="chapters_ai_selected_subtitle">Выбрано: %1$d</string>
+    <string name="chapters_download_sheet_title">Скачивание глав</string>
+    <string name="codex_empty_title">Пока пусто</string>
+    <string name="codex_delete_confirm_title">Удалить запись?</string>
+    <string name="codex_delete_confirm_text">Запись «%1$s» будет удалена из кодекса.</string>
+    <string name="codex_actions_title">Действия кодекса</string>
+    <string name="glossary_actions_title">Действия глоссария</string>
+    <string name="glossary_copied">Скопировано в буфер</string>
 </resources>

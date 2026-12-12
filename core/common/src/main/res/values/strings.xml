@@ -1890,4 +1890,21 @@
     <string name="chapters_ai_indexing_progress">AI indexing: %1$d / %2$d</string>
     <string name="dialog_delete_ai_title">Delete AI translations?</string>
     <string name="dialog_delete_ai_text">Remove saved AI translations for %1$d chapter(s)? Original chapters stay untouched.</string>
+
+    <!-- Chapters & Codex UI polish -->
+    <string name="chapters_bar_read">Read</string>
+    <string name="chapters_bar_unread">Unread</string>
+    <string name="chapters_bar_previous">Up to here</string>
+    <string name="chapters_bar_download">Save</string>
+    <string name="chapters_bar_ai">AI</string>
+    <string name="chapters_bar_delete">Delete</string>
+    <string name="chapters_ai_sheet_title">AI actions</string>
+    <string name="chapters_ai_selected_subtitle">Selected: %1$d</string>
+    <string name="chapters_download_sheet_title">Download chapters</string>
+    <string name="codex_empty_title">Nothing here yet</string>
+    <string name="codex_delete_confirm_title">Delete entry?</string>
+    <string name="codex_delete_confirm_text">“%1$s” will be removed from the codex.</string>
+    <string name="codex_actions_title">Codex actions</string>
+    <string name="glossary_actions_title">Glossary actions</string>
+    <string name="glossary_copied">Copied to clipboard</string>
 </resources>

@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectableGroup
@@ -26,13 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,17 +33,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
@@ -64,20 +57,28 @@ import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import com.lume.app.ui.components.ActionSheetDivider
+import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.ConfirmDialog
+import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.LumeBadge
 import com.lume.app.ui.components.LumeBottomSheet
+import com.lume.app.ui.components.LumeEmptyState
+import com.lume.app.ui.components.LumeFloatingActionBar
+import com.lume.app.ui.components.LumeFloatingBarItem
+import com.lume.app.ui.components.LumePillChip
+import com.lume.app.ui.components.LumeSearchField
+import com.lume.app.ui.components.SheetHeader
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -99,14 +100,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -139,7 +137,6 @@ import com.lume.app.domain.lastReadGroupIndex
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.lume.app.ui.components.AnimatedLoadState
-import com.lume.app.ui.components.TooltipIconButton
 import com.lume.app.ui.components.ErrorRetryBox
 import com.lume.app.ui.components.LoadState
 import com.lume.app.ui.components.LoadingBox
@@ -174,8 +171,9 @@ fun ChaptersScreen(
     val partialProgress by vm.partialProgress.collectAsState()
     val queueItems by container.downloadQueue.items.collectAsState()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
-    var downloadMenu by rememberSaveable { mutableStateOf(false) }
-    var aiMenu by rememberSaveable { mutableStateOf(false) }
+    var downloadSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var aiSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var selectionAiSheetOpen by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteAllAi by rememberSaveable { mutableStateOf(false) }
     var confirmClearIndexing by rememberSaveable { mutableStateOf(false) }
@@ -262,27 +260,11 @@ fun ChaptersScreen(
             TopAppBar(
                 title = {
                     if (searchOpen && !vm.selecting) {
-                        BasicTextField(
+                        LumeSearchField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = AppColors.textPrimary, fontSize = 16.sp),
-                            cursorBrush = SolidColor(AppColors.accent),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { inner ->
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            stringResource(R.string.chapters_search_hint),
-                                            color = AppColors.textTertiary,
-                                            fontSize = 16.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    inner()
-                                }
-                            },
+                            placeholder = stringResource(R.string.chapters_search_hint),
+                            modifier = Modifier.padding(end = 12.dp),
                         )
                     } else {
                         Text(
@@ -319,101 +301,19 @@ fun ChaptersScreen(
                         IconButton(onClick = { vm.selectAll(visualOrder) }) {
                             Icon(Icons.Outlined.SelectAll, stringResource(R.string.cd_select_all), tint = AppColors.textPrimary)
                         }
-                    } else if (searchOpen) {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Outlined.Close, stringResource(R.string.action_close), tint = AppColors.textPrimary)
-                            }
-                        }
-                    } else {
+                    } else if (!searchOpen) {
                         IconButton(onClick = { searchOpen = true }) {
                             Icon(Icons.Outlined.Search, stringResource(R.string.cd_search_chapters), tint = AppColors.textPrimary)
                         }
-                        if (vm.isNovel) Box {
-                            IconButton(onClick = { aiMenu = true }) {
-                                Icon(Icons.Outlined.AutoAwesome, stringResource(R.string.cd_ai_menu), tint = AppColors.textPrimary)
-                            }
-                            DropdownMenu(expanded = aiMenu, onDismissRequest = { aiMenu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.codex_hub_title)) },
-                                    onClick = {
-                                        aiMenu = false
-                                        val titleParam = android.net.Uri.encode(vm.details?.title.orEmpty())
-                                        nav.navigate(
-                                            "novel_codex/${android.net.Uri.encode(sourceId)}/${android.net.Uri.encode(titleId)}?name=$titleParam&tab=characters",
-                                        )
-                                    },
-                                )
-                                HorizontalDivider(color = AppColors.divider)
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chapters_ai_translate_downloaded, downloadedIds.size)) },
-                                    enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
-                                    onClick = {
-                                        aiMenu = false
-                                        vm.aiTranslateDownloaded()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chapters_ai_index_downloaded, downloadedIds.size)) },
-                                    enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
-                                    onClick = {
-                                        aiMenu = false
-                                        vm.aiIndexDownloaded()
-                                    },
-                                )
-                                HorizontalDivider(color = AppColors.divider)
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chapters_delete_ai_translations), color = AppColors.danger) },
-                                    enabled = aiTranslatedIds.isNotEmpty(),
-                                    onClick = {
-                                        aiMenu = false
-                                        confirmDeleteAllAi = true
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chapters_clear_indexing), color = AppColors.danger) },
-                                    enabled = aiIndexedIds.isNotEmpty() && aiBatchState == null,
-                                    onClick = {
-                                        aiMenu = false
-                                        confirmClearIndexing = true
-                                    },
-                                )
+                        if (vm.isNovel) {
+                            IconButton(onClick = { aiSheetOpen = true }) {
+                                Icon(Icons.Outlined.AutoAwesome, stringResource(R.string.cd_ai_menu), tint = AppColors.accentText)
                             }
                         }
-                        if (canDownload) Box {
-                            IconButton(onClick = { downloadMenu = true }) {
+                        if (canDownload) {
+                            IconButton(onClick = { downloadSheetOpen = true }) {
                                 Icon(Icons.Outlined.Download, stringResource(R.string.cd_download_menu), tint = AppColors.textPrimary)
                             }
-                            DropdownMenu(expanded = downloadMenu, onDismissRequest = { downloadMenu = false }) {
-                                listOf(1, 5, 10).forEach { n ->
-                                    DropdownMenuItem(
-                                        text = { Text(pluralStringResource(R.plurals.chapters_download_next, n, n)) },
-                                        onClick = {
-                                            downloadMenu = false
-                                            vm.downloadNext(n, visualOrder)
-                                        },
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_download_unread)) },
-                                    onClick = {
-                                        downloadMenu = false
-                                        vm.downloadNext(null, visualOrder)
-                                    },
-                                )
-                                HorizontalDivider(color = AppColors.divider)
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chapters_delete_downloads), color = AppColors.danger) },
-                                    enabled = downloadedIds.isNotEmpty(),
-                                    onClick = {
-                                        downloadMenu = false
-                                        confirmDeleteAll = true
-                                    },
-                                )
-                            }
-                        }
-                        IconButton(onClick = vm::toggleSort) {
-                            Icon(Icons.Outlined.SwapVert, contentDescription = stringResource(R.string.cd_sort), tint = AppColors.textPrimary)
                         }
                         IconButton(onClick = { sheetOpen = true }) {
                             BadgedBox(
@@ -482,11 +382,9 @@ fun ChaptersScreen(
                         }
                         if (displayed.isEmpty()) {
                             item(key = "empty") {
-                                Text(
-                                    stringResource(R.string.chapters_none_match),
-                                    color = AppColors.textSecondary,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.padding(24.dp),
+                                LumeEmptyState(
+                                    icon = Icons.Outlined.FilterList,
+                                    title = stringResource(R.string.chapters_none_match),
                                 )
                             }
                         }
@@ -627,7 +525,6 @@ fun ChaptersScreen(
                 enter = Motion.barEnterFromBottom,
                 exit = Motion.barExitToBottom,
             ) {
-                val hasSelectedAi = vm.selected.any { it in aiTranslatedIds }
                 ChapterSelectionBar(
                     single = vm.selected.size == 1,
                     onRead = { vm.markSelected(read = true) },
@@ -637,18 +534,155 @@ fun ChaptersScreen(
                     onDownload = vm::downloadSelected,
                     onDelete = vm::deleteSelectedDownloads,
                     isNovel = vm.isNovel,
-                    hasSelectedAi = hasSelectedAi,
-                    onAiTranslate = vm::aiTranslateSelected,
-                    onAiIndex = vm::aiIndexSelected,
-                    onDeleteAi = vm::deleteSelectedAiTranslations,
+                    onAiMenu = { selectionAiSheetOpen = true },
+                )
+            }
+        }
+    }
+
+    if (aiSheetOpen) {
+        LumeActionSheet(
+            title = stringResource(R.string.chapters_ai_sheet_title),
+            onDismissRequest = { aiSheetOpen = false },
+        ) {
+            ActionSheetRow(
+                icon = Icons.Outlined.AutoStories,
+                label = stringResource(R.string.codex_hub_title),
+                accent = true,
+                onClick = {
+                    aiSheetOpen = false
+                    val titleParam = android.net.Uri.encode(vm.details?.title.orEmpty())
+                    nav.navigate(
+                        "novel_codex/${android.net.Uri.encode(sourceId)}/${android.net.Uri.encode(titleId)}?name=$titleParam&tab=characters",
+                    )
+                },
+            )
+            ActionSheetDivider()
+            ActionSheetRow(
+                icon = Icons.Outlined.Translate,
+                label = stringResource(R.string.chapters_ai_translate_downloaded, downloadedIds.size),
+                enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
+                onClick = {
+                    aiSheetOpen = false
+                    vm.aiTranslateDownloaded()
+                },
+            )
+            ActionSheetRow(
+                icon = Icons.Outlined.AutoAwesome,
+                label = stringResource(R.string.chapters_ai_index_downloaded, downloadedIds.size),
+                enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
+                onClick = {
+                    aiSheetOpen = false
+                    vm.aiIndexDownloaded()
+                },
+            )
+            ActionSheetDivider()
+            ActionSheetRow(
+                icon = Icons.Outlined.Delete,
+                label = stringResource(R.string.chapters_delete_ai_translations),
+                badge = if (aiTranslatedIds.isNotEmpty()) aiTranslatedIds.size.toString() else null,
+                enabled = aiTranslatedIds.isNotEmpty(),
+                danger = true,
+                onClick = {
+                    aiSheetOpen = false
+                    confirmDeleteAllAi = true
+                },
+            )
+            ActionSheetRow(
+                icon = Icons.Outlined.DeleteSweep,
+                label = stringResource(R.string.chapters_clear_indexing),
+                badge = if (aiIndexedIds.isNotEmpty()) aiIndexedIds.size.toString() else null,
+                enabled = aiIndexedIds.isNotEmpty() && aiBatchState == null,
+                danger = true,
+                onClick = {
+                    aiSheetOpen = false
+                    confirmClearIndexing = true
+                },
+            )
+        }
+    }
+
+    if (downloadSheetOpen) {
+        LumeActionSheet(
+            title = stringResource(R.string.chapters_download_sheet_title),
+            onDismissRequest = { downloadSheetOpen = false },
+        ) {
+            listOf(1, 5, 10).forEach { n ->
+                ActionSheetRow(
+                    icon = Icons.Outlined.Download,
+                    label = pluralStringResource(R.plurals.chapters_download_next, n, n),
+                    onClick = {
+                        downloadSheetOpen = false
+                        vm.downloadNext(n, visualOrder)
+                    },
+                )
+            }
+            ActionSheetRow(
+                icon = Icons.Outlined.Download,
+                label = stringResource(R.string.action_download_unread),
+                accent = true,
+                onClick = {
+                    downloadSheetOpen = false
+                    vm.downloadNext(null, visualOrder)
+                },
+            )
+            ActionSheetDivider()
+            ActionSheetRow(
+                icon = Icons.Outlined.DeleteSweep,
+                label = stringResource(R.string.chapters_delete_downloads),
+                badge = if (downloadedIds.isNotEmpty()) downloadedIds.size.toString() else null,
+                enabled = downloadedIds.isNotEmpty(),
+                danger = true,
+                onClick = {
+                    downloadSheetOpen = false
+                    confirmDeleteAll = true
+                },
+            )
+        }
+    }
+
+    if (selectionAiSheetOpen && vm.selecting) {
+        val hasSelectedAi = vm.selected.any { it in aiTranslatedIds }
+        LumeActionSheet(
+            title = stringResource(R.string.chapters_ai_sheet_title),
+            subtitle = stringResource(R.string.chapters_ai_selected_subtitle, vm.selected.size),
+            onDismissRequest = { selectionAiSheetOpen = false },
+        ) {
+            ActionSheetRow(
+                icon = Icons.Outlined.Translate,
+                label = stringResource(R.string.chapters_ai_translate_selected),
+                accent = true,
+                onClick = {
+                    selectionAiSheetOpen = false
+                    vm.aiTranslateSelected()
+                },
+            )
+            ActionSheetRow(
+                icon = Icons.Outlined.AutoAwesome,
+                label = stringResource(R.string.chapters_ai_index_selected),
+                onClick = {
+                    selectionAiSheetOpen = false
+                    vm.aiIndexSelected()
+                },
+            )
+            if (hasSelectedAi) {
+                ActionSheetDivider()
+                ActionSheetRow(
+                    icon = Icons.Outlined.Delete,
+                    label = stringResource(R.string.chapters_delete_selected_ai),
+                    danger = true,
+                    onClick = {
+                        selectionAiSheetOpen = false
+                        vm.deleteSelectedAiTranslations()
+                    },
                 )
             }
         }
     }
 
     if (sheetOpen) {
-        LumeBottomSheet(onDismissRequest = { sheetOpen = false }, containerColor = AppColors.card) {
-            ChapterFilterSheet(options = options, onToggle = vm::toggleFilter, onSort = vm::toggleSort)
+        LumeBottomSheet(onDismissRequest = { sheetOpen = false }, containerColor = AppColors.surface) {
+            ChapterFilterSheet(options = options, onToggle = vm::toggleFilter, onSort = vm::toggleSort, onClose = { sheetOpen = false })
         }
     }
 
@@ -709,21 +743,7 @@ private fun TeamChips(
 
 @Composable
 private fun TeamChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val color by animateColorAsState(if (selected) AppColors.textPrimary else AppColors.textSecondary, Motion.short(), label = "teamText")
-    val background by animateColorAsState(if (selected) AppColors.selection else AppColors.card, Motion.short(), label = "teamBg")
-    Text(
-        label,
-        color = color,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
-            .background(background)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    )
+    LumePillChip(label = label, selected = selected, onClick = onClick)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -759,7 +779,7 @@ internal fun ChapterRow(
             .fillMaxWidth()
             .background(background)
             .combinedClickable(onClick = onClick, onLongClickLabel = stringResource(R.string.cd_long_press_select), onLongClick = onLongClick)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -1009,31 +1029,19 @@ private fun ChapterRowActions(
 
 @Composable
 private fun AiTranslatedBadge() {
-    Text(
+    LumeBadge(
         text = stringResource(R.string.chapter_ai_badge),
-        color = AppColors.accentText,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(AppColors.accent.copy(alpha = 0.14f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+        containerColor = AppColors.accent.copy(alpha = 0.16f),
+        contentColor = AppColors.accentText,
     )
 }
 
 @Composable
 private fun AiIndexedBadge() {
-    Text(
+    LumeBadge(
         text = stringResource(R.string.chapter_indexed_badge),
-        color = AppColors.textSecondary,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(AppColors.textSecondary.copy(alpha = 0.14f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+        containerColor = AppColors.textSecondary.copy(alpha = 0.14f),
+        contentColor = AppColors.textSecondary,
     )
 }
 
@@ -1046,8 +1054,10 @@ private fun AiBatchBanner(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(AppColors.card)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
@@ -1061,7 +1071,7 @@ private fun AiBatchBanner(
                         state.done,
                         state.total,
                     )
-                    Text(phaseLabel, color = AppColors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(phaseLabel, color = AppColors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     state.currentChapterTitle?.takeIf { it.isNotBlank() }?.let { title ->
                         Text(title, color = AppColors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -1077,13 +1087,13 @@ private fun AiBatchBanner(
                 progress = { fraction },
                 color = AppColors.accent,
                 trackColor = AppColors.divider,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(4.dp)),
             )
         }
     }
 }
 
-private val SelectionBarHeight = 56.dp
+private val SelectionBarHeight = 76.dp
 
 @Composable
 private fun ChapterSelectionBar(
@@ -1095,84 +1105,40 @@ private fun ChapterSelectionBar(
     onDownload: () -> Unit,
     onDelete: () -> Unit,
     isNovel: Boolean = false,
-    hasSelectedAi: Boolean = false,
-    onAiTranslate: () -> Unit = {},
-    onAiIndex: () -> Unit = {},
-    onDeleteAi: () -> Unit = {},
+    onAiMenu: () -> Unit = {},
 ) {
-    var aiMenuOpen by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(AppColors.cardHigh)
-            .windowInsetsPadding(
-                WindowInsets.navigationBars.union(WindowInsets.displayCutout)
-                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-            )
-            .height(SelectionBarHeight),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BarAction(Icons.Outlined.DoneAll, stringResource(R.string.action_mark_read), onRead)
-        BarAction(Icons.Outlined.RemoveDone, stringResource(R.string.action_mark_unread), onUnread)
-        if (single) BarAction(Icons.Outlined.VerticalAlignBottom, stringResource(R.string.action_mark_previous_read), onPreviousRead)
-        if (canDownload) BarAction(Icons.Outlined.Download, stringResource(R.string.action_download), onDownload)
-        if (isNovel) {
-            Box {
-                BarAction(Icons.Outlined.AutoAwesome, stringResource(R.string.cd_ai_menu), { aiMenuOpen = true })
-                DropdownMenu(expanded = aiMenuOpen, onDismissRequest = { aiMenuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chapters_ai_translate_selected)) },
-                        onClick = {
-                            aiMenuOpen = false
-                            onAiTranslate()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chapters_ai_index_selected)) },
-                        onClick = {
-                            aiMenuOpen = false
-                            onAiIndex()
-                        },
-                    )
-                    if (hasSelectedAi) {
-                        HorizontalDivider(color = AppColors.divider)
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chapters_delete_selected_ai), color = AppColors.danger) },
-                            onClick = {
-                                aiMenuOpen = false
-                                onDeleteAi()
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        BarAction(Icons.Outlined.Delete, stringResource(R.string.cd_delete_download), onDelete, AppColors.danger)
+    LumeFloatingActionBar {
+        LumeFloatingBarItem(Icons.Outlined.DoneAll, stringResource(R.string.chapters_bar_read), onRead)
+        LumeFloatingBarItem(Icons.Outlined.RemoveDone, stringResource(R.string.chapters_bar_unread), onUnread)
+        if (single) LumeFloatingBarItem(Icons.Outlined.VerticalAlignBottom, stringResource(R.string.chapters_bar_previous), onPreviousRead)
+        if (canDownload) LumeFloatingBarItem(Icons.Outlined.Download, stringResource(R.string.chapters_bar_download), onDownload)
+        if (isNovel) LumeFloatingBarItem(Icons.Outlined.AutoAwesome, stringResource(R.string.chapters_bar_ai), onAiMenu, AppColors.accentText)
+        LumeFloatingBarItem(Icons.Outlined.Delete, stringResource(R.string.chapters_bar_delete), onDelete, AppColors.danger)
     }
 }
 
 @Composable
-private fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = AppColors.textPrimary) {
-    TooltipIconButton(icon, label, onClick, tint)
-}
-
-@Composable
-private fun ChapterFilterSheet(options: ChapterListOptions, onToggle: (Int) -> Unit, onSort: () -> Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Text(
-            stringResource(R.string.library_tab_filter),
-            color = AppColors.textSecondary,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(start = 20.dp, bottom = 4.dp),
-        )
+private fun ChapterFilterSheet(
+    options: ChapterListOptions,
+    onToggle: (Int) -> Unit,
+    onSort: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 24.dp),
+    ) {
+        SheetHeader(stringResource(R.string.library_tab_filter), onClose = onClose)
         ChapterFilter.all.forEach { bit ->
             val on = (options.filter and bit) != 0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
                     .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle(bit) })
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -1180,23 +1146,26 @@ private fun ChapterFilterSheet(options: ChapterListOptions, onToggle: (Int) -> U
                     contentDescription = null,
                     tint = if (on) AppColors.accentText else AppColors.textSecondary,
                 )
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(14.dp))
                 Text(stringResource(chapterFilterLabel(bit)), color = AppColors.textPrimary, fontSize = 15.sp)
             }
         }
+        HorizontalDivider(color = AppColors.divider, modifier = Modifier.padding(vertical = 8.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onSort)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.SwapVert, contentDescription = null, tint = AppColors.accentText)
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Text(
                 stringResource(if (options.ascending) R.string.chapters_sort_oldest else R.string.chapters_sort_newest),
                 color = AppColors.textPrimary,
                 fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
             )
         }
     }
