@@ -182,7 +182,7 @@ internal fun ModelPicker(
 ) {
     var models by remember { mutableStateOf<List<LlmModel>?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(canLoad, attempt) {
         if (!canLoad) return@LaunchedEffect

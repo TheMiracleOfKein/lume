@@ -95,6 +95,24 @@ class TxtBookTest {
     }
 
     @Test
+    fun streamingOpenHandlesLargeFilesWithoutFullReadBytes() {
+        val tmp = java.io.File.createTempFile("txtbook-large", ".txt")
+        try {
+            tmp.bufferedWriter(Charsets.UTF_8).use { w ->
+                w.write("\uFEFFChapter 1\n\n")
+                val line = "A".repeat(1000) + "\n\n"
+                repeat(2200) { w.write(line) }
+                w.write("Chapter 2\n\nEnd.\n")
+            }
+            val book = TxtBook.open(tmp)
+            assertEquals(listOf("Chapter 1", "Chapter 2"), titles(book))
+            assertEquals(listOf("End."), book.chapters[1].paragraphs)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Test
     fun chapterHtmlWrapsAndEscapesParagraphs() {
         val chapter = TxtChapter("C", listOf("a < b & \"c\"", "second"))
         assertEquals("<p>a &lt; b &amp; &quot;c&quot;</p>\n<p>second</p>", chapter.html())

@@ -759,7 +759,7 @@ private fun WebtoonReader(
         // Zoomed in and settled: the part of each visible page on screen, decoded again sharply.
         val details = remember { mutableStateMapOf<String, PageRect>() }
         var detailScale by remember { mutableFloatStateOf(1f) }
-        LaunchedEffect(listState, zoom) {
+        LaunchedEffect(listState, zoom, sideMarginPx) {
             snapshotFlow { Triple(zoom.scale, zoom.offset, listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset) }
                 .collectLatest { (scale, offset, _) ->
                     if (scale < DETAIL_MIN_SCALE) {

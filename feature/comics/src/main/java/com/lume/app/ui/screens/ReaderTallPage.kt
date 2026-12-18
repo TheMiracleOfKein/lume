@@ -42,12 +42,29 @@ import java.io.File
 // one bitmap that tall will not draw.
 
 internal class TallSource(
-    val decoder: BitmapRegionDecoder,
+    private val decoder: BitmapRegionDecoder,
     val width: Int,
     val height: Int,
     val sample: Int,
     val tiles: List<TileBounds>,
-)
+) {
+    private val lock = Any()
+    private var recycled = false
+
+    /** Decodes [region] safely under [lock]; returns null if already recycled. */
+    fun decode(region: Rect): ImageBitmap? = synchronized(lock) {
+        if (recycled) return null
+        decodeForDrawing(decoder, region, sample)
+    }
+
+    /** Recycles the underlying decoder once no decode is in flight. */
+    fun recycle() = synchronized(lock) {
+        if (!recycled) {
+            recycled = true
+            runCatching { decoder.recycle() }
+        }
+    }
+}
 
 /**
  * Opens the page's original file (the downloaded copy, or Coil's disk cache) for slice decoding.
@@ -82,15 +99,6 @@ private fun decodeForDrawing(decoder: BitmapRegionDecoder, region: Rect, sample:
     }
 }
 
-/** The page's original file on disk: the downloaded copy, or Coil's disk cache. */
-private fun originalPath(context: Context, imageUrl: String): String? = if (PdfPageUrl.isPdfPage(imageUrl)) {
-    null // rendered on demand, no file to slice
-} else if (imageUrl.startsWith("http")) {
-    context.imageLoader.diskCache?.openSnapshot(imageUrl)?.use { it.data.toFile().absolutePath }
-} else {
-    File(imageUrl).takeIf { it.isFile }?.absolutePath
-}
-
 /**
  * A region decoder over a page in a folder picked for downloads. The file descriptor is
  * seekable for file-backed providers (the decoder keeps its own copy of it); for the rest the
@@ -113,7 +121,14 @@ private fun openContentRegionDecoder(context: Context, uri: Uri): BitmapRegionDe
 /** A region decoder over the page's original, or null when it isn't on disk or can't be read. */
 private fun openRegionDecoder(context: Context, imageUrl: String): BitmapRegionDecoder? = runCatching {
     if (isContentUri(imageUrl)) return@runCatching openContentRegionDecoder(context, imageUrl.toUri())
-    val path = originalPath(context, imageUrl) ?: return@runCatching null
+    if (PdfPageUrl.isPdfPage(imageUrl)) return@runCatching null
+    if (imageUrl.startsWith("http")) {
+        return@runCatching context.imageLoader.diskCache?.openSnapshot(imageUrl)?.use { snapshot ->
+            @Suppress("DEPRECATION")
+            BitmapRegionDecoder.newInstance(snapshot.data.toFile().absolutePath, false)
+        }
+    }
+    val path = File(imageUrl).takeIf { it.isFile }?.absolutePath ?: return@runCatching null
     @Suppress("DEPRECATION")
     BitmapRegionDecoder.newInstance(path, false)
 }.getOrNull()
@@ -195,7 +210,7 @@ internal fun TiledPage(source: TallSource, colorFilter: ColorFilter?, modifier: 
 private fun TileImage(source: TallSource, tile: TileBounds, colorFilter: ColorFilter?, modifier: Modifier) {
     val bitmap by produceState<ImageBitmap?>(null, source, tile) {
         value = withContext(Dispatchers.IO) {
-            runCatching { decodeForDrawing(source.decoder, Rect(0, tile.top, source.width, tile.bottom), source.sample) }
+            runCatching { source.decode(Rect(0, tile.top, source.width, tile.bottom)) }
                 .getOrNull()
         }
     }

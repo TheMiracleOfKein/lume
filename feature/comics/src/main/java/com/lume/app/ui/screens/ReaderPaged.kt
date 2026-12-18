@@ -100,9 +100,15 @@ internal fun PagedReader(
             }
     }
     LaunchedEffect(pagerState) {
+        var lastStrip = vm.strip
         snapshotFlow { pagerState.currentPage to vm.strip }
             .distinctUntilChanged()
             .collect { (page, strip) ->
+                if (strip !== lastStrip) {
+                    lastStrip = strip
+                    val wanted = stripIndexOf(strip, vm.anchor)
+                    if (wanted >= 0 && wanted != page && !pagerState.isScrollInProgress) return@collect
+                }
                 val anchor = anchorAt(strip, page) ?: return@collect
                 val finished = when (val item = strip.getOrNull(page)) {
                     is ReaderStripItem.Page ->

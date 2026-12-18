@@ -282,7 +282,7 @@ internal fun ReaderPageImage(
     }
     DisposableEffect(tall) {
         val source = tall
-        onDispose { source?.decoder?.recycle() }
+        onDispose { source?.recycle() }
     }
 
     // Without a known height, reserve most of a screen so the list does not jump when pages arrive.

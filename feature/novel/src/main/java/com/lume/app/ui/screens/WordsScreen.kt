@@ -106,6 +106,7 @@ fun WordsScreen(nav: NavHostController, sourceId: String, titleId: String, title
         contentWindowInsets = LumeInsets.scaffold,
         topBar = {
             TopAppBar(
+                windowInsets = LumeInsets.topBar,
                 title = {
                     Column {
                         Text(stringResource(R.string.words_title), color = AppColors.textPrimary)

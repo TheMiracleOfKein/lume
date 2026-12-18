@@ -670,7 +670,8 @@ class NovelReaderViewModel(
      * the long press still shows what it used to.
      */
     fun lookup(chapterId: String, block: Int, offset: Int?, onNoTerm: (String) -> Unit) {
-        val lc = loaded.firstOrNull { it.chapter.id == chapterId }
+        val lc = displayLoaded.firstOrNull { it.chapter.id == chapterId }
+            ?: loaded.firstOrNull { it.chapter.id == chapterId }
         val shown = lc?.blocks?.getOrNull(block)?.originalText()
         val original = lc?.original?.getOrNull(block)?.originalText()
         lookupJob?.cancel()
@@ -1169,9 +1170,19 @@ class NovelReaderViewModel(
     fun flush() {
         book.recorder.finish()
         if (!dirty) return
+        dirty = false
         val a = anchor
         val atEnd = atChapterEnd
-        app.appScope.launch { withContext(NonCancellable) { persist(a, atEnd) } }
+        savedState[KEY_CHAPTER] = a.chapterId
+        savedState[KEY_BLOCK] = a.block
+        savedState[KEY_FRACTION] = a.fraction
+        if (app.prefs.incognito.value || readAloudKeepsProgress()) return
+        val lc = loaded.firstOrNull { it.chapter.id == a.chapterId } ?: return
+        app.appScope.launch {
+            withContext(NonCancellable) {
+                book.saveProgress(a, lc, completed = atEnd)
+            }
+        }
     }
 
     private suspend fun persist(a: NovelAnchor, atEnd: Boolean = atChapterEnd) {

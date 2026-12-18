@@ -22,7 +22,60 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
         /** Target size of a part when the file has no chapter headings. */
         const val PART_SIZE = 20_000
 
-        fun open(file: File): TxtBook = parse(decode(file.readBytes()), file.nameWithoutExtension)
+        fun open(file: File): TxtBook {
+            val size = file.length()
+            if (size <= STREAM_THRESHOLD_BYTES) {
+                return parse(decode(file.readBytes()), file.nameWithoutExtension)
+            }
+            val (charset, bomBytes) = detectCharset(file)
+            val lines = ArrayList<String>()
+            var charsRead = 0L
+            file.inputStream().buffered().use { stream ->
+                if (bomBytes > 0) stream.skip(bomBytes.toLong())
+                stream.bufferedReader(charset).useLines { seq ->
+                    for (line in seq) {
+                        lines += line
+                        charsRead += line.length + 1
+                        if (charsRead >= MAX_CHARS) break
+                    }
+                }
+            }
+            return parseLines(lines, file.nameWithoutExtension)
+        }
+
+        private const val STREAM_THRESHOLD_BYTES = 2L * 1024 * 1024
+        private const val SAMPLE_BYTES = 64 * 1024
+        private const val MAX_CHARS = 16L * 1024 * 1024
+
+        private fun detectCharset(file: File): Pair<Charset, Int> {
+            val sample = ByteArray(SAMPLE_BYTES)
+            val read = file.inputStream().use { it.read(sample) }.coerceAtLeast(0)
+            val bytes = if (read == sample.size) sample else sample.copyOf(read)
+            if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
+                return Charsets.UTF_8 to 3
+            }
+            if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+                return Charsets.UTF_16LE to 2
+            }
+            if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+                return Charsets.UTF_16BE to 2
+            }
+            if (strictPrefix(bytes, Charsets.UTF_8)) return Charsets.UTF_8 to 0
+            val cp1251 = Charset.forName("windows-1251")
+            strict(bytes, cp1251)?.let { cyrillic ->
+                val letters = cyrillic.count { it.isLetter() }
+                if (letters > 0 && cyrillic.count { it in 'Ѐ'..'ӿ' } * 2 >= letters) return cp1251 to 0
+            }
+            return Charsets.ISO_8859_1 to 0
+        }
+
+        /** Checks UTF-8 validity ignoring up to 3 trailing bytes that may be a split multi-byte char. */
+        private fun strictPrefix(bytes: ByteArray, charset: Charset): Boolean {
+            for (trim in 0..minOf(3, bytes.size)) {
+                if (strict(bytes.copyOf(bytes.size - trim), charset) != null) return true
+            }
+            return false
+        }
 
         /** UTF-8 (with or without a BOM), UTF-16 with a BOM, else windows-1251 for Cyrillic text, else ISO-8859-1. */
         fun decode(bytes: ByteArray): String {
@@ -53,8 +106,10 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
             null
         }
 
-        fun parse(text: String, fallbackTitle: String): TxtBook {
-            val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        fun parse(text: String, fallbackTitle: String): TxtBook =
+            parseLines(text.replace("\r\n", "\n").replace('\r', '\n').split('\n'), fallbackTitle)
+
+        private fun parseLines(lines: List<String>, fallbackTitle: String): TxtBook {
             val headings = lines.indices.filter { isHeading(lines[it]) }
             // Paragraphs follow blank lines, or single newlines when the file has no blank lines.
             val blankSeparated = lines.any { it.isBlank() }

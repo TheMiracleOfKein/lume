@@ -1,6 +1,7 @@
 package com.lume.app.data.local.pdf
 
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
@@ -91,7 +92,7 @@ object PdfRendererPool {
         withRenderer(path) { renderer ->
             renderer.openPage(index).use { page ->
                 val (width, height) = fitSize(page.width, page.height, maxWidth)
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val bitmap = createBitmap(width, height)
                 Canvas(bitmap).drawColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 bitmap

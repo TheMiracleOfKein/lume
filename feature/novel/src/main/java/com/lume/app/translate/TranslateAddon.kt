@@ -1,5 +1,6 @@
 package com.lume.app.translate
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -50,6 +51,7 @@ sealed interface PackDownload {
  * and translate. One per process, like [com.lume.app.readaloud.ReadAloud]; Lume itself never
  * contacts Mozilla, the add-on does.
  */
+@SuppressLint("StaticFieldLeak")
 object TranslateAddon {
     private val _state = MutableStateFlow<AddonState>(AddonState.Unknown)
     val state: StateFlow<AddonState> = _state.asStateFlow()
@@ -59,6 +61,8 @@ object TranslateAddon {
     private val bindLock = Mutex()
     private var service: ILumeTranslator? = null
     private var connection: ServiceConnection? = null
+    private val activeTranslates = java.util.Collections.synchronizedSet(HashSet<CompletableDeferred<List<String>>>())
+    private val activeDownloads = java.util.Collections.synchronizedSet(HashSet<(Throwable) -> Unit>())
 
     /** Installs or updates the add-on from its newest own release (`translate-v*`). */
     fun updater(app: AppContainer): AppUpdater {
@@ -110,6 +114,8 @@ object TranslateAddon {
     /** Downloads a language pack inside the add-on. Cancel by cancelling the collector. */
     fun download(context: Context, pair: ModelPair): Flow<PackDownload> = callbackFlow {
         val s = bound(context)
+        val onDied: (Throwable) -> Unit = { err -> close(err) }
+        activeDownloads += onDied
         s.download(
             pair.id,
             object : IDownloadCallback.Stub() {
@@ -128,6 +134,7 @@ object TranslateAddon {
             },
         )
         awaitClose {
+            activeDownloads -= onDied
             runCatching { s.cancelDownload(pair.id) }
         }
     }
@@ -141,27 +148,40 @@ object TranslateAddon {
         val out = ArrayList<String>(html.size)
         for (batch in batches(html, TranslateContract.MAX_BATCH_CHARS)) {
             val result = CompletableDeferred<List<String>>()
-            s.translate(
-                pair.id,
-                batch.toTypedArray(),
-                object : ITranslateCallback.Stub() {
-                    override fun onResult(html: Array<out String>?) {
-                        result.complete(html?.toList().orEmpty())
-                    }
+            activeTranslates += result
+            val translated = try {
+                s.translate(
+                    pair.id,
+                    batch.toTypedArray(),
+                    object : ITranslateCallback.Stub() {
+                        override fun onResult(html: Array<out String>?) {
+                            result.complete(html?.toList().orEmpty())
+                        }
 
-                    override fun onError(message: String?) {
-                        result.completeExceptionally(IOException(message ?: "Translation failed"))
-                    }
-                },
-            )
-            val translated = result.await()
+                        override fun onError(message: String?) {
+                            result.completeExceptionally(IOException(message ?: "Translation failed"))
+                        }
+                    },
+                )
+                withTimeout(TRANSLATE_TIMEOUT_MS) { result.await() }
+            } finally {
+                activeTranslates -= result
+            }
             if (translated.size != batch.size) throw IOException("The add-on answered ${translated.size} of ${batch.size} paragraphs")
             out += translated
         }
         return out
     }
 
+    private fun failActiveCalls(cause: Throwable) {
+        val translates = synchronized(activeTranslates) { activeTranslates.toList().also { activeTranslates.clear() } }
+        translates.forEach { it.completeExceptionally(cause) }
+        val downloads = synchronized(activeDownloads) { activeDownloads.toList().also { activeDownloads.clear() } }
+        downloads.forEach { it(cause) }
+    }
+
     private suspend fun bound(context: Context): ILumeTranslator = bindLock.withLock {
+        this.context = context.applicationContext
         service?.takeIf { it.asBinder().isBinderAlive }?.let { return it }
         unbindLocked()
         val ready = CompletableDeferred<ILumeTranslator>()
@@ -174,11 +194,16 @@ object TranslateAddon {
 
             override fun onServiceDisconnected(name: ComponentName?) {
                 service = null
+                val err = IOException("The translation add-on stopped")
+                ready.completeExceptionally(err)
+                failActiveCalls(err)
             }
 
             override fun onBindingDied(name: ComponentName?) {
                 service = null
-                ready.completeExceptionally(IOException("The translation add-on stopped"))
+                val err = IOException("The translation add-on stopped")
+                ready.completeExceptionally(err)
+                failActiveCalls(err)
             }
 
             override fun onNullBinding(name: ComponentName?) {
@@ -193,7 +218,12 @@ object TranslateAddon {
             throw IOException("The translation add-on isn't installed")
         }
         connection = conn
-        withTimeout(BIND_TIMEOUT_MS) { ready.await() }
+        try {
+            withTimeout(BIND_TIMEOUT_MS) { ready.await() }
+        } catch (t: Throwable) {
+            unbindLocked()
+            throw t
+        }
     }
 
     /** Lets the add-on's process go (the reader closed). */
@@ -206,6 +236,7 @@ object TranslateAddon {
     }
 
     private const val BIND_TIMEOUT_MS = 10_000L
+    private const val TRANSLATE_TIMEOUT_MS = 60_000L
 }
 
 /** Splits [items] into runs whose total length stays under [maxChars]; a longer item goes alone. */

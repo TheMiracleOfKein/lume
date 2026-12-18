@@ -659,8 +659,21 @@ class ReaderViewModel(
     fun flush() {
         recorder.finish()
         if (!dirty) return
+        dirty = false
         val a = anchor
-        app.appScope.launch { withContext(NonCancellable) { persist(a) } }
+        savedState[KEY_CHAPTER] = a.chapterId
+        savedState[KEY_PAGE] = a.pageIndex
+        savedState[KEY_OFFSET] = a.pageOffset
+        if (recorder.incognito) return
+        val lc = loaded.firstOrNull { chapterIdsMatch(it.chapter.id, a.chapterId) } ?: return
+        val count = lc.pages.size
+        val atEnd = isAtChapterEnd(a, count)
+        val aspectsJson = aspectsFor(a.chapterId, count)
+        app.appScope.launch {
+            withContext(NonCancellable) {
+                persistSnapshot(a, lc, count, atEnd, aspectsJson)
+            }
+        }
     }
 
     private suspend fun persist(a: ReaderAnchor) {
@@ -673,7 +686,17 @@ class ReaderViewModel(
         val lc = loaded.firstOrNull { chapterIdsMatch(it.chapter.id, a.chapterId) } ?: return
         val count = lc.pages.size
         val atEnd = isAtChapterEnd(a, count)
-        writeChapterProgress(a, count, completed = atEnd)
+        persistSnapshot(a, lc, count, atEnd, aspectsFor(a.chapterId, count))
+    }
+
+    private suspend fun persistSnapshot(
+        a: ReaderAnchor,
+        lc: LoadedChapter,
+        count: Int,
+        atEnd: Boolean,
+        aspectsJson: String,
+    ) {
+        recorder.saveChapterProgress(a.chapterId, a.pageIndex, a.pageOffset, count, atEnd, aspectsJson)
         reportToServer(lc.chapter, a.pageIndex, atEnd)
         recorder.saveHistory(
             chapter = lc.chapter,

@@ -65,7 +65,13 @@ class EpubBook private constructor(
                 dir.mkdirs()
                 val ext = cover.substringAfterLast('.', "jpg").lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "jpg" }
                 val target = File(dir, "cover.$ext")
-                zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+                val partial = File(dir, "cover.$ext.part")
+                try {
+                    zip.getInputStream(entry).use { input -> partial.outputStream().use { input.copyTo(it) } }
+                    if (!partial.renameTo(target)) return@use null
+                } finally {
+                    if (partial.exists()) partial.delete()
+                }
                 target
             }
         }.getOrNull()
