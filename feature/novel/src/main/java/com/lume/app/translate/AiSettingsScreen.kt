@@ -340,6 +340,7 @@ private fun UsageLines(usage: Map<String, UsageTotals>) {
     }
     val names = listOf(
         AiFeature.Translation to R.string.ai_usage_translation,
+        AiFeature.Polish to R.string.ai_usage_polish,
         AiFeature.Recap to R.string.ai_usage_recap,
         AiFeature.Notes to R.string.ai_usage_notes,
         AiFeature.Summary to R.string.ai_usage_summary,

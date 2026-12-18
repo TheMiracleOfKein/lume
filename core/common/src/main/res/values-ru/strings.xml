@@ -1699,6 +1699,7 @@
     <string name="ai_usage_none">В этом месяце запросов к ИИ ещё не было.</string>
     <string name="ai_usage_hint">Считается на этом телефоне по ответам сервисов. OpenRouter сообщает и стоимость каждого запроса; другие сервисы показывают её на своих сайтах.</string>
     <string name="ai_usage_translation">Перевод</string>
+    <string name="ai_usage_polish">Исправление перевода</string>
     <string name="ai_usage_recap">Пересказ и сводки глав</string>
     <string name="ai_usage_notes">Заметки о сюжете</string>
     <string name="ai_usage_summary">Описания в кодексе</string>
@@ -1968,12 +1969,15 @@
     <string name="chapter_indexed_badge">Инд</string>
     <string name="cd_ai_menu">Действия ИИ</string>
     <string name="chapters_ai_translate_selected">Перевести ИИ выбранные</string>
+    <string name="chapters_ai_polish_selected">Исправить перевод выбранных (ИИ)</string>
     <string name="chapters_ai_index_selected">Индексировать ИИ выбранные</string>
     <string name="chapters_delete_selected_ai">Удалить ИИ-переводы</string>
     <string name="chapters_ai_translate_downloaded">Перевести ИИ скачанные (%1$d)</string>
+    <string name="chapters_ai_polish_downloaded">Исправить перевод скачанных (%1$d)</string>
     <string name="chapters_ai_index_downloaded">Индексировать ИИ скачанные (%1$d)</string>
     <string name="chapters_delete_ai_translations">Удалить все ИИ-переводы</string>
     <string name="chapters_ai_translating_progress">ИИ-перевод: %1$d из %2$d</string>
+    <string name="chapters_ai_polishing_progress">Исправление перевода: %1$d из %2$d</string>
     <string name="chapters_ai_indexing_progress">ИИ-индексация: %1$d из %2$d</string>
     <string name="dialog_delete_ai_title">Удалить ИИ-переводы?</string>
     <string name="dialog_delete_ai_text">Удалить сохранённые ИИ-переводы для глав (%1$d)? Оригинальные главы останутся на месте.</string>
@@ -2000,4 +2004,13 @@
     <string name="library_more_actions_title">Действия с выбранным</string>
     <string name="reader_mode_unavailable_title">Ридер недоступен</string>
     <string name="reader_mode_unavailable_message">Эта сборка не содержит ридер для данного формата.</string>
+
+    <!-- Исправление перевода нейросетью -->
+    <string name="polish_switch">Исправить перевод (ИИ)</string>
+    <string name="polish_switch_hint">Редактирует неровный или машинный перевод на том же языке: исправляет окончания, местоимения, грамматику и речевые обороты. Долгое нажатие на абзац показывает оригинал.</string>
+    <string name="polish_again">Исправить эту главу заново</string>
+    <string name="polish_progress">Исправление: %1$d из %2$d абзацев</string>
+    <string name="polish_status_failed">Исправление не удалось · нажмите для подробностей</string>
+    <string name="polish_stop">Остановить исправление</string>
+    <string name="polish_failed_with">Исправление через %1$s не удалось</string>
 </resources>

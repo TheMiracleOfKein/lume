@@ -265,6 +265,7 @@ data class LlmModel(val id: String, val name: String, val promptPrice: Double?, 
 /** What a request is for; usage is totalled per feature. */
 enum class AiFeature(val id: String) {
     Translation("translation"),
+    Polish("polish"),
     Notes("notes"),
     Recap("recap"),
     Summary("summary"),

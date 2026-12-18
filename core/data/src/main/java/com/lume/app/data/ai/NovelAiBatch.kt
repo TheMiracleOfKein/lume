@@ -4,7 +4,7 @@ import com.lume.app.domain.Chapter
 import kotlinx.coroutines.flow.StateFlow
 
 /** Phase of a background bulk AI job over novel chapters. */
-enum class NovelAiBatchPhase { Translating, Indexing }
+enum class NovelAiBatchPhase { Translating, Polishing, Indexing }
 
 /** Live progress of a bulk AI translate/index job for one title. */
 data class NovelAiBatchState(
@@ -39,6 +39,18 @@ interface NovelAiBatchController {
      * is enabled, also indexes any of those chapters that have no digest yet.
      */
     fun translateChapters(
+        sourceId: String,
+        titleId: String,
+        chapters: List<Chapter>,
+        allChapters: List<Chapter>,
+    )
+
+    /**
+     * Polishes/fixes the existing translation of [chapters] in their own language with AI and
+     * saves each to `ai_translations`. When title AI indexing is enabled, also indexes any of
+     * those chapters that have no digest yet.
+     */
+    fun polishChapters(
         sourceId: String,
         titleId: String,
         chapters: List<Chapter>,

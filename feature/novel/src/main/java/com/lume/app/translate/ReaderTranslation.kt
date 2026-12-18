@@ -29,17 +29,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** How the current chapter's translation is going. */
+/** How the current chapter's translation or AI polish is going. */
 sealed interface TranslationProgress {
     data object Idle : TranslationProgress
 
     /** Sent, no answer yet (the first part of a chapter), since [since] (epoch ms). */
-    data class Waiting(val service: TranslationService, val since: Long) : TranslationProgress
+    data class Waiting(val service: TranslationService, val since: Long, val polish: Boolean = false) : TranslationProgress
 
-    data class Working(val done: Int, val total: Int, val service: TranslationService) : TranslationProgress
+    data class Working(val done: Int, val total: Int, val service: TranslationService, val polish: Boolean = false) : TranslationProgress
 
     /** [fixInSettings]: the key, the account or the model is the problem, so the settings can fix it. */
-    data class Failed(val message: String, val service: TranslationService?, val fixInSettings: Boolean) : TranslationProgress
+    data class Failed(val message: String, val service: TranslationService?, val fixInSettings: Boolean, val polish: Boolean = false) : TranslationProgress
 }
 
 /** Who translates: the engine and, for AI, the service and model; shown with the progress. */
@@ -70,22 +70,36 @@ class ReaderTranslation(
     private var rollingPrevious: List<String> = emptyList()
     private var titlePrefs = TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
     private var prioritizedGlossary: List<GlossaryTermEntity> = emptyList()
+    private var codexCharacterContext: List<String> = emptyList()
 
-    /** The title's language (from its source); local books count as English. */
-    val sourceLanguage: String? = app.sources.sourceById(sourceId)?.manifest?.language
-        ?.let { if (it == "local") "en" else it }
+    private val manifestLanguage: String? = app.sources.sourceById(sourceId)?.manifest?.language
+    private val needsLanguageDetection: Boolean = manifestLanguage == null || manifestLanguage == "local"
+    private var detectedLanguage by mutableStateOf<String?>(null)
 
-    /** Languages this title can be read in (Russian for English titles, English for Russian ones). */
-    val targets: List<String> = when (sourceLanguage) {
-        "en" -> listOf("ru")
-        "ru" -> listOf("en")
-        null -> emptyList()
-        else -> listOf("ru", "en")
-    }
+    /** The title's language (from its source, or detected from the loaded text for local books). */
+    val sourceLanguage: String?
+        get() = if (needsLanguageDetection) detectedLanguage ?: "en" else manifestLanguage
 
-    /** The language chosen for this title, or null when it reads in the original. */
+    /** Languages this title can be translated into (excluding its own language). */
+    val targets: List<String>
+        get() = when (sourceLanguage) {
+            "en" -> listOf("ru")
+            "ru" -> listOf("en")
+            null -> emptyList()
+            else -> listOf("ru", "en")
+        }
+
+    /** The language chosen for this title, or null when it reads in the original. Same as [sourceLanguage] for AI polish. */
     var target by mutableStateOf<String?>(null)
         private set
+
+    /** True when the reader is polishing/fixing the chapter text in its original language with AI. */
+    val isPolish: Boolean
+        get() = target != null && target.equals(sourceLanguage, ignoreCase = true)
+
+    /** True when the active mode runs through an LLM (AI polishing or AI translation). */
+    val usesLlm: Boolean
+        get() = isPolish || engine == TranslationEngine.Llm
 
     /** The app's translation engine; null until the user picks one. */
     val engine: TranslationEngine? get() = TranslationEngine.fromId(app.prefs.translationEngine.value)
@@ -155,37 +169,64 @@ class ReaderTranslation(
         TranslationEngine.Llm -> if (llmConfig(app) == null) TranslationBlocker.NoLlmSetup else null
     }
 
-    /** Who translates now, for the progress line; null when nothing can. */
-    fun service(): TranslationService? = when (val e = engine) {
-        null -> null
-        TranslationEngine.Llm -> llmConfig(app)?.let { c ->
-            TranslationService(e, c.preset.label.ifEmpty { c.baseUrl.substringAfter("://").substringBefore('/') }, c.model)
+    /** What stops AI text polishing from running right now, or null when an AI service is ready. */
+    fun polishBlocker(): TranslationBlocker? =
+        if (llmConfig(app) == null) TranslationBlocker.NoLlmSetup else null
+
+    /** Who translates or polishes now, for the progress line; null when nothing can. */
+    fun service(): TranslationService? = when {
+        isPolish -> llmConfig(app)?.let { c ->
+            TranslationService(TranslationEngine.Llm, c.preset.label.ifEmpty { c.baseUrl.substringAfter("://").substringBefore('/') }, c.model)
         }
-        else -> TranslationService(e)
+        else -> when (val e = engine) {
+            null -> null
+            TranslationEngine.Llm -> llmConfig(app)?.let { c ->
+                TranslationService(e, c.preset.label.ifEmpty { c.baseUrl.substringAfter("://").substringBefore('/') }, c.model)
+            }
+            else -> TranslationService(e)
+        }
     }
 
     private fun route(): TranslationRoute? {
         val from = sourceLanguage ?: return null
         val to = target ?: return null
-        val provider = when (engine) {
-            TranslationEngine.Offline -> offlinePair(to)?.takeIf { TranslateAddon.isReady(it) }?.let { AddonProvider(app.app, it) }
-            TranslationEngine.Google -> GoogleProvider(app.http.okHttp)
-            TranslationEngine.DeepL -> app.prefs.deeplKey.value?.takeIf { it.isNotBlank() }?.let { DeepLProvider(app.http.okHttp, it) }
-            TranslationEngine.Llm -> llmConfig(app)?.let { config ->
-                val extract = !app.prefs.incognito.value && titlePrefs.aiGlossaryAuto
+        val polish = from.equals(to, ignoreCase = true)
+        val provider = if (polish) {
+            llmConfig(app)?.let { config ->
                 val sortedGlossary = prioritizedGlossary.ifEmpty { glossary }
                 LlmProvider(
-                    AiServices.client(app, config),
-                    sortedGlossary,
-                    knownSources,
-                    style,
-                    extractTerms = extract,
+                    client = AiServices.client(app, config),
+                    glossary = sortedGlossary,
+                    knownSources = knownSources,
+                    style = style,
+                    extractTerms = false,
                     initialPrevious = rollingPrevious,
                     chunkParagraphs = app.prefs.llmChunkParagraphs.value,
-                    onTerms = ::saveSuggestions,
+                    mode = LlmTaskMode.Polish,
+                    codexCharacters = codexCharacterContext,
                 )
             }
-            null -> null
+        } else {
+            when (engine) {
+                TranslationEngine.Offline -> offlinePair(to)?.takeIf { TranslateAddon.isReady(it) }?.let { AddonProvider(app.app, it) }
+                TranslationEngine.Google -> GoogleProvider(app.http.okHttp)
+                TranslationEngine.DeepL -> app.prefs.deeplKey.value?.takeIf { it.isNotBlank() }?.let { DeepLProvider(app.http.okHttp, it) }
+                TranslationEngine.Llm -> llmConfig(app)?.let { config ->
+                    val extract = !app.prefs.incognito.value && titlePrefs.aiGlossaryAuto
+                    val sortedGlossary = prioritizedGlossary.ifEmpty { glossary }
+                    LlmProvider(
+                        AiServices.client(app, config),
+                        sortedGlossary,
+                        knownSources,
+                        style,
+                        extractTerms = extract,
+                        initialPrevious = rollingPrevious,
+                        chunkParagraphs = app.prefs.llmChunkParagraphs.value,
+                        onTerms = ::saveSuggestions,
+                    )
+                }
+                null -> null
+            }
         } ?: return null
         return TranslationRoute(provider, from, to)
     }
@@ -197,8 +238,10 @@ class ReaderTranslation(
      * are left out: one word isn't worth a paid request.
      */
     suspend fun translateWord(text: String, shownTranslated: Boolean): String? {
+        if (isPolish) return null
         val original = sourceLanguage ?: return null
         val other = target ?: targets.firstOrNull() ?: return null
+        if (original.equals(other, ignoreCase = true)) return null
         val (from, to) = if (shownTranslated) other to original else original to other
         val provider = when (engine) {
             TranslationEngine.Offline -> AddonProvider.pairFor(from, to)?.takeIf { TranslateAddon.isReady(it) }?.let { AddonProvider(app.app, it) }
@@ -225,10 +268,11 @@ class ReaderTranslation(
         )
     }
 
-    /** Refreshes [prioritizedGlossary] so core high-importance & confirmed entries sit first in the cached system prompt. */
+    /** Refreshes [prioritizedGlossary] and [codexCharacterContext] for the cached system prompt. */
     private suspend fun refreshPrioritizedGlossary(list: List<GlossaryTermEntity>) {
-        val scores = runCatching { dao.codexOnce(sourceId, titleId) }.getOrNull().orEmpty()
-            .associate { nameKey(it.entry.name) to it.entry.importanceScore }
+        val codex = runCatching { dao.codexOnce(sourceId, titleId) }.getOrNull().orEmpty()
+        codexCharacterContext = codexCharacterLines(codex)
+        val scores = codex.associate { nameKey(it.entry.name) to it.entry.importanceScore }
         prioritizedGlossary = list.sortedWith(
             compareByDescending<GlossaryTermEntity> { it.status == GLOSSARY_CONFIRMED }
                 .thenByDescending { scores[nameKey(it.source)] ?: 0.0 }
@@ -263,8 +307,10 @@ class ReaderTranslation(
             runCatching { tidyGlossary(dao, sourceId, titleId) }
             knownSources = dao.glossarySources(sourceId, titleId)
             val resume = TranslationSession.resume(sourceId, titleId, System.currentTimeMillis())
-            if (resume != null && resume in targets && target == null) {
-                if (engine == TranslationEngine.Offline) TranslateAddon.refresh(app.app)
+            val canResume = resume != null && (resume in targets || resume.equals(sourceLanguage, ignoreCase = true) || needsLanguageDetection)
+            if (canResume && target == null) {
+                val resumeIsPolish = resume!!.equals(sourceLanguage, ignoreCase = true)
+                if (!resumeIsPolish && engine == TranslationEngine.Offline) TranslateAddon.refresh(app.app)
                 target = resume
                 translateAll()
             }
@@ -285,17 +331,17 @@ class ReaderTranslation(
             }
         }
         // Another engine (or DeepL key, AI service or model) picked while reading: translate again with it.
-        scope.launch { app.prefs.translationEngine.drop(1).collect { if (target != null) retranslate() } }
+        scope.launch { app.prefs.translationEngine.drop(1).collect { if (target != null && !isPolish) retranslate() } }
         scope.launch {
             combine(app.prefs.llmPreset, app.prefs.llmBaseUrl, app.prefs.llmModels, app.prefs.llmKeys, app.prefs.aiChecks) { _, _, _, _, _ ->
                 llmConfig(app)
             }
                 .distinctUntilChanged().drop(1)
-                .collect { if (target != null && engine == TranslationEngine.Llm) retranslate() }
+                .collect { if (target != null && usesLlm) retranslate() }
         }
         scope.launch {
             app.prefs.deeplKey.drop(1).distinctUntilChanged()
-                .collect { if (target != null && engine == TranslationEngine.DeepL) retranslate() }
+                .collect { if (target != null && !isPolish && engine == TranslationEngine.DeepL) retranslate() }
         }
     }
 
@@ -324,8 +370,15 @@ class ReaderTranslation(
         shownSavedLangByChapter.clear()
         shownSavedLang = null
         target = to
-        save(to, enableAiIfLlm = engine == TranslationEngine.Llm)
+        val willUseLlm = to.equals(sourceLanguage, ignoreCase = true) || engine == TranslationEngine.Llm
+        save(to, enableAiIfLlm = willUseLlm)
         retranslate()
+    }
+
+    /** Turns AI text polishing on for the title's current language (always uses the active AI service). */
+    fun enablePolish() {
+        val lang = sourceLanguage ?: "en"
+        enable(lang)
     }
 
     /** Back to the original text. */
@@ -363,7 +416,7 @@ class ReaderTranslation(
         scope.launch { app.prefs.setLlmModel(preset.id, model) }
     }
 
-    /** Saves the title's style note for AI translation; chapters are translated again with it. */
+    /** Saves the title's style note for AI translation or polishing; chapters are processed again with it. */
     fun setStyleNote(text: String) {
         val clean = text.trim().ifEmpty { null }
         if (clean == style) return
@@ -371,7 +424,7 @@ class ReaderTranslation(
         scope.launch {
             val row = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
             dao.upsertTitlePrefs(row.copy(translateStyle = clean))
-            if (target != null && engine == TranslationEngine.Llm) retranslate()
+            if (target != null && usesLlm) retranslate()
         }
     }
 
@@ -406,13 +459,16 @@ class ReaderTranslation(
         }
     }
 
-    /** A chapter joined the list (first load, next chapter): translate it if translation is on and allowed, or apply its saved AI translation. */
+    /** A chapter joined the list (first load, next chapter): translate or polish it if on and allowed, or apply its saved AI version. */
     fun onChapterLoaded(lc: LoadedNovelChapter) {
+        if (needsLanguageDetection && detectedLanguage == null) {
+            detectChapterLanguage(lc.original ?: lc.blocks)?.let { detectedLanguage = it }
+        }
         if (target == null) {
             if (!userDisabledInSession) applySavedAiIfPresent(lc)
             return
         }
-        if (engine == TranslationEngine.Llm && lc.chapter.id != currentChapterId && !titlePrefs.aiPretranslateNext) {
+        if (usesLlm && lc.chapter.id != currentChapterId && !titlePrefs.aiPretranslateNext) {
             applySavedAiIfPresent(lc)
             return
         }
@@ -457,8 +513,8 @@ class ReaderTranslation(
     private fun translateAll() {
         val list = loaded()
         val current = list.indexOfFirst { it.chapter.id == currentChapterId }.coerceAtLeast(0)
-        // Only translate the current chapter immediately when using LLM without pretranslate-next.
-        val targetsList = if (engine == TranslationEngine.Llm && !titlePrefs.aiPretranslateNext) {
+        // Only process the current chapter immediately when using LLM without pretranslate-next.
+        val targetsList = if (usesLlm && !titlePrefs.aiPretranslateNext) {
             listOfNotNull(list.getOrNull(current))
         } else {
             list.drop(current) + list.take(current)
@@ -482,14 +538,18 @@ class ReaderTranslation(
             if (id == currentChapterId) progress = TranslationProgress.Idle
             return
         }
+        val polish = route.from.equals(route.to, ignoreCase = true)
         val original = lc.original ?: lc.blocks
         val glossaryNow = entries
         val service = service()
         jobs[id] = scope.launch {
-            // Persistently saved AI translation shows at once without touching the network or model check.
+            // Persistently saved AI translation/polish shows at once without touching the network or model check.
             if (route.provider is LlmProvider) {
                 val saved = app.aiTranslations.load(sourceId, titleId, id)
-                if (saved != null && saved.meta.toLang == route.to) {
+                if (saved != null &&
+                    saved.meta.fromLang.equals(route.from, ignoreCase = true) &&
+                    saved.meta.toLang.equals(route.to, ignoreCase = true)
+                ) {
                     val rendered = translator.renderSaved(original, saved.blocksJson)
                     if (rendered != null) {
                         replace(id, rendered, original, saved.meta.translatedTitle)
@@ -505,14 +565,18 @@ class ReaderTranslation(
                 if (id == currentChapterId) progress = TranslationProgress.Idle
                 return@launch
             }
-            if (id == currentChapterId && service != null) progress = TranslationProgress.Waiting(service, System.currentTimeMillis())
+            if (id == currentChapterId && service != null) {
+                progress = TranslationProgress.Waiting(service, System.currentTimeMillis(), polish = polish)
+            }
             queue.withLock {
                 try {
                     val start = if (id == currentChapterId) anchorBlock() else 0
                     val result = translator.translateWithRaw(original, route, glossaryNow, start) { partial, done, total ->
                         val currentTitle = loaded().firstOrNull { it.chapter.id == id }?.translatedTitle ?: lc.translatedTitle
                         replace(id, partial, original, currentTitle)
-                        if (id == currentChapterId && service != null) progress = TranslationProgress.Working(done, total, service)
+                        if (id == currentChapterId && service != null) {
+                            progress = TranslationProgress.Working(done, total, service, polish = polish)
+                        }
                     }
                     val translatedTitle = runCatching { translator.translateTitle(lc.chapter.title, route) }
                         .onFailure { if (it is CancellationException) throw it }
@@ -541,7 +605,12 @@ class ReaderTranslation(
                     throw e
                 } catch (e: Exception) {
                     if (id == currentChapterId) {
-                        progress = TranslationProgress.Failed(e.message ?: e.toString(), service, (e as? ServiceHttpException)?.needsSettings == true)
+                        progress = TranslationProgress.Failed(
+                            e.message ?: e.toString(),
+                            service,
+                            (e as? ServiceHttpException)?.needsSettings == true,
+                            polish = polish,
+                        )
                     }
                 }
             }

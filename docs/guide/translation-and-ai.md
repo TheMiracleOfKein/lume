@@ -7,6 +7,7 @@ These features are for novels (Ranobe mode). All of them are optional, and nothi
 | Translation with **Google** | Nothing | Chapter text, to Google |
 | Translation with **DeepL** | Your DeepL API key (free plan) | Chapter text, to DeepL |
 | Translation with **AI** | An AI service with your key, or your own server | Chapter text, glossary and style note, to that service |
+| **Fix translation (AI)** | An AI service with your key, or your own server | Chapter text, glossary, style note and known codex characters, to that service |
 | Translation **on the phone** | The Lume Translate add-on and a language pack | Nothing |
 | **AI story notes**, recap and codex summaries | An AI service with your key | Text of chapters you have read, up to your spot |
 
@@ -46,6 +47,15 @@ English titles (Royal Road, Scribble Hub, NovelFull, NOVGO, English books you im
 - **Translate this chapter again** (AI only) asks the model again for the chapter you're reading, for example after accepting or editing names.
 - Read aloud reads the translated text, with a Russian voice when the engine has one.
 - Machine translation makes mistakes, mostly with genders and slang. The original is a long press away.
+
+## Fixing rough or machine translations (AI)
+
+For titles that are already in your language (from RanobeLib, imported EPUB/TXT files, or any other novel source) but suffer from rough machine translation, broken word endings, confused pronouns or awkward phrasing, open the translate sheet in the reader and turn on **Fix translation (AI)**:
+
+- It always uses your configured AI service (without changing your engine for foreign-language translation) and edits chapters in their original language while preserving every plot detail, paragraph break and inline formatting.
+- It uses the title's **Glossary** (for consistent term/name replacements), **Style note**, rolling context from previous paragraphs, and known **Codex** characters (to keep genders and names consistent).
+- Cleaned chapters are saved locally alongside AI translations, work with **Read aloud**, and can also be processed in bulk from the title's chapter list (**AI actions → AI fix downloaded** or via chapter selection).
+- Long-press any paragraph to inspect the original unedited text.
 
 ## "Previously…", AI chapter indexing and the codex
 

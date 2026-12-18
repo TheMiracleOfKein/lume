@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
@@ -562,6 +563,15 @@ fun ChaptersScreen(
                 ActionSheetDivider()
             }
             ActionSheetRow(
+                icon = Icons.Outlined.AutoFixHigh,
+                label = stringResource(R.string.chapters_ai_polish_downloaded, downloadedIds.size),
+                enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
+                onClick = {
+                    aiSheetOpen = false
+                    vm.aiPolishDownloaded()
+                },
+            )
+            ActionSheetRow(
                 icon = Icons.Outlined.Translate,
                 label = stringResource(R.string.chapters_ai_translate_downloaded, downloadedIds.size),
                 enabled = downloadedIds.isNotEmpty() && aiBatchState == null,
@@ -652,9 +662,17 @@ fun ChaptersScreen(
             onDismissRequest = { selectionAiSheetOpen = false },
         ) {
             ActionSheetRow(
+                icon = Icons.Outlined.AutoFixHigh,
+                label = stringResource(R.string.chapters_ai_polish_selected),
+                accent = true,
+                onClick = {
+                    selectionAiSheetOpen = false
+                    vm.aiPolishSelected()
+                },
+            )
+            ActionSheetRow(
                 icon = Icons.Outlined.Translate,
                 label = stringResource(R.string.chapters_ai_translate_selected),
-                accent = true,
                 onClick = {
                     selectionAiSheetOpen = false
                     vm.aiTranslateSelected()
@@ -1069,8 +1087,11 @@ private fun AiBatchBanner(
                     Text(err, color = AppColors.danger, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 } else {
                     val phaseLabel = stringResource(
-                        if (state.phase == NovelAiBatchPhase.Translating) R.string.chapters_ai_translating_progress
-                        else R.string.chapters_ai_indexing_progress,
+                        when (state.phase) {
+                            NovelAiBatchPhase.Translating -> R.string.chapters_ai_translating_progress
+                            NovelAiBatchPhase.Polishing -> R.string.chapters_ai_polishing_progress
+                            NovelAiBatchPhase.Indexing -> R.string.chapters_ai_indexing_progress
+                        },
                         state.done,
                         state.total,
                     )

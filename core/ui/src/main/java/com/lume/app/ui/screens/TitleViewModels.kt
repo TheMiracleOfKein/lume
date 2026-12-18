@@ -948,6 +948,12 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
         app.novelAiBatch?.translateChapters(sourceId, titleId, picked, chapters)
     }
 
+    fun aiPolishSelected() {
+        val ids = takeSelection().toSet()
+        val picked = chapters.filter { it.id in ids }
+        app.novelAiBatch?.polishChapters(sourceId, titleId, picked, chapters)
+    }
+
     fun aiIndexSelected() {
         val ids = takeSelection().toSet()
         val picked = chapters.filter { it.id in ids }
@@ -964,6 +970,12 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
         val downloaded = downloadedIds.value
         val picked = chapters.filter { it.id in downloaded }
         app.novelAiBatch?.translateChapters(sourceId, titleId, picked, chapters)
+    }
+
+    fun aiPolishDownloaded() {
+        val downloaded = downloadedIds.value
+        val picked = chapters.filter { it.id in downloaded }
+        app.novelAiBatch?.polishChapters(sourceId, titleId, picked, chapters)
     }
 
     fun aiIndexDownloaded() {

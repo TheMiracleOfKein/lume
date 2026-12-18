@@ -1,5 +1,6 @@
 package com.lume.app.translate
 
+import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.llm.AiFeature
 import com.lume.app.llm.LlmClient
@@ -23,15 +24,19 @@ import kotlinx.serialization.json.putJsonObject
 import org.jsoup.Jsoup
 import java.io.IOException
 
+/** Whether [LlmProvider] translates between languages or edits/polishes text in its current language. */
+enum class LlmTaskMode { Translate, Polish }
+
 /** A name or term the model rendered that the glossary doesn't have yet. */
 data class SuggestedTerm(val source: String, val target: String, val kind: String?)
 
 /**
- * Translates with a chat model through [client].
+ * Translates or polishes a chapter with a chat model through [client].
  *
  * Design goals:
- * - Prompt caching: static instructions, title [style], and the prioritized core [glossary] sit
- *   in the system prompt so repeated chunks & chapters reuse cached prefix tokens.
+ * - Prompt caching: static instructions, title [style], the prioritized core [glossary], and
+ *   (in [LlmTaskMode.Polish]) top [codexCharacters] sit in the system prompt so repeated chunks
+ *   & chapters reuse cached prefix tokens.
  * - Natural inflections: LLMs receive clean text (`<b>`/`<i>` only, no `<span data-g>` wrappers)
  *   and their grammatical inflections are preserved rather than overwritten.
  * - Low latency & cost: compact `[N]` block format instead of bloated JSON escaping, partial
@@ -46,10 +51,18 @@ class LlmProvider(
     private val extractTerms: Boolean = true,
     initialPrevious: List<String> = emptyList(),
     chunkParagraphs: Int = 0,
+    private val mode: LlmTaskMode = LlmTaskMode.Translate,
+    private val codexCharacters: List<String> = emptyList(),
     private val onTerms: suspend (List<SuggestedTerm>) -> Unit = {},
 ) : TranslationProvider {
-    // The style note shapes the whole text, so another note is another cache entry.
+    private val isPolish: Boolean = mode == LlmTaskMode.Polish
+    private val effectiveExtractTerms: Boolean = extractTerms && !isPolish
+    private val feature: AiFeature = if (isPolish) AiFeature.Polish else AiFeature.Translation
+    private val temperature: Double = if (isPolish) POLISH_TEMPERATURE else TRANSLATE_TEMPERATURE
+
+    // The style note and mode shape the whole text, so another note or mode is another cache entry.
     override val cacheId: String = "llm:${client.config.cacheId}:p$PROMPT_VERSION" +
+        (if (isPolish) ":polish" else "") +
         (style?.trim()?.takeIf { it.isNotEmpty() }?.let { ":s" + it.hashCode().toUInt().toString(16) } ?: "")
     override val glossaryInCacheKey: Boolean = false
     override val usesGlossaryMarks: Boolean = false
@@ -73,20 +86,27 @@ class LlmProvider(
     /** The service and model. */
     val model: String get() = client.config.cacheId
 
-    /** Last few translated paragraphs (plain text), for cross-chapter continuity. */
+    /** Last few translated or polished paragraphs (plain text), for cross-chapter continuity. */
     fun lastTranslated(): List<String> = previous.toList()
 
-    /** Translates a single chapter title string, reusing the cached system prompt prefix. */
+    private fun buildSystemPrompt(from: String, to: String, includeTerms: Boolean): String =
+        if (isPolish) {
+            polishSystemPrompt(to, style, coreGlossary, codexCharacters)
+        } else {
+            systemPrompt(from, to, style, coreGlossary, extractTerms = includeTerms)
+        }
+
+    /** Translates or polishes a single chapter title string, reusing the cached system prompt prefix. */
     suspend fun translateTitle(from: String, to: String, title: String): String? = lock.withLock {
         val clean = title.trim()
         if (clean.isEmpty()) return@withLock null
         val answer = client.chat(
-            systemPrompt(from, to, style, coreGlossary, extractTerms = false),
-            userPrompt(listOf(0 to clean), extraGlossaryFor(clean), previous.toList()),
+            buildSystemPrompt(from, to, includeTerms = false),
+            userPrompt(listOf(0 to clean), extraGlossaryFor(clean), previous.toList(), polish = isPolish),
             json = false,
-            temperature = 0.3,
+            temperature = temperature,
             maxTokens = 250,
-            feature = AiFeature.Translation,
+            feature = feature,
         )
         val parsed = parseLlmTranslation(answer.content)
         parsed.paragraphs[0]?.let(::plain)?.takeIf { it.isNotBlank() }
@@ -102,17 +122,17 @@ class LlmProvider(
     private fun extraGlossaryFor(plainText: String): List<SuggestedTerm> =
         terms.filter { nameKey(it.source) !in coreKeys && containsWord(plainText, it.source) }
 
-    /** Translates the paragraphs [ids] of [html] into [out]; recovers completed blocks on truncation. */
+    /** Translates or polishes the paragraphs [ids] of [html] into [out]; recovers completed blocks on truncation. */
     private suspend fun request(from: String, to: String, ids: List<Int>, html: List<String>, out: Array<String?>, retried: Boolean) {
         val parts = ids.map { html[it] }
         val plainText = parts.joinToString("\n") { plain(it) }
         val answer = client.chat(
-            systemPrompt(from, to, style, coreGlossary, extractTerms),
-            userPrompt(ids.map { it to html[it] }, extraGlossaryFor(plainText), previous.toList()),
+            buildSystemPrompt(from, to, includeTerms = effectiveExtractTerms),
+            userPrompt(ids.map { it to html[it] }, extraGlossaryFor(plainText), previous.toList(), polish = isPolish),
             json = false,
-            temperature = 0.3,
+            temperature = temperature,
             maxTokens = answerTokens(parts.sumOf { it.length }, from, to),
-            feature = AiFeature.Translation,
+            feature = feature,
         )
         if (answer.truncated) {
             // Recover completed blocks before the cut-off point instead of throwing away the whole chunk.
@@ -132,7 +152,7 @@ class LlmProvider(
         }
         val parsed = parseLlmTranslation(answer.content)
         for ((id, text) in parsed.paragraphs) if (id in ids && text.isNotBlank()) out[id] = text
-        if (extractTerms) intake(parsed.terms, plainText)
+        if (effectiveExtractTerms) intake(parsed.terms, plainText)
         val missing = ids.filter { out[it] == null }
         if (missing.isEmpty()) return
         if (retried) throw IOException("The AI answered ${ids.size - missing.size} of ${ids.size} paragraphs")
@@ -160,9 +180,13 @@ class LlmProvider(
          * and base-form Russian glossary terms.
          */
         const val PROMPT_VERSION = 3
+        private const val TRANSLATE_TEMPERATURE = 0.3
+        private const val POLISH_TEMPERATURE = 0.2
         private const val PREVIOUS_PARAGRAPHS = 3
         private const val PREVIOUS_CHARS = 400
         private const val CORE_GLOSSARY_LIMIT = 60
+        internal const val CODEX_CHARACTERS_LIMIT = 15
+        internal const val CODEX_SUMMARY_CHARS = 120
     }
 }
 
@@ -171,9 +195,11 @@ class LlmProvider(
  * expansion and clamped within common model output limits (`1200..16000`).
  */
 internal fun answerTokens(inputChars: Int, from: String = "en", to: String = "ru"): Int {
-    val expansion = when (from.lowercase()) {
-        "zh", "ja", "ko" -> 2.4f
-        else -> if (to.lowercase() in setOf("ru", "uk", "de", "fr", "es")) 1.35f else 1.2f
+    val expansion = when {
+        from.equals(to, ignoreCase = true) -> 1.15f
+        from.lowercase() in setOf("zh", "ja", "ko") -> 2.4f
+        to.lowercase() in setOf("ru", "uk", "de", "fr", "es") -> 1.35f
+        else -> 1.2f
     }
     val estimated = ((inputChars * expansion) / 2.2f).toInt() + 500
     return estimated.coerceIn(1_200, 16_000)
@@ -233,11 +259,68 @@ internal fun systemPrompt(
     }
 }
 
+/** System prompt for same-language literary editing / MTL cleanup in [lang]. */
+internal fun polishSystemPrompt(
+    lang: String,
+    style: String?,
+    coreGlossary: List<SuggestedTerm> = emptyList(),
+    codexCharacters: List<String> = emptyList(),
+): String = buildString {
+    val langName = promptLanguageName(lang)
+    append("You are an expert literary editor of web novels and light novels in $langName.\n")
+    append("Your task is to polish and repair rough or machine-translated $langName prose so it reads smoothly, naturally, and idiomatically while staying strictly faithful to the text.\n")
+    append("Rules:\n")
+    append("- Keep the text in $langName. Never translate into another language.\n")
+    append("- Each input paragraph begins with `[id]`. Return one edited paragraph per id in the exact format `[id] edited text`.\n")
+    append("- Never merge, split, skip, summarize, omit plot details, or add invented facts or commentary.\n")
+    append("- Keep inline `<b>` and `<i>` tags around the corresponding phrases.\n")
+    append("- Fix grammar, word endings, gender/number/case agreement, confused pronouns, literal calques, unnatural word order, awkward phrasing, punctuation, and broken dialogue formatting.\n")
+    append("- Preserve meaning, tone, pacing, character voice, and every factual detail. If a paragraph is already natural and error-free, keep it unchanged or make only minimal fixes.\n")
+    append("- Use glossary replacements consistently, inflecting names and terms grammatically where $langName requires it.\n")
+    if (lang.equals("ru", ignoreCase = true)) {
+        append("- For Russian: fix typical machine-translation errors — broken case endings, mismatched grammatical gender/number, confused pronouns («он»/«она»/«они»), clumsy anglicisms/calques, stiff bureaucratic phrasing, and unnatural word order. Keep personal names cleanly declined and consistent, and format dialogue naturally for Russian fiction.\n")
+    }
+    if (!style.isNullOrBlank()) append("Style guide: ${style.trim()}\n")
+    if (codexCharacters.isNotEmpty()) {
+        append("Known characters (for consistent names, gender, and relationships):\n")
+        codexCharacters.forEach { append("- ").append(it).append('\n') }
+    }
+    if (coreGlossary.isNotEmpty()) {
+        append("Glossary (preferred spellings / replacements):\n")
+        coreGlossary.forEach { t ->
+            append("- ${t.source} -> ${t.target}")
+            if (!t.kind.isNullOrBlank()) append(" (${t.kind})")
+            append('\n')
+        }
+    }
+}
+
+/**
+ * Formats the top spoiler-safe character entries from the title's codex into concise lines
+ * (`Name: short description`) for the cached polish system prompt so gender and names stay consistent.
+ */
+internal fun codexCharacterLines(codex: List<CodexEntryWithAliases>): List<String> =
+    codex.asSequence()
+        .filter { it.entry.kind.equals("character", ignoreCase = true) }
+        .sortedByDescending { it.entry.importanceScore }
+        .take(LlmProvider.CODEX_CHARACTERS_LIMIT)
+        .mapNotNull { item ->
+            val name = item.entry.name.trim()
+            if (name.isEmpty()) return@mapNotNull null
+            val desc = (item.entry.note?.trim()?.takeIf { it.isNotEmpty() }
+                ?: item.entry.summary?.trim()?.takeIf { it.isNotEmpty() })
+                ?.replace(Regex("\\s+"), " ")
+                ?.take(LlmProvider.CODEX_SUMMARY_CHARS)
+            if (desc != null) "$name: $desc" else name
+        }
+        .toList()
+
 /** User prompt carrying optional [extraGlossary], rolling [previous] context, and `[id]` paragraphs. */
 internal fun userPrompt(
     paragraphs: List<Pair<Int, String>>,
     extraGlossary: List<SuggestedTerm> = emptyList(),
     previous: List<String> = emptyList(),
+    polish: Boolean = false,
 ): String = buildString {
     if (extraGlossary.isNotEmpty()) {
         append("Additional glossary:\n")
@@ -245,7 +328,12 @@ internal fun userPrompt(
         append('\n')
     }
     if (previous.isNotEmpty()) {
-        append("Previous context (for tone & pronouns, do not re-translate):\n")
+        val label = if (polish) {
+            "Previous context (for tone, gender & pronouns, do not rewrite):"
+        } else {
+            "Previous context (for tone & pronouns, do not re-translate):"
+        }
+        append(label).append('\n')
         previous.forEach { append("> ").append(it).append('\n') }
         append('\n')
     }

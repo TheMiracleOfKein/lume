@@ -58,8 +58,14 @@ internal fun serviceFullName(s: TranslationService): String {
 fun translationStatusLine(progress: TranslationProgress): String? = when (progress) {
     TranslationProgress.Idle -> null
     is TranslationProgress.Waiting -> stringResource(R.string.translate_status_waiting, serviceShortName(progress.service), elapsedSeconds(progress.since))
-    is TranslationProgress.Working -> stringResource(R.string.translate_progress, progress.done, progress.total)
-    is TranslationProgress.Failed -> stringResource(R.string.translate_status_failed)
+    is TranslationProgress.Working -> stringResource(
+        if (progress.polish) R.string.polish_progress else R.string.translate_progress,
+        progress.done,
+        progress.total,
+    )
+    is TranslationProgress.Failed -> stringResource(
+        if (progress.polish) R.string.polish_status_failed else R.string.translate_status_failed,
+    )
 }
 
 /**
@@ -80,7 +86,9 @@ internal fun TranslationStatusPanel(
             Hint(stringResource(R.string.translate_waiting, serviceFullName(progress.service), seconds))
             LinearProgressIndicator(Modifier.fillMaxWidth())
             if (seconds >= SLOW_SECONDS) Hint(stringResource(R.string.translate_waiting_slow))
-            TextButton(onClick = onStop) { Text(stringResource(R.string.translate_stop)) }
+            TextButton(onClick = onStop) {
+                Text(stringResource(if (progress.polish) R.string.polish_stop else R.string.translate_stop))
+            }
         }
         is TranslationProgress.Working -> Column {
             Hint(stringResource(R.string.translate_working_with, serviceFullName(progress.service), progress.done, progress.total))
@@ -88,12 +96,15 @@ internal fun TranslationStatusPanel(
                 progress = { if (progress.total > 0) progress.done.toFloat() / progress.total else 0f },
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(onClick = onStop) { Text(stringResource(R.string.translate_stop)) }
+            TextButton(onClick = onStop) {
+                Text(stringResource(if (progress.polish) R.string.polish_stop else R.string.translate_stop))
+            }
         }
         is TranslationProgress.Failed -> Column {
             Text(
-                progress.service?.let { stringResource(R.string.translate_failed_with, serviceFullName(it)) }
-                    ?: stringResource(R.string.translate_status_failed),
+                progress.service?.let {
+                    stringResource(if (progress.polish) R.string.polish_failed_with else R.string.translate_failed_with, serviceFullName(it))
+                } ?: stringResource(if (progress.polish) R.string.polish_status_failed else R.string.translate_status_failed),
                 color = AppColors.textPrimary,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(top = 6.dp),
