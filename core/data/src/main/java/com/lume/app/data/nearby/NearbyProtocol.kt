@@ -184,6 +184,7 @@ class NearbyReceiver(private val handshake: NearbyChannel.Handshake) {
      * [workDir], checked against its checksum, handed to [save] and then confirmed, so a broken
      * connection keeps every chapter before it. Returns how many chapters arrived.
      */
+    @android.annotation.SuppressLint("UsableSpace")
     suspend fun receive(
         offer: Offer,
         skip: Set<String>,

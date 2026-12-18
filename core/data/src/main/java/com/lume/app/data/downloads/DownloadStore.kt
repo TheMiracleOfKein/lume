@@ -2,6 +2,7 @@ package com.lume.app.data.downloads
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import com.lume.app.R
 import com.lume.app.domain.isContentUri
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,8 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 @Serializable
 data class TitleDiskMeta(
@@ -81,6 +84,7 @@ class DownloadStore(
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val progressMap = ConcurrentHashMap<String, Float>()
+    private val cbzLocks = ConcurrentHashMap<String, ReentrantLock>()
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val progress: StateFlow<Map<String, Float>> = _progress.asStateFlow()
 
@@ -103,7 +107,7 @@ class DownloadStore(
     fun activeTree(): Uri? {
         val chosen = prefs?.downloadsRoot?.value.orEmpty()
         if (!isContentUri(chosen)) return null
-        return Uri.parse(chosen).takeIf { saf.hasAccess(it) }
+        return chosen.toUri().takeIf { saf.hasAccess(it) }
     }
 
     /** Chapters of a picked folder are collected here, in app storage, before they are copied over. */
@@ -113,7 +117,7 @@ class DownloadStore(
         File(stagingDir(), "${safe(sourceId)}/${safe(titleId)}/${DownloadLocations.partName(chapterId)}")
 
     /** The picked folder a stored page lives in, or null for a plain file path. */
-    private fun treeOfPath(path: String): Uri? = if (isContentUri(path)) saf.treeOf(Uri.parse(path)) else null
+    private fun treeOfPath(path: String): Uri? = if (isContentUri(path)) saf.treeOf(path.toUri()) else null
 
     private fun decodePaths(row: DownloadEntity): List<String> =
         runCatching { json.decodeFromString<List<String>>(row.pagePathsJson) }.getOrDefault(emptyList())
@@ -151,7 +155,7 @@ class DownloadStore(
         val perTitle = HashMap<String, Long>()
         for (download in dao.allDownloads()) {
             val bytes = decodePaths(download).sumOf { path ->
-                if (isContentUri(path)) saf.size(Uri.parse(path)) else File(path).takeIf(File::isFile)?.length() ?: 0L
+                if (isContentUri(path)) saf.size(path.toUri()) else File(path).takeIf(File::isFile)?.length() ?: 0L
             }
             val key = "${download.sourceId}|${download.titleId}"
             perTitle[key] = (perTitle[key] ?: 0L) + bytes
@@ -164,11 +168,11 @@ class DownloadStore(
 
     /** Size of a page from [localPages]: a file path or a picked-folder URI (blocking). */
     fun pageSize(path: String): Long =
-        if (isContentUri(path)) saf.size(Uri.parse(path)) else File(path).takeIf(File::isFile)?.length() ?: 0L
+        if (isContentUri(path)) saf.size(path.toUri()) else File(path).takeIf(File::isFile)?.length() ?: 0L
 
     /** Opens a page from [localPages] (blocking). */
     fun openPage(path: String): java.io.InputStream =
-        if (isContentUri(path)) saf.open(Uri.parse(path)) ?: throw java.io.IOException("Can't read a page") else File(path).inputStream()
+        if (isContentUri(path)) saf.open(path.toUri()) ?: throw java.io.IOException("Can't read a page") else File(path).inputStream()
 
     private fun titleDir(sourceId: String, titleId: String): File {
         val dir = File(downloadsDir(), "${safe(sourceId)}/${safe(titleId)}")
@@ -198,8 +202,8 @@ class DownloadStore(
                 val single = paths.singleOrNull()
                 if (single != null && isContentUri(single)) {
                     // Document ids need not end in the file name: ask the provider for the name.
-                    if (saf.stat(Uri.parse(single))?.name?.endsWith(".cbz", ignoreCase = true) == true) {
-                        pagesFromSafCbz(Uri.parse(single))?.let { return@withContext it }
+                    if (saf.stat(single.toUri())?.name?.endsWith(".cbz", ignoreCase = true) == true) {
+                        pagesFromSafCbz(single.toUri())?.let { return@withContext it }
                         ok = false
                     }
                 } else {
@@ -211,7 +215,7 @@ class DownloadStore(
                     if (!ok) break
                     if (isContentUri(path)) {
                         // One lookup for the first page; checking every page would be a query each.
-                        if (i == 0 && !saf.exists(Uri.parse(path))) {
+                        if (i == 0 && !saf.exists(path.toUri())) {
                             ok = false
                             break
                         }
@@ -255,23 +259,26 @@ class DownloadStore(
      */
     private fun pagesFromSafCbz(archive: Uri): List<ComicPage>? = runCatching {
         val stat = saf.stat(archive) ?: return@runCatching null
-        val outDir = File(context.cacheDir, "cbz/${ArchiveCache.dirKey(archive.toString(), stat.modified, stat.size)}")
-        val marker = File(outDir, UNPACKED_MARKER)
-        val files = if (marker.isFile) {
-            outDir.listFiles()?.filter { it.isFile && it.name != UNPACKED_MARKER && !it.name.endsWith(".part") }
-                ?.sortedWith(compareBy(NaturalOrder) { it.name }).orEmpty()
-        } else {
-            val copy = File(context.cacheDir, "cbz_src/${ArchiveCache.dirKey(archive.toString(), stat.modified, stat.size)}.cbz")
-            copy.parentFile?.mkdirs()
-            try {
-                (saf.open(archive) ?: return@runCatching null).use { input -> copy.outputStream().use { input.copyTo(it) } }
-                val unpacked = ArchiveReaders.open(copy).use { reader ->
-                    ArchiveReaders.extractImages(reader, outDir) { i, name -> "%04d.%s".format(i, name.substringAfterLast('.')) }
+        val dirKey = ArchiveCache.dirKey(archive.toString(), stat.modified, stat.size)
+        val outDir = File(context.cacheDir, "cbz/$dirKey")
+        val files = cbzLocks.getOrPut(dirKey) { ReentrantLock() }.withLock {
+            val marker = File(outDir, UNPACKED_MARKER)
+            if (marker.isFile) {
+                outDir.listFiles()?.filter { it.isFile && it.name != UNPACKED_MARKER && !it.name.endsWith(".part") }
+                    ?.sortedWith(compareBy(NaturalOrder) { it.name }).orEmpty()
+            } else {
+                val copy = File(context.cacheDir, "cbz_src/$dirKey.cbz")
+                copy.parentFile?.mkdirs()
+                try {
+                    (saf.open(archive) ?: return@withLock emptyList()).use { input -> copy.outputStream().use { input.copyTo(it) } }
+                    val unpacked = ArchiveReaders.open(copy).use { reader ->
+                        ArchiveReaders.extractImages(reader, outDir) { i, name -> "%04d.%s".format(i, name.substringAfterLast('.')) }
+                    }
+                    marker.writeText("")
+                    unpacked
+                } finally {
+                    copy.delete()
                 }
-                marker.writeText("")
-                unpacked
-            } finally {
-                copy.delete()
             }
         }
         if (files.isEmpty()) return@runCatching null
@@ -304,9 +311,12 @@ class DownloadStore(
 
     /** Pages of a CBZ download, unpacked once into the cache (the reader needs plain files). */
     private fun pagesFromCbz(archive: File): List<ComicPage>? = runCatching {
-        val outDir = File(context.cacheDir, "cbz/${ArchiveCache.dirKey(archive)}")
-        val files = ArchiveReaders.open(archive).use { reader ->
-            ArchiveReaders.extractImages(reader, outDir) { i, name -> "%04d.%s".format(i, name.substringAfterLast('.')) }
+        val dirKey = ArchiveCache.dirKey(archive)
+        val outDir = File(context.cacheDir, "cbz/$dirKey")
+        val files = cbzLocks.getOrPut(dirKey) { ReentrantLock() }.withLock {
+            ArchiveReaders.open(archive).use { reader ->
+                ArchiveReaders.extractImages(reader, outDir) { i, name -> "%04d.%s".format(i, name.substringAfterLast('.')) }
+            }
         }
         ArchiveCache.touch(outDir)
         ArchiveCache.trim(outDir.parentFile ?: outDir, keep = outDir)
@@ -702,7 +712,7 @@ class DownloadStore(
                             currentCoroutineContext().ensureActive()
                             val url = page.imageUrl
                             val bytes = if (isContentUri(url)) {
-                                saf.open(Uri.parse(url))?.use { it.readBytes() } ?: throw SourceFetchException("Can't read $url")
+                                saf.open(url.toUri())?.use { it.readBytes() } ?: throw SourceFetchException("Can't read $url")
                             } else if (url.startsWith("/") || (!url.startsWith("http") && File(url).exists())) {
                                 File(url).readBytes()
                             } else {
@@ -802,7 +812,7 @@ class DownloadStore(
         val htmlPath = paths.firstOrNull() ?: return@withContext null
         val html = runCatching {
             if (isContentUri(htmlPath)) {
-                saf.open(Uri.parse(htmlPath))?.use { it.readBytes().toString(Charsets.UTF_8) }
+                saf.open(htmlPath.toUri())?.use { it.readBytes().toString(Charsets.UTF_8) }
             } else {
                 File(htmlPath).takeIf(File::isFile)?.readText()
             }
@@ -1047,7 +1057,7 @@ class DownloadStore(
                     contentPaths.mapNotNull(::treeOfPath).distinct().filter(saf::hasAccess).forEach { tree ->
                         saf.deleteFolder(tree, DownloadLocations.chapterSegments(sourceId, titleId, chapterId))
                     }
-                    contentPaths.forEach { saf.delete(Uri.parse(it)) }
+                    contentPaths.forEach { saf.delete(it.toUri()) }
                 }
             }
         }

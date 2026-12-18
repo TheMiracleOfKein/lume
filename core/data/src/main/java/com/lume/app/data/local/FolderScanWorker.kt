@@ -20,20 +20,34 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.lume.app.R
 import com.lume.app.data.library.LibraryUpdateWorker
+import com.lume.app.data.source.SourceEngines
+import com.lume.app.domain.MediaKind
 import com.lume.app.ui.nav.AppLinks
 import com.lume.app.ui.nav.Routes
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /** Re-scans the watched folders for new chapters, every few hours or on "Scan now". */
 class FolderScanWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val app = (applicationContext as? ContainerOwner)?.container ?: return Result.success()
-        val summary = runCatching { app.folderScanner.scanAll() }.getOrElse { return Result.retry() }
-        if (summary.newChapters > 0) notifyNew(summary.newChapters)
+        val summary = try {
+            app.folderScanner.scanAll()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+        }
+        val browseSource = if (app.installedModules.any { it.kind == MediaKind.Comics }) {
+            SourceEngines.LOCAL
+        } else {
+            SourceEngines.LOCAL_NOVEL
+        }
+        if (summary.newChapters > 0) notifyNew(summary.newChapters, browseSource)
         return Result.success()
     }
 
-    private fun notifyNew(count: Int) {
+    private fun notifyNew(count: Int, browseSource: String) {
         val manager = applicationContext.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(
@@ -51,7 +65,7 @@ class FolderScanWorker(appContext: Context, params: WorkerParameters) : Coroutin
                 PendingIntent.getActivity(
                     applicationContext,
                     NOTIF_ID,
-                    AppLinks.intentFor(applicationContext, Routes.browse("local")),
+                    AppLinks.intentFor(applicationContext, Routes.browse(browseSource)),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
@@ -73,7 +87,8 @@ class FolderScanWorker(appContext: Context, params: WorkerParameters) : Coroutin
     companion object {
         private const val WORK_NAME = "folder_scan"
         private const val NOW_WORK_NAME = "folder_scan_now"
-        private const val NOTIF_ID = 43
+        private const val NOTIF_ID = 46
+        private const val MAX_RETRIES = 3
 
         /** Every [hours] hours; 0 = off (only "Scan now"). */
         fun schedule(context: Context, hours: Int) {

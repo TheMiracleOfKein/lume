@@ -56,10 +56,11 @@ class PrivatePreferencesTest {
 
         val scope = CoroutineScope(Dispatchers.Default + Job())
         val prefs = AppPreferences(context, scope, SecretSealer(TestCipher()))
+        prefs.awaitPrivateMigration()
 
-        assertEquals("anilist-token", prefs.anilistAccessToken.value)
-        assertEquals("mal-refresh", prefs.trackerValue("myanimelist", "refresh_token"))
-        assertEquals("content://tree/backups", prefs.autoBackupFolder.value)
+        assertEquals("anilist-token", prefs.anilistAccessToken.first { it != null })
+        assertEquals("mal-refresh", prefs.trackerValues.first { "myanimelist_refresh_token" in it }["myanimelist_refresh_token"])
+        assertEquals("content://tree/backups", prefs.autoBackupFolder.first { it != null })
         assertFalse(prefs.trackerAutoLink.value)
         assertTrue(prefs.pureBlack.value)
         assertEquals("shiki-plain-token", prefs.shikimoriAccessToken.value)

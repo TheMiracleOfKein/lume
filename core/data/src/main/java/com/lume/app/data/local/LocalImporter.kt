@@ -147,17 +147,19 @@ class LocalImporter(
             } ?: 0L
             if (BookFiles.needsCopy(dest.isFile, dest.length(), size)) {
                 val partial = File(dest.parentFile, dest.name + ".part")
-                val opened = resolver.openInputStream(uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } }
-                if (opened == null) {
+                try {
+                    val opened = resolver.openInputStream(uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } }
+                    if (opened == null) {
+                        skipped++
+                        continue
+                    }
+                    if (dest.exists()) dest.delete()
+                    if (!partial.renameTo(dest)) {
+                        skipped++
+                        continue
+                    }
+                } finally {
                     partial.delete()
-                    skipped++
-                    continue
-                }
-                if (dest.exists()) dest.delete()
-                if (!partial.renameTo(dest)) {
-                    partial.delete()
-                    skipped++
-                    continue
                 }
             }
             titles++
@@ -233,11 +235,12 @@ class LocalImporter(
         val uri = DocumentsContract.buildDocumentUriUsingTree(run.tree, doc.id)
         dest.parentFile?.mkdirs()
         val partial = File(dest.parentFile, dest.name + ".part")
-        resolver.openInputStream(uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } } ?: return Copy.Unchanged
-        if (dest.exists()) dest.delete()
-        if (!partial.renameTo(dest)) {
+        try {
+            resolver.openInputStream(uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } } ?: return Copy.Unchanged
+            if (dest.exists()) dest.delete()
+            if (!partial.renameTo(dest)) return Copy.Unchanged
+        } finally {
             partial.delete()
-            return Copy.Unchanged
         }
         record(run, doc, dest)
         return if (entry == null) Copy.New else Copy.Updated

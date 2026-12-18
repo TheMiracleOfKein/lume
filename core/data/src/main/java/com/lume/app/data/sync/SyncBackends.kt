@@ -163,7 +163,7 @@ class WebDavSyncBackend(
     override suspend fun read(name: String): ByteArray = withContext(Dispatchers.IO) {
         client.newCall(request(folder + name).get().build()).execute().use { response ->
             check(response, "GET")
-            response.body?.bytes() ?: ByteArray(0)
+            response.body.byteStream().use { it.readCapped(MAX_BACKUP_BYTES) }
         }
     }
 

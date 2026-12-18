@@ -5,9 +5,12 @@ import com.lume.app.data.db.AiTranslationEntity
 import com.lume.app.data.db.LibraryDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -26,6 +29,7 @@ data class SavedAiTranslation(
 class AiTranslationStore(context: Context, private val dao: LibraryDao) {
     private val dir = File(context.filesDir, "ai_translations")
     private val translateCacheDir = File(context.cacheDir, "translate")
+    private val locks = ConcurrentHashMap<String, Mutex>()
 
     fun observeChapterIds(sourceId: String, titleId: String): Flow<List<String>> =
         dao.observeAiTranslatedChapterIds(sourceId, titleId)
@@ -40,29 +44,34 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
         translatedTitle: String?,
         blocksJson: String,
     ) = withContext(Dispatchers.IO) {
-        dir.mkdirs()
         val target = fileFor(sourceId, titleId, chapterId)
-        val tmp = File(dir, "${target.name}.part")
-        GZIPOutputStream(tmp.outputStream().buffered()).use { gz ->
-            gz.write(blocksJson.toByteArray(Charsets.UTF_8))
+        locks.getOrPut(target.name) { Mutex() }.withLock {
+            dir.mkdirs()
+            val tmp = File(dir, "${target.name}.part")
+            try {
+                GZIPOutputStream(tmp.outputStream().buffered()).use { gz ->
+                    gz.write(blocksJson.toByteArray(Charsets.UTF_8))
+                }
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                }
+            } finally {
+                tmp.delete()
+            }
+            dao.upsertAiTranslation(
+                AiTranslationEntity(
+                    sourceId = sourceId,
+                    titleId = titleId,
+                    chapterId = chapterId,
+                    fromLang = fromLang,
+                    toLang = toLang,
+                    model = model,
+                    translatedTitle = translatedTitle,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
         }
-        if (target.exists()) target.delete()
-        if (!tmp.renameTo(target)) {
-            tmp.copyTo(target, overwrite = true)
-            tmp.delete()
-        }
-        dao.upsertAiTranslation(
-            AiTranslationEntity(
-                sourceId = sourceId,
-                titleId = titleId,
-                chapterId = chapterId,
-                fromLang = fromLang,
-                toLang = toLang,
-                model = model,
-                translatedTitle = translatedTitle,
-                updatedAt = System.currentTimeMillis(),
-            ),
-        )
     }
 
     suspend fun load(sourceId: String, titleId: String, chapterId: String): SavedAiTranslation? =

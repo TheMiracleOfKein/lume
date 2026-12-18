@@ -140,10 +140,17 @@ class SyncRepository(
         val others = backend.list()
             .filter { it.startsWith(PREFIX) && it.endsWith(SUFFIX) && it != ownFileName }
             .mapNotNull { name ->
-                val bytes = backend.read(name)
-                val file = runCatching { json.decodeFromString(SyncFile.serializer(), SyncCodec.decode(bytes, passphrase)) }
-                    .onFailure { if (it is SyncPassphraseException) passphraseError = it }
-                    .getOrNull()
+                val file = try {
+                    val bytes = backend.read(name)
+                    json.decodeFromString(SyncFile.serializer(), SyncCodec.decode(bytes, passphrase))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: SyncPassphraseException) {
+                    passphraseError = e
+                    null
+                } catch (_: Exception) {
+                    null
+                }
                 file?.takeIf { it.deviceId != deviceId && it.format <= SyncFile.FORMAT }
             }
         passphraseError?.let { if (others.isEmpty()) throw it }
@@ -171,8 +178,23 @@ class SyncRepository(
         )
         val text = json.encodeToString(SyncFile.serializer(), out)
         backend.write(ownFileName, SyncCodec.encode(text, passphrase))
-        stateFile.writeText(text)
+        writeStateAtomically(text)
         return SyncStatus(lastAt = now, error = null, devices = others.size, changes = changes.size)
+    }
+
+    private fun writeStateAtomically(text: String) {
+        val target = stateFile
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        try {
+            tmp.writeText(text)
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+            }
+        } finally {
+            tmp.delete()
+        }
     }
 
     private fun backendFor(settings: SyncSettings): SyncBackend = when (settings.backend) {

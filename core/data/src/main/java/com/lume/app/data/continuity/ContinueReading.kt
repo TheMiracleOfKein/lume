@@ -41,6 +41,7 @@ class ContinueReading(
     private val prefs: AppPreferences,
     private val imageLoader: () -> ImageLoader,
     private val scope: CoroutineScope,
+    private val installedKinds: Set<String> = emptySet(),
 ) {
     /** One entry: what to show and where a tap goes. */
     data class Entry(
@@ -55,8 +56,8 @@ class ContinueReading(
     @OptIn(FlowPreview::class)
     fun start() {
         scope.launch(Dispatchers.IO) {
-            combine(dao.observeHistoryLimit(MAX_ENTRIES), prefs.appLock, prefs.secureScreen) { rows, lock, secure ->
-                if (lock || secure) null else rows.map(::entryOf)
+            combine(dao.observeHistory(), prefs.appLock, prefs.secureScreen) { rows, lock, secure ->
+                if (lock || secure) null else visibleEntries(rows)
             }
                 // Only when the titles, their chapters or their order change, not on every page.
                 .distinctUntilChanged()
@@ -72,9 +73,16 @@ class ContinueReading(
     fun refreshWidgets() {
         scope.launch(Dispatchers.IO) {
             val locked = prefs.appLock.value || prefs.secureScreen.value
-            runCatching { updateWidgets(if (locked) null else dao.allProgress().take(MAX_ENTRIES).map(::entryOf)) }
+            runCatching { updateWidgets(if (locked) null else visibleEntries(dao.allProgress())) }
         }
     }
+
+    private fun visibleEntries(rows: List<ProgressEntity>): List<Entry> = rows
+        .asSequence()
+        .filter { installedKinds.isEmpty() || it.mediaKind in installedKinds }
+        .take(MAX_ENTRIES)
+        .map(::entryOf)
+        .toList()
 
     private fun entryOf(p: ProgressEntity) = Entry(
         sourceId = p.sourceId,

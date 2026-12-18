@@ -204,46 +204,48 @@ class AppUpdater(
         val part = File(dir, "${target.name}.part")
         val request = Request.Builder().url(url).header("User-Agent", "Lume/${BuildConfig.VERSION_NAME}").build()
         val ctx = kotlin.coroutines.coroutineContext
-        http.okHttp.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body
-            val total = body.contentLength().takeIf { it > 0 } ?: release.apkSize.takeIf { it > 0 }
-            var read = 0L
-            var lastReported = -1
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            body.byteStream().use { input ->
-                part.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        ctx.ensureActive()
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
-                        read += n
-                        if (total != null) {
-                            val percent = (read * 100 / total).toInt()
-                            if (percent != lastReported) {
-                                lastReported = percent
-                                _state.value = UpdateState.Downloading(release, (read.toFloat() / total).coerceIn(0f, 1f))
+        try {
+            http.okHttp.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                val body = response.body
+                val total = body.contentLength().takeIf { it > 0 } ?: release.apkSize.takeIf { it > 0 }
+                var read = 0L
+                var lastReported = -1
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                body.byteStream().use { input ->
+                    part.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            ctx.ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            output.write(buffer, 0, n)
+                            digest.update(buffer, 0, n)
+                            read += n
+                            if (total != null) {
+                                val percent = (read * 100 / total).toInt()
+                                if (percent != lastReported) {
+                                    lastReported = percent
+                                    _state.value = UpdateState.Downloading(release, (read.toFloat() / total).coerceIn(0f, 1f))
+                                }
                             }
                         }
                     }
                 }
+                // A cut-off or altered file must never reach the installer.
+                if (release.apkSize > 0 && read != release.apkSize) {
+                    throw IOException("The download is incomplete ($read of ${release.apkSize} bytes)")
+                }
+                val sha = digest.digest().joinToString("") { "%02x".format(it) }
+                if (release.apkSha256 != null && !release.apkSha256.equals(sha, ignoreCase = true)) {
+                    throw IOException("The download doesn't match the release checksum")
+                }
             }
-            // A cut-off or altered file must never reach the installer.
-            if (release.apkSize > 0 && read != release.apkSize) {
-                part.delete()
-                throw IOException("The download is incomplete ($read of ${release.apkSize} bytes)")
-            }
-            val sha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (release.apkSha256 != null && !release.apkSha256.equals(sha, ignoreCase = true)) {
-                part.delete()
-                throw IOException("The download doesn't match the release checksum")
-            }
+            if (!part.renameTo(target)) throw IOException("Can't save the update")
+            return target
+        } finally {
+            part.delete()
         }
-        if (!part.renameTo(target)) throw IOException("Can't save the update")
-        return target
     }
 
     private companion object {

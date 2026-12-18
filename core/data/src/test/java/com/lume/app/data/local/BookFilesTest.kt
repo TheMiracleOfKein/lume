@@ -50,4 +50,14 @@ class BookFilesTest {
         assertEquals("a_b_c", BookFiles.folderName("a:b?c.epub"))
         assertEquals("_", BookFiles.folderName(".epub"))
     }
+
+    @Test
+    fun dotAndControlNamesCannotEscapeRoot() {
+        assertEquals("_.", BookFiles.safeName("."))
+        assertEquals("_..", BookFiles.safeName(".."))
+        assertEquals("_...", BookFiles.safeName("..."))
+        assertEquals("_.", BookFiles.folderName("..epub"))
+        assertEquals("_..", BookFiles.folderName("...epub"))
+        assertEquals("a_b", BookFiles.safeName("a\u0000b"))
+    }
 }
