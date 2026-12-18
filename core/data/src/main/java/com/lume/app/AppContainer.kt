@@ -98,7 +98,14 @@ class AppContainer(
     val pageAnalyzer = com.lume.app.data.page.PageAnalyzer(app) { app.imageLoader }
 
     /** Launcher shortcuts and the home-screen widget for "Continue". */
-    val continueReading = com.lume.app.data.continuity.ContinueReading(app, dao, prefs, { app.imageLoader }, appScope)
+    val continueReading = com.lume.app.data.continuity.ContinueReading(
+        app,
+        dao,
+        prefs,
+        { app.imageLoader },
+        appScope,
+        installedModules.mapTo(HashSet()) { it.kind.id },
+    )
 
     /** Bulk AI translation and indexing for novels, registered by the novel module when present. */
     var novelAiBatch: com.lume.app.data.ai.NovelAiBatchController? = null

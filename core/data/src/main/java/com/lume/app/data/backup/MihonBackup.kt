@@ -89,7 +89,7 @@ object MihonBackupFormat {
         bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
 
     fun parse(bytes: ByteArray): MihonBackup {
-        val raw = if (isGzip(bytes)) GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() } else bytes
+        val raw = if (isGzip(bytes)) GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readCapped(MAX_BACKUP_BYTES) } else bytes
         return ProtoBuf.decodeFromByteArray(MihonBackup.serializer(), raw)
     }
 

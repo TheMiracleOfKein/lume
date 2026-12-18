@@ -112,6 +112,9 @@ fun CloudflareChallengeOverlay(
                     )
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     // cf_clearance is bound to the UA that solved it: use the app's UA, not the WebView's.
                     settings.userAgentString = http.userAgent
@@ -128,7 +131,9 @@ fun CloudflareChallengeOverlay(
                             if (sawChallenge.value) view?.postDelayed({ finish() }, AUTO_CONTINUE_DELAY_MS)
                         }
                     }
-                    loadUrl(origin)
+                    if (isAllowedNavigationUrl(origin, http.servers)) {
+                        loadUrl(origin)
+                    }
                 }
             },
         )

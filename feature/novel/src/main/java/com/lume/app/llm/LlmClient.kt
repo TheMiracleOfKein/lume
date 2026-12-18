@@ -252,7 +252,7 @@ data class LlmConfig(val preset: LlmPreset, val baseUrl: String, val model: Stri
             val preset = LlmPreset.fromId(presetId)
             val url = normalizeBaseUrl(preset.baseUrl ?: customUrl) ?: return null
             val m = model?.trim()?.removePrefix("models/")?.takeIf { it.isNotEmpty() } ?: preset.defaultModel ?: return null
-            val key = keys[preset.id]?.takeIf { it.isNotBlank() }
+            val key = keys[preset.id]?.trim()?.takeIf { it.isNotEmpty() }
             if (preset.needsKey && key == null) return null
             return LlmConfig(preset, url, m, key)
         }

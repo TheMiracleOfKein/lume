@@ -23,7 +23,10 @@ internal object BookFiles {
     /** Where a picked book file is stored under [root] (`filesDir/local-novel`). */
     fun destination(root: File, fileName: String): File = File(File(root, folderName(fileName)), safeName(fileName))
 
-    fun safeName(name: String): String = name.replace(Regex("""[<>:"/\|?*]"""), "_").trim().ifEmpty { "_" }
+    fun safeName(name: String): String {
+        val cleaned = name.replace(Regex("""[<>:"/\\|?*\u0000-\u001f]"""), "_").trim()
+        return if (cleaned.isEmpty() || cleaned.all { it == '.' }) "_$cleaned" else cleaned
+    }
 
     /** A single picked file is copied when it is not there yet or its size differs. */
     fun needsCopy(destExists: Boolean, destSize: Long, pickedSize: Long): Boolean =

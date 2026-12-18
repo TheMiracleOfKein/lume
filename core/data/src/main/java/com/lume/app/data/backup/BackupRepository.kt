@@ -382,8 +382,18 @@ class BackupRepository(
     /** A backup saved in the app's own folder (Settings → Create backup). */
     suspend fun createBackup(prefix: String = "LUME_backup_"): File = withContext(Dispatchers.IO) {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val file = File(backupsDir(), "$prefix$stamp.json")
-        file.writeText(backupJson())
+        val dir = backupsDir()
+        val file = File(dir, "$prefix$stamp.json")
+        val tmp = File(dir, "$prefix$stamp.json.tmp")
+        try {
+            tmp.writeText(backupJson())
+            if (file.exists()) file.delete()
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+            }
+        } finally {
+            tmp.delete()
+        }
         file
     }
 

@@ -27,6 +27,7 @@ import androidx.navigation.NavHostController
 import com.lume.app.R
 import com.lume.app.data.prefs.AppPreferences
 import com.lume.app.domain.AutoDownloadMode
+import com.lume.app.domain.MediaKind
 import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.components.ConfirmDialog
 import com.lume.app.ui.components.SwitchRow
@@ -117,27 +118,29 @@ fun DownloadSettings(nav: NavHostController, vm: SettingsViewModel) {
                 onCheckedChange = vm::setDeleteAfterRead,
             )
         }
-        SettingItem("cbz") {
-            SwitchRow(
-                label = stringResource(R.string.settings_downloads_cbz),
-                hint = stringResource(R.string.settings_downloads_cbz_hint),
-                checked = downloadsCbz,
-                onCheckedChange = vm::setDownloadsCbz,
-            )
-        }
-        SettingItem("parallel") {
-            SettingsLabel(stringResource(R.string.settings_downloads_parallel))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (1..AppPreferences.MAX_PARALLEL_PAGES).forEach { n ->
-                    ChoiceChip(
-                        label = n.toString(),
-                        selected = n == parallelPages,
-                        modifier = Modifier.weight(1f),
-                        onClick = { vm.setParallelPages(n) },
-                    )
-                }
+        if (LocalSettingsMode.current == MediaKind.Comics) {
+            SettingItem("cbz") {
+                SwitchRow(
+                    label = stringResource(R.string.settings_downloads_cbz),
+                    hint = stringResource(R.string.settings_downloads_cbz_hint),
+                    checked = downloadsCbz,
+                    onCheckedChange = vm::setDownloadsCbz,
+                )
             }
-            SettingsNote(stringResource(R.string.settings_downloads_parallel_hint), Modifier.padding(top = 8.dp))
+            SettingItem("parallel") {
+                SettingsLabel(stringResource(R.string.settings_downloads_parallel))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..AppPreferences.MAX_PARALLEL_PAGES).forEach { n ->
+                        ChoiceChip(
+                            label = n.toString(),
+                            selected = n == parallelPages,
+                            modifier = Modifier.weight(1f),
+                            onClick = { vm.setParallelPages(n) },
+                        )
+                    }
+                }
+                SettingsNote(stringResource(R.string.settings_downloads_parallel_hint), Modifier.padding(top = 8.dp))
+            }
         }
     }
     SettingsSectionTitle(R.string.settings_group_storage)

@@ -198,7 +198,6 @@ fun LumeSearchField(
         if (value.isNotEmpty()) {
             IconButton(
                 onClick = { onValueChange("") },
-                modifier = Modifier.size(38.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,

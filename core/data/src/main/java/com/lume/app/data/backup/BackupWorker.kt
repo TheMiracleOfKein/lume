@@ -2,12 +2,13 @@ package com.lume.app.data.backup
 
 import com.lume.app.ContainerOwner
 import android.content.Context
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /** Automatic backups (Settings → Backups): every few days, keeping the newest few. */
@@ -15,16 +16,22 @@ class BackupWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         val app = (applicationContext as? ContainerOwner)?.container ?: return Result.success()
         app.sources.awaitLoaded()
-        return runCatching {
+        return try {
             app.backup.autoBackup(
                 keep = app.prefs.autoBackupKeep.value,
-                folder = app.prefs.autoBackupFolder.value?.let(Uri::parse),
+                folder = app.prefs.autoBackupFolder.value?.toUri(),
             )
-        }.fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+        }
     }
 
     companion object {
         private const val WORK_NAME = "auto_backup"
+        private const val MAX_RETRIES = 3
 
         fun schedule(context: Context, days: Int) {
             val wm = WorkManager.getInstance(context)

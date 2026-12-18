@@ -52,18 +52,24 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -97,9 +103,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
+import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.CloudflareChallengeOverlay
 import com.lume.app.ui.components.LocalNavExiting
 import com.lume.app.ui.components.LocalShellBottomPadding
+import com.lume.app.ui.components.LumeEmptyState
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.components.LumeLogo
 import com.lume.app.ui.nav.AppLinks
@@ -331,8 +339,12 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
                     }
                 }
                 kind?.let { resolved ->
-                    val reader = graph.readers[resolved] ?: graph.readers[MediaKind.Comics]
-                    reader?.invoke(nav, readerArgs)
+                    val reader = graph.readers[resolved]
+                    if (reader != null) {
+                        reader(nav, readerArgs)
+                    } else {
+                        UnsupportedReaderScreen(onBack = { nav.popBackStack() })
+                    }
                 }
             }
         }
@@ -474,13 +486,14 @@ private fun BottomNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(AppColors.navBar)
+            .windowInsetsPadding(LumeInsets.sides.only(WindowInsetsSides.Horizontal))
             .navigationBarsPadding(),
     ) {
         HorizontalDivider(color = AppColors.divider, thickness = 1.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp),
+                .heightIn(min = 58.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NavSlot(
@@ -501,7 +514,7 @@ private fun BottomNavBar(
                 selected = currentRoute == Routes.Home,
                 onClick = { onSelect(Routes.Home) },
                 onLongClick = onHomeLongClick,
-                modifier = Modifier.weight(1f).fillMaxSize(),
+                modifier = Modifier.weight(1f).heightIn(min = 58.dp),
             )
             NavSlot(
                 selected = currentRoute == Routes.Updates,
@@ -575,8 +588,9 @@ private fun NavSlot(
     )
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+            .heightIn(min = 58.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -629,5 +643,37 @@ private fun HomeSlot(
         contentAlignment = Alignment.Center,
     ) {
         LumeLogo(selected = selected, size = 30.dp, contentDescription = null, ringed = true)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UnsupportedReaderScreen(onBack: () -> Unit) {
+    Scaffold(
+        containerColor = AppColors.background,
+        contentWindowInsets = LumeInsets.scaffold,
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = { BackButton(onClick = onBack) },
+                windowInsets = LumeInsets.topBar,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppColors.background),
+            )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentAlignment = Alignment.Center,
+        ) {
+            LumeEmptyState(
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                title = stringResource(R.string.reader_mode_unavailable_title),
+                message = stringResource(R.string.reader_mode_unavailable_message),
+                actionLabel = stringResource(R.string.cd_back),
+                onAction = onBack,
+            )
+        }
     }
 }

@@ -53,6 +53,7 @@ import androidx.lifecycle.lifecycleScope
 import com.lume.app.ContainerOwner
 import com.lume.app.R
 import com.lume.app.ui.components.GuardedWebViewClient
+import com.lume.app.ui.components.isAllowedNavigationUrl
 import com.lume.app.data.source.LibWebSession
 import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.LumeTheme
@@ -87,6 +88,10 @@ class SourceLoginActivity : ComponentActivity() {
             return
         }
         val loginUrl = source.manifest.baseUrl.trimEnd('/') + "/"
+        if (!isAllowedNavigationUrl(loginUrl, container.http.servers)) {
+            finish()
+            return
+        }
         enableEdgeToEdge()
         val prefs = container.prefs
         setContent {
@@ -224,6 +229,9 @@ class SourceLoginActivity : ComponentActivity() {
                     }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     // Share the app UA so cookies set during login (incl. anti-bot clearance) stay valid.
                     settings.userAgentString = container.http.userAgent
                     // Lets the system autofill service (Google Password Manager, the same store

@@ -1,5 +1,6 @@
 package com.lume.app.data.enhance
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -72,6 +73,7 @@ object PageEnhancer {
     private val lock = Any()
     private val queue = LinkedHashMap<String, Request>() // guarded by lock
     private var counter = 0L // guarded by lock
+    @SuppressLint("StaticFieldLeak")
     private var current: Request? = null // guarded by lock
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -210,6 +212,8 @@ object PageEnhancer {
             BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 },
         ) ?: run { skipped += imageUrl; return null }
 
+        val srcW = source.width
+        val srcH = source.height
         val start = SystemClock.elapsedRealtime()
         val out = try {
             var shownPercent = -1
@@ -234,7 +238,7 @@ object PageEnhancer {
         } finally {
             source.recycle()
         } ?: return null
-        Log.i(TAG, "${source.width}x${source.height} in ${SystemClock.elapsedRealtime() - start} ms")
+        Log.i(TAG, "${srcW}x${srcH} in ${SystemClock.elapsedRealtime() - start} ms")
 
         val target = fileFor(context, imageUrl)
         val written = runCatching {

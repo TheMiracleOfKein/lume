@@ -1,6 +1,8 @@
 package com.lume.app.translate
 
 import com.lume.app.data.db.GlossaryTermEntity
+import com.lume.app.llm.LlmConfig
+import com.lume.app.llm.LlmPreset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -81,6 +83,22 @@ class TranslationProvidersTest {
         assertEquals(listOf("Shirou"), filterGlossary(terms, "шир").map { it.source })
         assertEquals(listOf("mana core"), filterGlossary(terms, "MANA").map { it.source })
         assertEquals(2, filterGlossary(terms, "  ").size)
+    }
+
+    @Test
+    fun llmConfigTrimsApiKey() {
+        val cfg = LlmConfig.from(
+            presetId = LlmPreset.OpenAI.id,
+            customUrl = null,
+            model = "gpt-4.1-mini",
+            keys = mapOf(LlmPreset.OpenAI.id to "  sk-test-123 \n"),
+        )
+        assertEquals("sk-test-123", cfg?.key)
+    }
+
+    @Test
+    fun deeplUrlTrimsKeyBeforeCheckingFreeSuffix() {
+        assertEquals("https://api-free.deepl.com/v2/translate", deeplUrl("  abc-123:fx \n"))
     }
 
     private fun term(s: String, t: String) = GlossaryTermEntity("src", "title", s, t, 0L)

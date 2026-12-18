@@ -278,9 +278,13 @@ class ShikimoriTracker(
             ) ?: false
         }
 
+    private val userIdLock = kotlinx.coroutines.sync.Mutex()
+
     private suspend fun ensureUserId(token: String): String? {
         prefs.shikimoriUserId.first()?.takeIf { it.isNotBlank() }?.let { return it }
-        return fetchAndStoreUserId(token)
+        return userIdLock.withLock {
+            prefs.shikimoriUserId.first()?.takeIf { it.isNotBlank() } ?: fetchAndStoreUserId(token)
+        }
     }
 
     private suspend fun fetchAndStoreUserId(token: String): String? {

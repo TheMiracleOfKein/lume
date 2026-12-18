@@ -12,11 +12,13 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lume.app.data.security.SecretSealer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 
@@ -46,11 +48,13 @@ abstract class PrefsBase(
     /** Encrypts tokens, passwords and app secrets in [privateDataStore]; see [isSecretKey]. */
     protected val secrets: SecretSealer,
 ) {
-    init {
-        runBlocking {
-            movePrivateValues()
-            sealPrivateValues()
-        }
+    private val privateMigration = scope.launch(Dispatchers.IO) {
+        movePrivateValues()
+        sealPrivateValues()
+    }
+
+    internal suspend fun awaitPrivateMigration() {
+        privateMigration.join()
     }
 
     private val initial: Preferences = runBlocking { context.appDataStore.data.first() }

@@ -1,6 +1,7 @@
 package com.lume.app.data.enhance
 
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -69,7 +70,7 @@ class GlesUpscaler private constructor(
     fun upscale2x(source: Bitmap, step: (Float) -> Boolean = { true }): Bitmap? {
         val w = source.width
         val h = source.height
-        val out = Bitmap.createBitmap(w * 2, h * 2, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(w * 2, h * 2)
         val bandRows = tile + 2 * margin
         val inPixels = IntArray(w * bandRows)
         val input = ByteBuffer.allocateDirect(w * bandRows * 4).order(ByteOrder.nativeOrder())

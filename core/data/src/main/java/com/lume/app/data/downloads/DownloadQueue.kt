@@ -283,7 +283,8 @@ class DownloadQueue(
                 ?: titles.cached(item.sourceId, item.titleId)
             val chapter = known?.chapters.orEmpty().firstOrNull { it.id == item.chapterId }
                 ?: Chapter(id = item.chapterId, title = item.chapterName, url = item.chapterId)
-            var lastWrite = 0L
+            val lastWrite = java.util.concurrent.atomic.AtomicLong(0L)
+            val maxProgress = java.util.concurrent.atomic.AtomicInteger(0)
             store.downloadChapter(
                 source = source,
                 titleId = item.titleId,
@@ -295,11 +296,19 @@ class DownloadQueue(
                         .let { it.source to it.pages }
                 },
                 onProgress = { p ->
+                    val clamped = p.coerceIn(0f, 1f)
+                    val bits = java.lang.Float.floatToIntBits(clamped)
+                    while (true) {
+                        val prevBits = maxProgress.get()
+                        if (clamped <= java.lang.Float.intBitsToFloat(prevBits)) break
+                        if (maxProgress.compareAndSet(prevBits, bits)) break
+                    }
+                    val reported = java.lang.Float.intBitsToFloat(maxProgress.get())
                     // Progress rows are for the list and the notification; a few per second is plenty.
                     val now = System.currentTimeMillis()
-                    if (now - lastWrite > 300 || p >= 1f) {
-                        lastWrite = now
-                        scope.launch { dao.updateRunningDownloadProgress(item.id, p) }
+                    val prevTime = lastWrite.get()
+                    if ((now - prevTime > 300 || reported >= 1f) && lastWrite.compareAndSet(prevTime, now)) {
+                        scope.launch { dao.updateRunningDownloadProgress(item.id, reported) }
                     }
                 },
             )

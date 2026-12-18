@@ -1,7 +1,7 @@
 package com.lume.app.data.local
 
 import android.content.Context
-import android.net.Uri
+import androidx.core.net.toUri
 import com.lume.app.data.db.LibraryDao
 import com.lume.app.data.db.WatchedFolderEntity
 import kotlinx.coroutines.sync.Mutex
@@ -17,7 +17,7 @@ class FolderScanner(private val context: Context, private val dao: LibraryDao, p
 
     /** True while Lume still holds a persisted read grant for [treeUri]. */
     fun hasPermission(treeUri: String): Boolean {
-        val tree = Uri.parse(treeUri)
+        val tree = treeUri.toUri()
         return context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
     }
 
@@ -40,7 +40,7 @@ class FolderScanner(private val context: Context, private val dao: LibraryDao, p
             return null
         }
         return try {
-            importer.import(Uri.parse(folder.treeUri), dao).also {
+            importer.import(folder.treeUri.toUri(), dao).also {
                 dao.setWatchedFolderScanned(folder.treeUri, System.currentTimeMillis())
             }
         } catch (e: CancellationException) {

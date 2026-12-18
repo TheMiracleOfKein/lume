@@ -1178,7 +1178,7 @@ private fun EntityDetailSheet(
         // Header: clean title + kind badge without squeezing 6 icons into one row.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (canGoBack) {
-                IconButton(onClick = onGoBack, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onGoBack) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.cd_back), tint = AppColors.textPrimary)
                 }
             }

@@ -121,11 +121,12 @@ class DeepLProvider(private val http: OkHttpClient, private val key: String) : T
     override val cacheId: String = "deepl"
 
     override suspend fun translate(from: String, to: String, html: List<String>): List<String> = withContext(Dispatchers.IO) {
+        val trimmedKey = key.trim()
         val out = ArrayList<String>(html.size)
         for (batch in batches(html, DEEPL_BATCH_CHARS).flatMap { it.chunked(DEEPL_MAX_TEXTS) }) {
             val request = Request.Builder()
-                .url(deeplUrl(key))
-                .header("Authorization", "DeepL-Auth-Key $key")
+                .url(deeplUrl(trimmedKey))
+                .header("Authorization", "DeepL-Auth-Key $trimmedKey")
                 .post(deeplBody(from, to, batch).toRequestBody("application/json".toMediaType()))
                 .build()
             http.newCall(request).execute().use { response ->

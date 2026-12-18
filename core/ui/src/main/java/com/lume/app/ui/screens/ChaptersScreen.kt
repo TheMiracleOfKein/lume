@@ -113,6 +113,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.lume.app.LocalAppContainer
+import com.lume.app.domain.MediaKind
 import com.lume.app.R
 import com.lume.app.data.ai.NovelAiBatchPhase
 import com.lume.app.data.ai.NovelAiBatchState
@@ -545,19 +546,21 @@ fun ChaptersScreen(
             title = stringResource(R.string.chapters_ai_sheet_title),
             onDismissRequest = { aiSheetOpen = false },
         ) {
-            ActionSheetRow(
-                icon = Icons.Outlined.AutoStories,
-                label = stringResource(R.string.codex_hub_title),
-                accent = true,
-                onClick = {
-                    aiSheetOpen = false
-                    val titleParam = android.net.Uri.encode(vm.details?.title.orEmpty())
-                    nav.navigate(
-                        "novel_codex/${android.net.Uri.encode(sourceId)}/${android.net.Uri.encode(titleId)}?name=$titleParam&tab=characters",
-                    )
-                },
-            )
-            ActionSheetDivider()
+            if (container.installedModules.any { it.kind == MediaKind.Novel }) {
+                ActionSheetRow(
+                    icon = Icons.Outlined.AutoStories,
+                    label = stringResource(R.string.codex_hub_title),
+                    accent = true,
+                    onClick = {
+                        aiSheetOpen = false
+                        val titleParam = android.net.Uri.encode(vm.details?.title.orEmpty())
+                        nav.navigate(
+                            "novel_codex/${android.net.Uri.encode(sourceId)}/${android.net.Uri.encode(titleId)}?name=$titleParam&tab=characters",
+                        )
+                    },
+                )
+                ActionSheetDivider()
+            }
             ActionSheetRow(
                 icon = Icons.Outlined.Translate,
                 label = stringResource(R.string.chapters_ai_translate_downloaded, downloadedIds.size),

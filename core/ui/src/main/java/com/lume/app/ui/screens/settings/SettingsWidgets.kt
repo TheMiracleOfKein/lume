@@ -83,7 +83,7 @@ fun SettingItem(id: String, content: @Composable () -> Unit) {
         // Let the page lay out (and the enter transition settle) before scrolling.
         delay(FOCUS_DELAY_MS)
         requester.bringIntoView()
-        glow.animateTo(highlight, tween(FLASH_IN_MS))
+        glow.animateTo(highlight, Motion.medium())
         delay(FLASH_HOLD_MS)
         glow.animateTo(Color.Transparent, tween(FLASH_OUT_MS))
     }
@@ -97,7 +97,6 @@ fun SettingItem(id: String, content: @Composable () -> Unit) {
 }
 
 private const val FOCUS_DELAY_MS = 350L
-private const val FLASH_IN_MS = 250
 private const val FLASH_HOLD_MS = 900L
 private const val FLASH_OUT_MS = 900
 

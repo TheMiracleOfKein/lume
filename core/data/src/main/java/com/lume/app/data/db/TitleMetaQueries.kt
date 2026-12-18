@@ -121,8 +121,8 @@ interface GlossaryQueries {
 }
 
 interface SavedWordQueries {
-    /** Saved words, newest first; a null [sourceId] means every title. */
-    @Query("SELECT * FROM saved_words WHERE (:sourceId IS NULL OR (sourceId = :sourceId AND titleId = :titleId)) ORDER BY createdAt DESC")
+    /** Saved words, newest first; a null [sourceId] or [titleId] leaves that filter open. */
+    @Query("SELECT * FROM saved_words WHERE (:sourceId IS NULL OR sourceId = :sourceId) AND (:titleId IS NULL OR titleId = :titleId) ORDER BY createdAt DESC")
     fun observeSavedWords(sourceId: String?, titleId: String?): Flow<List<SavedWordEntity>>
 
     @Query("SELECT word FROM saved_words WHERE sourceId = :sourceId AND titleId = :titleId")

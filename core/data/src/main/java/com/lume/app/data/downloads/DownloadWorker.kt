@@ -43,8 +43,18 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         runCatching { setForeground(foregroundInfo(queue.items.value)) }
         coroutineScope {
             val updates = launch {
+                var lastUpdate = 0L
+                var lastSignature: Triple<Int, Int, String>? = null
                 queue.items.collectLatest { items ->
-                    runCatching { setForeground(foregroundInfo(items)) }
+                    val running = items.filter { it.status == DownloadQueueEntity.STATUS_RUNNING }
+                    val left = items.count { it.status == DownloadQueueEntity.STATUS_PENDING || it.status == DownloadQueueEntity.STATUS_RUNNING }
+                    val sig = Triple(running.size, left, running.joinToString(",") { it.id.toString() })
+                    val now = System.currentTimeMillis()
+                    if (sig != lastSignature || now - lastUpdate >= FOREGROUND_THROTTLE_MS) {
+                        lastSignature = sig
+                        lastUpdate = now
+                        runCatching { setForeground(foregroundInfo(items)) }
+                    }
                 }
             }
             // Rows queued while the last pass was finishing would otherwise wait for the next start.
@@ -114,6 +124,7 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         private const val CHANNEL_ID = "downloads"
         private const val NOTIF_ID = 43
         private const val FAILED_NOTIF_ID = 44
+        private const val FOREGROUND_THROTTLE_MS = 500L
         const val ACTION_PAUSE = "com.lume.app.downloads.PAUSE"
         const val ACTION_CANCEL_ALL = "com.lume.app.downloads.CANCEL_ALL"
 

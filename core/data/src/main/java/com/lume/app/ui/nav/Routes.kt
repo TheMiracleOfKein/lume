@@ -50,14 +50,14 @@ object Routes {
     }
 
     fun title(sourceId: String, titleId: String) =
-        "title/$sourceId/${encode(titleId)}"
+        "title/${encode(sourceId)}/${encode(titleId)}"
 
     fun chapters(sourceId: String, titleId: String) =
-        "title/$sourceId/${encode(titleId)}/chapters"
+        "title/${encode(sourceId)}/${encode(titleId)}/chapters"
 
     /** [page] / [offset] open an exact spot (bookmark, Continue); without them the chapter resumes itself. */
     fun reader(sourceId: String, titleId: String, chapterId: String, page: Int? = null, offset: Float? = null): String {
-        val base = "read/$sourceId/${encode(titleId)}/${encode(chapterId)}"
+        val base = "read/${encode(sourceId)}/${encode(titleId)}/${encode(chapterId)}"
         return if (page == null) base else "$base?page=$page&offset=${offset ?: 0f}"
     }
 

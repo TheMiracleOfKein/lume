@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.lume.app.R
 import com.lume.app.data.network.DohProvider
+import com.lume.app.domain.MediaKind
 import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.components.ConfirmDialog
 import com.lume.app.ui.components.SwitchRow
@@ -42,13 +43,15 @@ fun SourcesSettings(nav: NavHostController, vm: SettingsViewModel) {
                 onCheckedChange = vm::setSearchNsfw,
             )
         }
-        SettingItem("similar_titles") {
-            SwitchRow(
-                label = stringResource(R.string.settings_similar_titles),
-                hint = stringResource(R.string.settings_similar_titles_hint),
-                checked = similarTitles,
-                onCheckedChange = vm::setSimilarTitles,
-            )
+        if (LocalSettingsMode.current == MediaKind.Comics) {
+            SettingItem("similar_titles") {
+                SwitchRow(
+                    label = stringResource(R.string.settings_similar_titles),
+                    hint = stringResource(R.string.settings_similar_titles_hint),
+                    checked = similarTitles,
+                    onCheckedChange = vm::setSimilarTitles,
+                )
+            }
         }
     }
 }

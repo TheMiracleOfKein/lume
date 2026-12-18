@@ -74,7 +74,7 @@ object ReadAloud {
                 settings = app.prefs.readAloudSettings.value,
             ),
         )
-        appContext.startService(Intent(appContext, ReadAloudService::class.java))
+        ContextCompat.startForegroundService(appContext, Intent(appContext, ReadAloudService::class.java))
     }
 
     fun pause() {
@@ -93,6 +93,8 @@ object ReadAloud {
     }
 
     fun stop() {
+        pauseTimeout?.cancel()
+        pauseTimeout = null
         resumeOnFocus = false
         val e = engine ?: return
         engine = null

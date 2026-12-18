@@ -8,21 +8,40 @@ import com.lume.app.data.network.ServerEndpoints
 import java.io.ByteArrayInputStream
 
 /**
- * A [WebViewClient] that refuses plain `http://` pages and subresources unless the host is a
- * server the user added, the same rule the OkHttp client applies. The platform allows cleartext
- * for every host, so the WebViews have to enforce it themselves.
+ * A [WebViewClient] that refuses unsafe schemes (`file:`, `javascript:`, `content:`, etc.) and
+ * plain `http://` pages and subresources unless the host is a server the user added, matching
+ * the OkHttp client's cleartext policy.
  */
 open class GuardedWebViewClient(private val servers: ServerEndpoints) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
-        request?.url?.toString()?.let(servers::blocksCleartext) == true
+        !isAllowedNavigationUrl(request?.url?.toString(), servers)
 
     @Deprecated("Deprecated in Java")
     override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
-        url?.let(servers::blocksCleartext) == true
+        !isAllowedNavigationUrl(url, servers)
 
     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
         val url = request?.url?.toString() ?: return null
-        if (!servers.blocksCleartext(url)) return null
+        if (!isBlockedSubresourceUrl(url, servers)) return null
         return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }
+}
+
+internal fun isAllowedNavigationUrl(url: String?, servers: ServerEndpoints): Boolean {
+    val trimmed = url?.trim().orEmpty()
+    if (trimmed.isEmpty()) return false
+    val colon = trimmed.indexOf(':')
+    if (colon <= 0) return false
+    val scheme = trimmed.substring(0, colon).lowercase()
+    if (scheme != "https" && scheme != "http") return false
+    return !servers.blocksCleartext(trimmed)
+}
+
+internal fun isBlockedSubresourceUrl(url: String, servers: ServerEndpoints): Boolean {
+    val trimmed = url.trim()
+    val colon = trimmed.indexOf(':')
+    if (colon <= 0) return true
+    val scheme = trimmed.substring(0, colon).lowercase()
+    if (scheme == "file" || scheme == "content" || scheme == "javascript") return true
+    return servers.blocksCleartext(trimmed)
 }

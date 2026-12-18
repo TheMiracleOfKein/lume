@@ -203,10 +203,7 @@ internal fun TextCleanupSheet(
                         checked = rule.enabled,
                         onCheckedChange = { onToggle(rule.id) },
                     )
-                    IconButton(
-                        onClick = { onDelete(rule.id) },
-                        modifier = Modifier.size(36.dp),
-                    ) {
+                    IconButton(onClick = { onDelete(rule.id) }) {
                         Icon(
                             Icons.Outlined.Delete,
                             contentDescription = stringResource(R.string.cd_delete_rule),

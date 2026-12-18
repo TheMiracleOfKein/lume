@@ -186,20 +186,21 @@ class TrackerSync(
                     pageCount = localProgress?.takeIf { it.chapterId == chapter.id }?.pageCount ?: 0,
                 ),
             )
-            var marked = 0
+            val toMark = mutableListOf<ChapterReadEntity>()
+            val now = System.currentTimeMillis()
             for (ch in chapters) {
                 val n = chapterProgressNumber(chapters, ch.id)
                 if (n in 1..target && ch.id !in readIds) {
-                    dao.markChapterRead(
-                        ChapterReadEntity(
-                            sourceId = sourceId,
-                            titleId = titleId,
-                            chapterId = ch.id,
-                        ),
+                    toMark += ChapterReadEntity(
+                        sourceId = sourceId,
+                        titleId = titleId,
+                        chapterId = ch.id,
+                        readAt = now,
                     )
-                    marked++
                 }
             }
+            if (toMark.isNotEmpty()) dao.markChaptersRead(toMark)
+            val marked = toMark.size
             localUpdated = true
             details += context.getString(R.string.sync_local_pulled, target) +
                 if (marked > 0) context.getString(R.string.sync_marked_read, marked) else ""

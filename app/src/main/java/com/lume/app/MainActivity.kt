@@ -52,9 +52,9 @@ class MainActivity : AppCompatActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
         }
-        handleOAuthIntent(intent)
         // After rotation the same intent comes back; only a fresh launch opens its route.
         if (savedInstanceState == null) {
+            handleOAuthIntent(intent)
             ContinueReading.reportShortcutUsed(this, intent)
             AppLinks.handle(intent)
             handleReadingList(intent)
@@ -148,6 +148,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleOAuthIntent(intent)
         ContinueReading.reportShortcutUsed(this, intent)
         AppLinks.handle(intent)
@@ -212,6 +213,8 @@ class MainActivity : AppCompatActivity() {
         if (data.scheme != "lume" || data.host != "oauth") return
         val code = data.getQueryParameter("code") ?: return
         val tracker = data.pathSegments.firstOrNull() ?: return
+        // Consume once so a configuration change never re-exchanges the single-use code.
+        intent.data = null
         lifecycleScope.launch {
             val trackers = (application as LumeApp).container.trackers
             val ok = when (tracker) {

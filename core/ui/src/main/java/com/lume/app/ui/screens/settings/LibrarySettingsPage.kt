@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
 import com.lume.app.data.db.WatchedFolderEntity
+import com.lume.app.domain.MediaKind
 import com.lume.app.ui.theme.AppColors
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -205,13 +206,15 @@ fun LibrarySettingsPage(nav: NavHostController, vm: SettingsViewModel) {
     }
     SettingsSectionTitle(R.string.settings_section_library)
     SettingsGroup {
-        SettingItem("find_sources") {
-            SwitchRow(
-                label = stringResource(R.string.settings_find_other_sources),
-                hint = stringResource(R.string.settings_find_other_sources_hint),
-                checked = findOtherSources,
-                onCheckedChange = vm::setFindOtherSources,
-            )
+        if (LocalSettingsMode.current == MediaKind.Comics) {
+            SettingItem("find_sources") {
+                SwitchRow(
+                    label = stringResource(R.string.settings_find_other_sources),
+                    hint = stringResource(R.string.settings_find_other_sources_hint),
+                    checked = findOtherSources,
+                    onCheckedChange = vm::setFindOtherSources,
+                )
+            }
         }
         SettingItem("reading_stats") {
             SettingsLink(stringResource(R.string.stats_title), stringResource(R.string.settings_stats_hint)) {

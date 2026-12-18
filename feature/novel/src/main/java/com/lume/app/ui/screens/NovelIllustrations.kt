@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -53,6 +54,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.lume.app.R
 import com.lume.app.data.novel.NovelBlock
+import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.components.SheetHeader
 import com.lume.app.ui.theme.AppColors
 
@@ -116,6 +118,7 @@ internal fun IllustrationLightboxDialog(
                     .fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.55f))
                     .statusBarsPadding()
+                    .windowInsetsPadding(LumeInsets.sides)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

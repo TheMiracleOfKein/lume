@@ -59,7 +59,18 @@ class SourceHosts(
             for (url in urls()) {
                 val body = runCatching { http.get(URI(url), checkCloudflare = false).body }.getOrNull() ?: continue
                 val parsed = runCatching { json.decodeFromString(HostsFile.serializer(), body) }.getOrNull() ?: continue
-                runCatching { cacheFile.writeText(body) }
+                runCatching {
+                    cacheFile.parentFile?.mkdirs()
+                    val tmp = File(cacheFile.parentFile, "${cacheFile.name}.tmp")
+                    try {
+                        tmp.writeText(body)
+                        if (!tmp.renameTo(cacheFile)) {
+                            tmp.copyTo(cacheFile, overwrite = true)
+                        }
+                    } finally {
+                        tmp.delete()
+                    }
+                }
                 prefs.setHostsFetchedAt(now)
                 val changed = parsed != _file.value
                 _file.value = parsed

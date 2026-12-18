@@ -2,7 +2,7 @@ package com.lume.app.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import com.lume.app.ui.theme.Motion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -216,7 +216,7 @@ internal fun PagedPageImage(
 private fun PanelSpotlight(zoomState: ZoomableState, panel: PageRect?, instant: Boolean) {
     val strength by animateFloatAsState(
         targetValue = if (panel != null) 1f else 0f,
-        animationSpec = if (instant) snap() else tween(SPOTLIGHT_FADE_MS),
+        animationSpec = if (instant) snap() else Motion.medium(),
         label = "panelSpotlight",
     )
     // The last panel stays the hole while the dim fades out.
@@ -247,7 +247,6 @@ private fun PanelSpotlight(zoomState: ZoomableState, panel: PageRect?, instant: 
 
 /** How dark the screen gets around the panel in focus. */
 private const val SPOTLIGHT_ALPHA = 0.7f
-private const val SPOTLIGHT_FADE_MS = 220
 private val SPOTLIGHT_PADDING = 4.dp
 
 /**

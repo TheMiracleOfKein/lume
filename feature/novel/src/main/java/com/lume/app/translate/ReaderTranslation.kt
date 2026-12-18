@@ -270,13 +270,18 @@ class ReaderTranslation(
             }
         }
         scope.launch {
+            var firstGlossary = true
             // Several quick edits (a pasted list, a few adds) translate again once.
             dao.glossary(sourceId, titleId).debounce(GLOSSARY_SETTLE_MS).collect { list ->
                 val old = glossary
                 glossary = list
                 refreshPrioritizedGlossary(list)
                 knownSources = dao.glossarySources(sourceId, titleId)
-                if (target != null && needsRetranslate(old, list)) retranslate()
+                if (firstGlossary) {
+                    firstGlossary = false
+                } else if (target != null && needsRetranslate(old, list)) {
+                    retranslate()
+                }
             }
         }
         // Another engine (or DeepL key, AI service or model) picked while reading: translate again with it.
@@ -505,10 +510,13 @@ class ReaderTranslation(
                 try {
                     val start = if (id == currentChapterId) anchorBlock() else 0
                     val result = translator.translateWithRaw(original, route, glossaryNow, start) { partial, done, total ->
-                        replace(id, partial, original, lc.translatedTitle)
+                        val currentTitle = loaded().firstOrNull { it.chapter.id == id }?.translatedTitle ?: lc.translatedTitle
+                        replace(id, partial, original, currentTitle)
                         if (id == currentChapterId && service != null) progress = TranslationProgress.Working(done, total, service)
                     }
-                    val translatedTitle = runCatching { translator.translateTitle(lc.chapter.title, route) }.getOrNull()
+                    val translatedTitle = runCatching { translator.translateTitle(lc.chapter.title, route) }
+                        .onFailure { if (it is CancellationException) throw it }
+                        .getOrNull()
                     replace(id, result.blocks, original, translatedTitle)
                     (route.provider as? LlmProvider)?.let { llm ->
                         val tail = llm.lastTranslated()
