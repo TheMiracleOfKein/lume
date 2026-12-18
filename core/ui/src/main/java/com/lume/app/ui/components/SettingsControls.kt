@@ -42,13 +42,13 @@ import com.lume.app.ui.theme.Motion
 
 @Composable
 fun lumeSwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedThumbColor = Color.White,
+    checkedThumbColor = AppColors.onAccent,
     checkedTrackColor = AppColors.accent,
     checkedBorderColor = AppColors.accent,
     uncheckedThumbColor = AppColors.textSecondary,
     uncheckedTrackColor = AppColors.cardHigh,
     uncheckedBorderColor = AppColors.cardHigh,
-    disabledCheckedThumbColor = Color.White.copy(alpha = 0.38f),
+    disabledCheckedThumbColor = AppColors.onAccent.copy(alpha = 0.38f),
     disabledCheckedTrackColor = AppColors.accent.copy(alpha = 0.38f),
     disabledCheckedBorderColor = AppColors.accent.copy(alpha = 0.38f),
     disabledUncheckedThumbColor = AppColors.textSecondary.copy(alpha = 0.38f),

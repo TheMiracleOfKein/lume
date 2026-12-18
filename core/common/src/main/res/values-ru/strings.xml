@@ -1998,4 +1998,6 @@
     <!-- Унификация интерфейса -->
     <string name="action_more_short">Ещё</string>
     <string name="library_more_actions_title">Действия с выбранным</string>
+    <string name="reader_mode_unavailable_title">Ридер недоступен</string>
+    <string name="reader_mode_unavailable_message">Эта сборка не содержит ридер для данного формата.</string>
 </resources>

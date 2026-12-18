@@ -1911,4 +1911,6 @@
     <!-- UI design system unification -->
     <string name="action_more_short">More</string>
     <string name="library_more_actions_title">Selection actions</string>
+    <string name="reader_mode_unavailable_title">Reader unavailable</string>
+    <string name="reader_mode_unavailable_message">This build does not include the reader for this format.</string>
 </resources>

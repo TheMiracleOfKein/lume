@@ -35,7 +35,9 @@ import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.BackButton
 import com.lume.app.ui.components.LumeActionSheet
 import com.lume.app.ui.components.LumeBadge
+import com.lume.app.ui.components.LumeBottomSheet
 import com.lume.app.ui.components.LumeEmptyState
+import com.lume.app.ui.components.SheetHeader
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -444,78 +446,99 @@ private fun ServerTextField(
 }
 
 /** Adds or edits a self-hosted server: type, address and sign-in. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ServerDialog(draft: SourcesViewModel.ServerDraft, onSave: () -> Unit, onDismiss: () -> Unit) {
     val editing = draft.editId != null
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (editing) R.string.server_edit_title else R.string.server_add)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (!editing) {
-                    Text(stringResource(R.string.server_type), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SourceEngines.serverEngines.forEach { engine ->
-                            ChoiceChip(
-                                label = SourceEngines.displayName(engine),
-                                selected = draft.engine == engine,
-                                onClick = { draft.engine = engine },
-                            )
-                        }
+    LumeBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            SheetHeader(
+                title = stringResource(if (editing) R.string.server_edit_title else R.string.server_add),
+                onClose = onDismiss,
+            )
+            if (!editing) {
+                Text(stringResource(R.string.server_type), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SourceEngines.serverEngines.forEach { engine ->
+                        ChoiceChip(
+                            label = SourceEngines.displayName(engine),
+                            selected = draft.engine == engine,
+                            onClick = { draft.engine = engine },
+                        )
                     }
                 }
-                Text(stringResource(R.string.server_name), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-                ServerTextField(draft.name, { draft.name = it }, placeholder = stringResource(R.string.server_name_hint))
-                Text(stringResource(R.string.server_url), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-                ServerTextField(draft.url, { draft.url = it }, placeholder = "https://komga.example.com", keyboardType = KeyboardType.Uri)
-                if (draft.isPlainHttp) {
-                    Text(
-                        stringResource(R.string.server_http_warning),
-                        color = AppColors.danger,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                Text(stringResource(R.string.server_signin), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChoiceChip(
-                        label = stringResource(R.string.server_signin_password),
-                        selected = !draft.useApiKey,
-                        onClick = { draft.useApiKey = false },
-                    )
-                    ChoiceChip(
-                        label = stringResource(R.string.server_signin_apikey),
-                        selected = draft.useApiKey,
-                        onClick = { draft.useApiKey = true },
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                if (draft.useApiKey) {
-                    ServerTextField(draft.apiKey, { draft.apiKey = it }, secret = true, placeholder = stringResource(R.string.server_apikey))
-                } else {
-                    ServerTextField(draft.username, { draft.username = it }, placeholder = stringResource(R.string.server_username))
-                    Spacer(Modifier.height(6.dp))
-                    ServerTextField(draft.password, { draft.password = it }, secret = true, placeholder = stringResource(R.string.server_password))
-                }
+            }
+            Text(stringResource(R.string.server_name), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+            ServerTextField(draft.name, { draft.name = it }, placeholder = stringResource(R.string.server_name_hint))
+            Text(stringResource(R.string.server_url), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+            ServerTextField(draft.url, { draft.url = it }, placeholder = "https://komga.example.com", keyboardType = KeyboardType.Uri)
+            if (draft.isPlainHttp) {
                 Text(
-                    stringResource(if (editing) R.string.server_signin_keep else R.string.server_signin_optional),
-                    color = AppColors.textTertiary,
+                    stringResource(R.string.server_http_warning),
+                    color = AppColors.danger,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 6.dp),
                 )
-                draft.error?.let {
-                    Text(it, color = AppColors.danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            Text(stringResource(R.string.server_signin), color = AppColors.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChoiceChip(
+                    label = stringResource(R.string.server_signin_password),
+                    selected = !draft.useApiKey,
+                    onClick = { draft.useApiKey = false },
+                )
+                ChoiceChip(
+                    label = stringResource(R.string.server_signin_apikey),
+                    selected = draft.useApiKey,
+                    onClick = { draft.useApiKey = true },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            if (draft.useApiKey) {
+                ServerTextField(draft.apiKey, { draft.apiKey = it }, secret = true, placeholder = stringResource(R.string.server_apikey))
+            } else {
+                ServerTextField(draft.username, { draft.username = it }, placeholder = stringResource(R.string.server_username))
+                Spacer(Modifier.height(6.dp))
+                ServerTextField(draft.password, { draft.password = it }, secret = true, placeholder = stringResource(R.string.server_password))
+            }
+            Text(
+                stringResource(if (editing) R.string.server_signin_keep else R.string.server_signin_optional),
+                color = AppColors.textTertiary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            draft.error?.let {
+                Text(it, color = AppColors.danger, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.action_cancel), color = AppColors.textSecondary)
+                }
+                Button(
+                    onClick = onSave,
+                    enabled = !draft.saving,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.accent,
+                        contentColor = AppColors.onAccent,
+                    ),
+                ) {
+                    Text(stringResource(R.string.action_save))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onSave, enabled = !draft.saving) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
+        }
+    }
 }
 
 @Composable

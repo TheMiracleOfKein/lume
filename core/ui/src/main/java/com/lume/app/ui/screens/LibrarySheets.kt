@@ -131,28 +131,30 @@ internal fun LibrarySheet(
                     }
                 }
             }
-            1 -> LibrarySort.entries.forEach { sort ->
-                val active = settings.sort == sort
-                SheetRow(
-                    label = stringResource(sort.labelRes),
-                    icon = when {
-                        !active -> null
-                        sort == LibrarySort.Random -> Icons.Outlined.Shuffle
-                        settings.ascending -> Icons.Outlined.ArrowUpward
-                        else -> Icons.Outlined.ArrowDownward
-                    },
-                    iconTint = AppColors.accentText,
-                    onClick = {
-                        // The random sort has no direction; picking it again shuffles anew.
-                        if (sort == LibrarySort.Random) onReshuffle()
-                        onChange {
-                            if (sort == LibrarySort.Random) it.copy(sort = sort, ascending = true)
-                            else if (it.sort == sort) it.copy(ascending = !it.ascending)
-                            // Newest / most first is what people want from the time and count sorts.
-                            else it.copy(sort = sort, ascending = sort == LibrarySort.Title)
-                        }
-                    },
-                )
+            1 -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                LibrarySort.entries.forEach { sort ->
+                    val active = settings.sort == sort
+                    SheetRow(
+                        label = stringResource(sort.labelRes),
+                        icon = when {
+                            !active -> null
+                            sort == LibrarySort.Random -> Icons.Outlined.Shuffle
+                            settings.ascending -> Icons.Outlined.ArrowUpward
+                            else -> Icons.Outlined.ArrowDownward
+                        },
+                        iconTint = AppColors.accentText,
+                        onClick = {
+                            // The random sort has no direction; picking it again shuffles anew.
+                            if (sort == LibrarySort.Random) onReshuffle()
+                            onChange {
+                                if (sort == LibrarySort.Random) it.copy(sort = sort, ascending = true)
+                                else if (it.sort == sort) it.copy(ascending = !it.ascending)
+                                // Newest / most first is what people want from the time and count sorts.
+                                else it.copy(sort = sort, ascending = sort == LibrarySort.Title)
+                            }
+                        },
+                    )
+                }
             }
             else -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 Text(
