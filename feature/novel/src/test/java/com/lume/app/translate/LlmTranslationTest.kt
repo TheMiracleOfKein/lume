@@ -14,6 +14,7 @@ import com.lume.app.llm.parseModels
 import com.lume.app.llm.refusedParams
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -429,5 +430,94 @@ class LlmTranslationTest {
         // A removed term keeps the words the engine wrote.
         val without = listOf(GlossaryEntry("Kirito", "Кирито"))
         assertEquals("Асуна и Кирито", TranslationMarkup.spans(TranslationMarkup.sourcesToMarks(stored, without), without).joinToString("") { it.text })
+    }
+
+    @Test
+    fun polishSystemPromptCarriesRussianRulesCodexAndGlossaryWithoutTermExtraction() {
+        val s = polishSystemPrompt(
+            lang = "ru",
+            style = "ГГ говорит грубовато",
+            coreGlossary = listOf(SuggestedTerm("Лин Фен", "Линь Фэн", "character")),
+            codexCharacters = listOf("Линь Фэн: Главный герой, мужчина, мечник"),
+        )
+        assertTrue(s.contains("literary editor"))
+        assertTrue(s.contains("Keep the text in Russian"))
+        assertTrue(s.contains("For Russian:"))
+        assertTrue(s.contains("ГГ говорит грубовато"))
+        assertTrue(s.contains("Линь Фэн: Главный герой, мужчина, мечник"))
+        assertTrue(s.contains("Лин Фен -> Линь Фэн (character)"))
+        assertFalse(s.contains("[TERMS]"))
+    }
+
+    @Test
+    fun codexCharacterLinesFilterAndPrioritizeCharacters() {
+        fun entry(id: Long, name: String, kind: String, score: Double, note: String? = null, summary: String? = null) =
+            com.lume.app.data.db.CodexEntryWithAliases(
+                entry = com.lume.app.data.db.CodexEntryEntity(
+                    id = id,
+                    sourceId = "s",
+                    titleId = "t",
+                    name = name,
+                    kind = kind,
+                    note = note,
+                    summary = summary,
+                    importanceScore = score,
+                ),
+                aliases = emptyList(),
+            )
+        val lines = codexCharacterLines(
+            listOf(
+                entry(1, "Таверна", "place", 99.0, note = "Старая таверна"),
+                entry(2, "Асуна", "character", 10.0, summary = "Фехтовальщица, девушка"),
+                entry(3, "Кирито", "character", 25.0, note = "Главный герой, парень", summary = "Игнорируется при наличии заметки"),
+            ),
+        )
+        assertEquals(
+            listOf("Кирито: Главный герой, парень", "Асуна: Фехтовальщица, девушка"),
+            lines,
+        )
+    }
+
+    @Test
+    fun polishProviderUsesDistinctCacheIdFeatureTemperatureAndSkipsTermExtraction() = runBlocking {
+        val requests = mutableListOf<JsonObject>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer = okio.Buffer()
+            chain.request().body!!.writeTo(buffer)
+            requests += Json.parseToJsonElement(buffer.readUtf8()).jsonObject
+            val content = "[0] Он взял свой меч и вышел.\n[TERMS]\nМеч = Клинок | item"
+            val reply = buildJsonObject {
+                putJsonArray("choices") { addJsonObject { putJsonObject("message") { put("content", content) } } }
+                putJsonObject("usage") { put("prompt_tokens", 40); put("completion_tokens", 15) }
+            }.toString()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(reply.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val usage = mutableListOf<AiFeature>()
+        val client = LlmClient(http, LlmConfig(LlmPreset.Custom, "http://local/v1", "m", null)) { f, _ -> usage += f }
+        val suggested = mutableListOf<SuggestedTerm>()
+        val translateProvider = LlmProvider(client, emptyList(), emptyList(), null, mode = LlmTaskMode.Translate)
+        val polishProvider = LlmProvider(
+            client = client,
+            glossary = emptyList(),
+            knownSources = emptyList(),
+            style = null,
+            extractTerms = true,
+            mode = LlmTaskMode.Polish,
+            codexCharacters = listOf("Кирито: Парень, мечник"),
+            onTerms = { suggested += it },
+        )
+        assertTrue(polishProvider.cacheId.contains(":polish"))
+        assertFalse(translateProvider.cacheId.contains(":polish"))
+        assertTrue(answerTokens(4_000, "ru", "ru") < answerTokens(4_000, "en", "ru"))
+
+        val out = polishProvider.translate("ru", "ru", listOf("Он взяла его свой меч и вышли."))
+        assertEquals(listOf("Он взял свой меч и вышел."), out)
+        assertTrue(suggested.isEmpty())
+        assertEquals(listOf(AiFeature.Polish), usage)
+        assertEquals("0.2", requests.single()["temperature"]!!.jsonPrimitive.content)
+        val sys = requests.single()["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue(sys.contains("Кирито: Парень, мечник"))
+        assertTrue(sys.contains("Keep the text in Russian"))
     }
 }

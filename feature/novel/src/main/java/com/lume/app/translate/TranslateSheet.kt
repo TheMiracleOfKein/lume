@@ -102,6 +102,23 @@ fun TranslateSheet(
     ) {
         SheetHeader(stringResource(R.string.translate_title), onClose = onClose)
 
+        // ---- Fix translation (AI) ----
+        val polishBlocker = remember(llmPreset, llmUrl, llmModel, llmKeys, checks) { translation.polishBlocker() }
+        SwitchRow(
+            label = stringResource(R.string.polish_switch),
+            hint = when (polishBlocker) {
+                null -> stringResource(R.string.polish_switch_hint)
+                else -> stringResource(R.string.translate_needs_llm)
+            },
+            checked = translation.isPolish,
+            onCheckedChange = { on ->
+                if (!on) translation.disable() else if (polishBlocker == null) translation.enablePolish()
+            },
+        )
+        if (polishBlocker != null && engine != TranslationEngine.Llm) {
+            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ai_set_up)) }
+        }
+
         // ---- Read in … ----
         // The sheet recomposes when the add-on state or the DeepL key changes (both collected above).
         for (to in translation.targets) {
@@ -116,7 +133,7 @@ fun TranslateSheet(
                     TranslationBlocker.NoDeepLKey -> stringResource(R.string.translate_needs_deepl_key)
                     TranslationBlocker.NoLlmSetup -> stringResource(R.string.translate_needs_llm)
                 },
-                checked = translation.target == to,
+                checked = translation.target == to && !translation.isPolish,
                 onCheckedChange = { on ->
                     if (!on) translation.disable() else if (blocker == null) translation.enable(to)
                 },
@@ -139,6 +156,17 @@ fun TranslateSheet(
             onRetry = translation::retry,
             onOpenSettings = onOpenSettings,
         )
+
+        if (translation.isPolish) {
+            LlmOptionsPanel(
+                translation = translation,
+                saveAiTranslations = saveAiTranslations,
+                onSaveAiTranslationsChange = { scope.launch { container.prefs.setSaveAiTranslations(it) } },
+                onOpenSettings = onOpenSettings,
+                onOpenTitleAi = onOpenTitleAi,
+                aiEnabled = aiEnabled,
+            )
+        }
 
         // ---- Engine ----
         SettingsSection(stringResource(R.string.translate_engine))
@@ -195,26 +223,15 @@ fun TranslateSheet(
                 }
             }
             TranslationEngine.Llm -> {
-                LlmQuickChoice(onPreset = translation::setLlmPreset, onModel = translation::setLlmModel, onOpenSettings = onOpenSettings)
-                StyleNote(saved = translation.style, onSave = translation::setStyleNote)
-                SwitchRow(
-                    label = stringResource(R.string.ai_save_translations),
-                    hint = stringResource(R.string.ai_save_translations_hint),
-                    checked = saveAiTranslations,
-                    onCheckedChange = { scope.launch { container.prefs.setSaveAiTranslations(it) } },
-                )
-                if (onOpenTitleAi != null) {
-                    TextButton(onClick = onOpenTitleAi) {
-                        Text(stringResource(if (aiEnabled) R.string.title_ai_configure else R.string.title_ai_enable))
-                    }
-                }
-                if (translation.target != null) {
-                    TextButton(onClick = translation::translateCurrentAgain) { Text(stringResource(R.string.translate_again)) }
-                }
-                if (translation.hasCurrentSavedAiTranslation) {
-                    TextButton(onClick = translation::deleteCurrentSavedTranslation) {
-                        Text(stringResource(R.string.ai_delete_saved_translation), color = AppColors.danger)
-                    }
+                if (!translation.isPolish) {
+                    LlmOptionsPanel(
+                        translation = translation,
+                        saveAiTranslations = saveAiTranslations,
+                        onSaveAiTranslationsChange = { scope.launch { container.prefs.setSaveAiTranslations(it) } },
+                        onOpenSettings = onOpenSettings,
+                        onOpenTitleAi = onOpenTitleAi,
+                        aiEnabled = aiEnabled,
+                    )
                 }
             }
             TranslationEngine.Google, null -> Unit
@@ -234,6 +251,40 @@ fun TranslateSheet(
     }
     // Keeps the add-on updater alive with the sheet.
     remember(container) { TranslateAddon.updater(container) }
+}
+
+@Composable
+private fun LlmOptionsPanel(
+    translation: ReaderTranslation,
+    saveAiTranslations: Boolean,
+    onSaveAiTranslationsChange: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenTitleAi: (() -> Unit)?,
+    aiEnabled: Boolean,
+) {
+    LlmQuickChoice(onPreset = translation::setLlmPreset, onModel = translation::setLlmModel, onOpenSettings = onOpenSettings)
+    StyleNote(saved = translation.style, onSave = translation::setStyleNote)
+    SwitchRow(
+        label = stringResource(R.string.ai_save_translations),
+        hint = stringResource(R.string.ai_save_translations_hint),
+        checked = saveAiTranslations,
+        onCheckedChange = onSaveAiTranslationsChange,
+    )
+    if (onOpenTitleAi != null) {
+        TextButton(onClick = onOpenTitleAi) {
+            Text(stringResource(if (aiEnabled) R.string.title_ai_configure else R.string.title_ai_enable))
+        }
+    }
+    if (translation.target != null) {
+        TextButton(onClick = translation::translateCurrentAgain) {
+            Text(stringResource(if (translation.isPolish) R.string.polish_again else R.string.translate_again))
+        }
+    }
+    if (translation.hasCurrentSavedAiTranslation) {
+        TextButton(onClick = translation::deleteCurrentSavedTranslation) {
+            Text(stringResource(R.string.ai_delete_saved_translation), color = AppColors.danger)
+        }
+    }
 }
 
 @Composable

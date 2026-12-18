@@ -1881,12 +1881,15 @@
     <string name="chapter_indexed_badge">IDX</string>
     <string name="cd_ai_menu">AI actions</string>
     <string name="chapters_ai_translate_selected">AI translate selected</string>
+    <string name="chapters_ai_polish_selected">AI fix translation of selected</string>
     <string name="chapters_ai_index_selected">AI index selected</string>
     <string name="chapters_delete_selected_ai">Delete AI translations</string>
     <string name="chapters_ai_translate_downloaded">AI translate downloaded (%1$d)</string>
+    <string name="chapters_ai_polish_downloaded">AI fix downloaded (%1$d)</string>
     <string name="chapters_ai_index_downloaded">AI index downloaded (%1$d)</string>
     <string name="chapters_delete_ai_translations">Delete all AI translations</string>
     <string name="chapters_ai_translating_progress">AI translating: %1$d / %2$d</string>
+    <string name="chapters_ai_polishing_progress">AI fixing translation: %1$d / %2$d</string>
     <string name="chapters_ai_indexing_progress">AI indexing: %1$d / %2$d</string>
     <string name="dialog_delete_ai_title">Delete AI translations?</string>
     <string name="dialog_delete_ai_text">Remove saved AI translations for %1$d chapter(s)? Original chapters stay untouched.</string>
@@ -1913,4 +1916,14 @@
     <string name="library_more_actions_title">Selection actions</string>
     <string name="reader_mode_unavailable_title">Reader unavailable</string>
     <string name="reader_mode_unavailable_message">This build does not include the reader for this format.</string>
+
+    <!-- AI translation polishing / editing -->
+    <string name="ai_usage_polish">Translation cleanup</string>
+    <string name="polish_switch">Fix translation (AI)</string>
+    <string name="polish_switch_hint">Polishes rough or machine-translated chapters in the same language: fixes endings, pronouns, grammar, and awkward phrasing. Long-press a paragraph to see the original.</string>
+    <string name="polish_again">Fix this chapter again</string>
+    <string name="polish_progress">Fixing translation: %1$d of %2$d paragraphs</string>
+    <string name="polish_status_failed">Fixing translation failed · tap for details</string>
+    <string name="polish_stop">Stop fixing</string>
+    <string name="polish_failed_with">Fixing translation with %1$s failed</string>
 </resources>
