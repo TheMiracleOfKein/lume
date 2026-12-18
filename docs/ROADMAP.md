@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.29.1](releases/v1.29.1.md) | Audit & polish | pending |
+| [v1.29.1](releases/v1.29.1.md) | Audit & polish | 2026-12-18 |
 | [v1.29.0](releases/v1.29.0.md) | UI unification | 2026-12-12 |
 | [v1.28.0](releases/v1.28.0.md) | Chapters & Codex UI | 2026-12-12 |
 | [v1.27.1](releases/v1.27.1.md) | Indexing clear & translation cache fix | 2026-12-10 |
