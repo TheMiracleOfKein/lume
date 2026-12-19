@@ -88,6 +88,10 @@ data class NovelReaderSettings(
         theme == it.theme && warmFilter == it.warmFilter && kotlin.math.abs(dim - it.dim) < 0.02f
     }
 
+    /** Resets a custom brightness back to system when it has been unused for over [BRIGHTNESS_TIMEOUT_MS]. */
+    fun withFreshBrightness(lastUsedAt: Long, now: Long): NovelReaderSettings =
+        if (brightness >= 0f && isBrightnessExpired(lastUsedAt, now)) copy(brightness = BRIGHTNESS_SYSTEM) else this
+
     companion object {
         val FONT_SIZE_RANGE = 14..28
         val LINE_HEIGHT_RANGE = 1.2f..2.0f
@@ -97,5 +101,10 @@ data class NovelReaderSettings(
         val AUTO_SCROLL_SPEED_RANGE = 1..10
         const val BRIGHTNESS_SYSTEM = -1f
         const val BRIGHTNESS_MIN = 0.01f
+        /** Custom novel brightness stays for an hour of inactivity, then resets to system brightness. */
+        const val BRIGHTNESS_TIMEOUT_MS = 60 * 60_000L
+
+        fun isBrightnessExpired(lastUsedAt: Long, now: Long): Boolean =
+            lastUsedAt <= 0L || now < lastUsedAt || now - lastUsedAt > BRIGHTNESS_TIMEOUT_MS
     }
 }

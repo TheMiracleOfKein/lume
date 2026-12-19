@@ -250,7 +250,7 @@
     <string name="novel_auto_scroll_speed">Скорость автопрокрутки</string>
     <string name="novel_controls">Управление</string>
     <string name="novel_brightness_swipe">Яркость у левого края</string>
-    <string name="novel_brightness_swipe_summary">Проведите вверх или вниз вдоль левого края, чтобы изменить яркость экрана</string>
+    <string name="novel_brightness_swipe_summary">Проведите вверх или вниз вдоль левого края, чтобы изменить яркость экрана. Сбрасывается до системной через час без чтения.</string>
     <string name="novel_brightness_system">Системная яркость (сейчас %1$d %%)</string>
     <string name="novel_volume_keys">Листать клавишами громкости</string>
     <string name="novel_volume_keys_summary">Громкость вниз — вперёд, громкость вверх — назад</string>

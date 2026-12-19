@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.lume.app.data.security.SecretSealer
 import com.lume.app.domain.ReaderMode
@@ -131,6 +132,7 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
     private val novelShowChapterTitleKey = booleanPreferencesKey("novel_show_chapter_title")
     private val novelBrightnessSwipeKey = booleanPreferencesKey("novel_brightness_swipe")
     private val novelBrightnessKey = doublePreferencesKey("novel_brightness")
+    private val novelBrightnessUsedAtKey = longPreferencesKey("novel_brightness_used_at")
     private val novelVolumeKeysKey = booleanPreferencesKey("novel_volume_keys")
     private val novelStatusLineKey = booleanPreferencesKey("novel_status_line")
     private val novelParagraphIndentKey = intPreferencesKey("novel_paragraph_indent")
@@ -145,6 +147,9 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
     private val readAloudSpeedKey = doublePreferencesKey("read_aloud_speed")
     private val readAloudVoiceKey = stringPreferencesKey("read_aloud_voice")
     private val readAloudEngineKey = stringPreferencesKey("read_aloud_engine")
+
+    /** Epoch millis when a custom novel brightness was last actively used (0 when never/system). */
+    val novelBrightnessUsedAt: StateFlow<Long> = state { it[novelBrightnessUsedAtKey] ?: 0L }
 
     /** Text layout and colours of the novel reader. */
     val novelReaderSettings: StateFlow<NovelReaderSettings> = state { prefs ->
@@ -232,6 +237,11 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             it[novelShowChapterTitleKey] = s.showChapterTitle
             it[novelBrightnessSwipeKey] = s.brightnessSwipe
             it[novelBrightnessKey] = s.brightness.toDouble()
+            if (s.brightness >= 0f) {
+                it[novelBrightnessUsedAtKey] = System.currentTimeMillis()
+            } else {
+                it.remove(novelBrightnessUsedAtKey)
+            }
             it[novelVolumeKeysKey] = s.volumeKeys
             it[novelStatusLineKey] = s.statusLine
             it[novelParagraphIndentKey] = s.paragraphIndent
@@ -243,6 +253,16 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             it[novelWarmFilterKey] = s.warmFilter
             if (s.customFont.isNullOrBlank()) it.remove(novelCustomFontKey) else it[novelCustomFontKey] = s.customFont
             it[novelCodexHighlightsKey] = s.codexHighlights
+        }
+    }
+
+    /** Records that the novel reader's custom brightness was still in use at [now]. */
+    suspend fun touchNovelBrightness(now: Long = System.currentTimeMillis()) {
+        context.appDataStore.edit {
+            val saved = it[novelBrightnessKey]
+            if (saved != null && saved >= 0.0) {
+                it[novelBrightnessUsedAtKey] = now
+            }
         }
     }
 

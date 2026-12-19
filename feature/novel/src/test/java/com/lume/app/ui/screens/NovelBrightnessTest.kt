@@ -27,4 +27,21 @@ class NovelBrightnessTest {
         assertEquals(base.layoutOnly(), other.layoutOnly())
         assertEquals(false, base.layoutOnly() == base.copy(paragraphIndent = 2).layoutOnly())
     }
+
+    @Test
+    fun staleBrightnessResetsToSystemAfterInactivity() {
+        val custom = NovelReaderSettings(brightness = 0.85f)
+        val t0 = 1_700_000_000_000L
+        assertEquals(0.85f, custom.withFreshBrightness(t0, t0 + 30 * 60_000L).brightness, 0f)
+        assertEquals(0.85f, custom.withFreshBrightness(t0, t0 + NovelReaderSettings.BRIGHTNESS_TIMEOUT_MS).brightness, 0f)
+        assertEquals(
+            NovelReaderSettings.BRIGHTNESS_SYSTEM,
+            custom.withFreshBrightness(t0, t0 + NovelReaderSettings.BRIGHTNESS_TIMEOUT_MS + 1L).brightness,
+            0f,
+        )
+        assertEquals(NovelReaderSettings.BRIGHTNESS_SYSTEM, custom.withFreshBrightness(0L, t0).brightness, 0f)
+        assertEquals(NovelReaderSettings.BRIGHTNESS_SYSTEM, custom.withFreshBrightness(t0 + 1000L, t0).brightness, 0f)
+        val system = NovelReaderSettings(brightness = NovelReaderSettings.BRIGHTNESS_SYSTEM)
+        assertEquals(NovelReaderSettings.BRIGHTNESS_SYSTEM, system.withFreshBrightness(0L, t0).brightness, 0f)
+    }
 }
