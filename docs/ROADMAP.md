@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.31.0](releases/v1.31.0.md) | Reader settings & storage | pending |
+| [v1.31.0](releases/v1.31.0.md) | Reader settings & storage | 2026-12-19 |
 | [v1.30.1](releases/v1.30.1.md) | AI & brightness fixes | 2026-12-19 |
 | [v1.30.0](releases/v1.30.0.md) | AI translation cleanup | 2026-12-19 |
 | [v1.29.1](releases/v1.29.1.md) | Audit & polish | 2026-12-18 |
