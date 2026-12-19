@@ -102,29 +102,34 @@ fun TranslateSheet(
     ) {
         SheetHeader(stringResource(R.string.translate_title), onClose = onClose)
 
-        // ---- Fix translation (AI) ----
+        // ---- Reading mode (mutually exclusive) ----
+        SettingsSection(stringResource(R.string.translate_mode_section))
+        EngineRow(
+            title = stringResource(R.string.translate_mode_original),
+            hint = stringResource(R.string.translate_mode_original_hint),
+            selected = translation.target == null,
+            onSelect = { if (translation.target != null) translation.disable() },
+        )
         val polishBlocker = remember(llmPreset, llmUrl, llmModel, llmKeys, checks) { translation.polishBlocker() }
-        SwitchRow(
-            label = stringResource(R.string.polish_switch),
+        EngineRow(
+            title = stringResource(R.string.polish_switch),
             hint = when (polishBlocker) {
                 null -> stringResource(R.string.polish_switch_hint)
                 else -> stringResource(R.string.translate_needs_llm)
             },
-            checked = translation.isPolish,
-            onCheckedChange = { on ->
-                if (!on) translation.disable() else if (polishBlocker == null) translation.enablePolish()
-            },
+            selected = translation.isPolish,
+            enabled = polishBlocker == null || translation.isPolish,
+            onSelect = { if (!translation.isPolish && polishBlocker == null) translation.enablePolish() },
         )
         if (polishBlocker != null && engine != TranslationEngine.Llm) {
             TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ai_set_up)) }
         }
-
-        // ---- Read in … ----
         // The sheet recomposes when the add-on state or the DeepL key changes (both collected above).
         for (to in translation.targets) {
             val blocker = remember(engine, to, deeplKey, addon, llmPreset, llmUrl, llmModel, llmKeys, checks) { translation.blocker(engine, to) }
-            SwitchRow(
-                label = stringResource(R.string.translate_switch, languageName(to)),
+            val selected = translation.target == to && !translation.isPolish
+            EngineRow(
+                title = stringResource(R.string.translate_switch, languageName(to)),
                 hint = when (blocker) {
                     null -> stringResource(R.string.translate_switch_hint)
                     TranslationBlocker.NoEngine -> stringResource(R.string.translate_pick_engine)
@@ -133,20 +138,60 @@ fun TranslateSheet(
                     TranslationBlocker.NoDeepLKey -> stringResource(R.string.translate_needs_deepl_key)
                     TranslationBlocker.NoLlmSetup -> stringResource(R.string.translate_needs_llm)
                 },
-                checked = translation.target == to && !translation.isPolish,
-                onCheckedChange = { on ->
-                    if (!on) translation.disable() else if (blocker == null) translation.enable(to)
-                },
+                selected = selected,
+                enabled = blocker == null || selected,
+                onSelect = { if (!selected && blocker == null) translation.enable(to) },
             )
         }
-        if (translation.target == null) {
-            if (translation.shownSavedLang != null) {
-                TextButton(onClick = translation::disable) {
+
+        // ---- Quick original / processed toggle for the current chapter ----
+        when {
+            translation.target != null && translation.hasCurrentProcessed -> {
+                Spacer(Modifier.height(4.dp))
+                if (translation.peekingOriginal) {
+                    Hint(stringResource(R.string.translate_showing_original_note))
+                    OutlinedButton(
+                        onClick = translation::toggleOriginalForCurrent,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (translation.isPolish) R.string.translate_show_polished
+                                else R.string.translate_show_translation,
+                            ),
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = translation::toggleOriginalForCurrent,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.translate_show_original))
+                    }
+                }
+            }
+            translation.target == null && translation.shownSavedLang != null -> {
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = translation::toggleOriginalForCurrent,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(stringResource(R.string.translate_show_original))
                 }
-            } else if (translation.hasCurrentSavedAiTranslation) {
-                TextButton(onClick = translation::showSavedForCurrent) {
-                    Text(stringResource(R.string.translate_show_saved_ai))
+            }
+            translation.target == null && ((translation.peekingOriginal && translation.hasCurrentProcessed) || translation.hasCurrentSavedAiTranslation) -> {
+                Spacer(Modifier.height(4.dp))
+                Hint(stringResource(R.string.translate_saved_available_hint))
+                OutlinedButton(
+                    onClick = if (translation.peekingOriginal) translation::toggleOriginalForCurrent else translation::showSavedForCurrent,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (translation.currentSavedIsPolish) R.string.translate_show_saved_polish
+                            else R.string.translate_show_saved_ai,
+                        ),
+                    )
                 }
             }
         }

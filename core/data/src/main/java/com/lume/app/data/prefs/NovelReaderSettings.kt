@@ -64,6 +64,8 @@ data class NovelReaderSettings(
     val customFont: String? = null,
     /** Subtly highlight codex terms in text and open their info on short tap. */
     val codexHighlights: Boolean = true,
+    /** Whole chapters after the current one loaded ahead while reading, 0 … [ReaderSettings.MAX_PRELOAD_CHAPTERS]. */
+    val preloadChapters: Int = 0,
 ) {
     fun clamped(): NovelReaderSettings = copy(
         fontSize = fontSize.coerceIn(FONT_SIZE_RANGE),
@@ -75,6 +77,7 @@ data class NovelReaderSettings(
         autoScrollSpeed = autoScrollSpeed.coerceIn(AUTO_SCROLL_SPEED_RANGE),
         orientation = orientation.coerceIn(ReaderSettings.ORIENTATION_AUTO, ReaderSettings.ORIENTATION_LANDSCAPE),
         dim = if (dim.isNaN()) 0f else dim.coerceIn(0f, AppPreferences.MAX_DIM),
+        preloadChapters = preloadChapters.coerceIn(0, ReaderSettings.MAX_PRELOAD_CHAPTERS),
     )
 
     fun applyPreset(preset: NovelReadingPreset): NovelReaderSettings = copy(

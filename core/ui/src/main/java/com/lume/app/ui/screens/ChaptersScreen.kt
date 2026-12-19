@@ -217,7 +217,8 @@ fun ChaptersScreen(
             .associateBy { it.chapterId }
     }
     val hasHeader = branches.isNotEmpty() || multiSource
-    val headerOffset = if (hasHeader) 1 else 0
+    // TeamChips sits pinned above the LazyColumn rather than inside it.
+    val headerOffset = 0
     val listVisible = !vm.loading && vm.error == null && chapters.isNotEmpty()
 
     val lastReadGroupIdx = remember(groups, chapters, currentChapterId, readState, options.ascending) {
@@ -364,6 +365,16 @@ fun ChaptersScreen(
                             onDismissError = vm::dismissAiBatchError,
                         )
                     }
+                    if (hasHeader) {
+                        TeamChips(
+                            branches = branches,
+                            options = options,
+                            autoLabel = stringResource(if (branches.isEmpty()) R.string.chapters_source_auto else R.string.chapters_team_auto),
+                            onPrefer = vm::preferBranch,
+                            onShowAll = vm::showDuplicates,
+                        )
+                        HorizontalDivider(color = AppColors.divider)
+                    }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
@@ -371,17 +382,6 @@ fun ChaptersScreen(
                         // Fixed room for the overlaid selection bar, so the list never resizes.
                         contentPadding = PaddingValues(bottom = 16.dp + SelectionBarHeight),
                     ) {
-                        if (hasHeader) {
-                            item(key = "teams") {
-                                TeamChips(
-                                    branches = branches,
-                                    options = options,
-                                    autoLabel = stringResource(if (branches.isEmpty()) R.string.chapters_source_auto else R.string.chapters_team_auto),
-                                    onPrefer = vm::preferBranch,
-                                    onShowAll = vm::showDuplicates,
-                                )
-                            }
-                        }
                         if (displayed.isEmpty()) {
                             item(key = "empty") {
                                 LumeEmptyState(

@@ -1339,6 +1339,7 @@
     <string name="reader_preload_hint">More pages ahead means less waiting and more data and memory.</string>
     <string name="reader_preload_chapters">Chapters loaded ahead</string>
     <string name="reader_preload_chapters_hint">While you read, the next chapters download in the background, one page at a time with pauses so sites don\'t block it. Uses more data.</string>
+    <string name="novel_preload_chapters_hint">While you read, the next chapters load ahead in the background so switching is instant.</string>
     <string name="reader_orientation">Screen orientation</string>
     <string name="reader_orientation_auto">Auto</string>
     <string name="reader_orientation_portrait">Portrait</string>
@@ -1870,6 +1871,14 @@
     <string name="ai_delete_saved_translation">Delete saved AI translation</string>
     <string name="translate_show_original">Show original</string>
     <string name="translate_show_saved_ai">Show saved AI translation</string>
+    <string name="translate_show_translation">Show translation</string>
+    <string name="translate_show_polished">Show fixed text</string>
+    <string name="translate_show_saved_polish">Show saved fixed version</string>
+    <string name="translate_mode_section">Reading mode</string>
+    <string name="translate_mode_original">Original</string>
+    <string name="translate_mode_original_hint">Read the chapter text as published by the source.</string>
+    <string name="translate_showing_original_note">Showing the original text for this chapter.</string>
+    <string name="translate_saved_available_hint">A saved AI version is available for this chapter.</string>
     <string name="ai_chunk_size_label">Chapter splitting</string>
     <string name="ai_chunk_whole_chapter">Whole chapter</string>
     <plurals name="ai_chunk_paragraphs">

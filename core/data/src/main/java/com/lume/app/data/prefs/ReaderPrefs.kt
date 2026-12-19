@@ -144,6 +144,7 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
     private val novelWarmFilterKey = booleanPreferencesKey("novel_warm_filter")
     private val novelCustomFontKey = stringPreferencesKey("novel_custom_font")
     private val novelCodexHighlightsKey = booleanPreferencesKey("novel_codex_highlights")
+    private val novelPreloadChaptersKey = intPreferencesKey("novel_preload_chapters")
     private val readAloudSpeedKey = doublePreferencesKey("read_aloud_speed")
     private val readAloudVoiceKey = stringPreferencesKey("read_aloud_voice")
     private val readAloudEngineKey = stringPreferencesKey("read_aloud_engine")
@@ -177,6 +178,7 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             warmFilter = prefs[novelWarmFilterKey] ?: defaults.warmFilter,
             customFont = prefs[novelCustomFontKey]?.takeIf { it.isNotBlank() },
             codexHighlights = prefs[novelCodexHighlightsKey] ?: defaults.codexHighlights,
+            preloadChapters = prefs[novelPreloadChaptersKey] ?: defaults.preloadChapters,
         ).clamped()
     }
 
@@ -253,6 +255,7 @@ abstract class ReaderPrefs(context: Context, scope: CoroutineScope, secrets: Sec
             it[novelWarmFilterKey] = s.warmFilter
             if (s.customFont.isNullOrBlank()) it.remove(novelCustomFontKey) else it[novelCustomFontKey] = s.customFont
             it[novelCodexHighlightsKey] = s.codexHighlights
+            it[novelPreloadChaptersKey] = s.preloadChapters
         }
     }
 

@@ -142,6 +142,70 @@ class ReaderTranslation(
         get() = target ?: shownSavedLang
 
     private val shownSavedLangByChapter = HashMap<String, String>()
+    private val shownSavedIsPolishByChapter = HashMap<String, Boolean>()
+
+    private data class StashedProcessed(
+        val blocks: List<NovelBlock>,
+        val original: List<NovelBlock>,
+        val translatedTitle: String?,
+    )
+
+    private val peekOriginalChapterIds = HashSet<String>()
+    private val stashedProcessed = HashMap<String, StashedProcessed>()
+
+    /** True when the user temporarily switched the current chapter to the original without turning off the active mode. */
+    var peekingOriginal by mutableStateOf(false)
+        private set
+
+    /** True when the current chapter has a processed (translated/fixed) version displayed or stashed for instant toggle. */
+    var hasCurrentProcessed by mutableStateOf(false)
+        private set
+
+    /** True when the saved AI version shown/stashed for the current chapter is a polish (same language). */
+    var currentSavedIsPolish by mutableStateOf(false)
+        private set
+
+    private fun refreshCurrentDisplayState() {
+        val id = currentChapterId
+        if (id == null) {
+            peekingOriginal = false
+            hasCurrentProcessed = false
+            shownSavedLang = null
+            currentSavedIsPolish = false
+            return
+        }
+        val lc = loaded().firstOrNull { it.chapter.id == id }
+        peekingOriginal = id in peekOriginalChapterIds
+        hasCurrentProcessed = lc?.original != null || id in stashedProcessed
+        shownSavedLang = if (peekingOriginal) null else shownSavedLangByChapter[id]
+        currentSavedIsPolish = shownSavedIsPolishByChapter[id] == true
+    }
+
+    private fun applyProcessed(
+        chapterId: String,
+        blocks: List<NovelBlock>,
+        original: List<NovelBlock>,
+        translatedTitle: String?,
+    ) {
+        if (chapterId in peekOriginalChapterIds) {
+            stashedProcessed[chapterId] = StashedProcessed(blocks, original, translatedTitle)
+            if (chapterId == currentChapterId) refreshCurrentDisplayState()
+            return
+        }
+        replace(chapterId, blocks, original, translatedTitle)
+        if (chapterId == currentChapterId) refreshCurrentDisplayState()
+    }
+
+    private fun clearOriginalPeek(chapterId: String? = null) {
+        if (chapterId == null) {
+            peekOriginalChapterIds.clear()
+            stashedProcessed.clear()
+        } else {
+            peekOriginalChapterIds.remove(chapterId)
+            stashedProcessed.remove(chapterId)
+        }
+        refreshCurrentDisplayState()
+    }
 
     /** Set when the user explicitly turns translation off in this reader session. */
     private var userDisabledInSession = false
@@ -368,7 +432,9 @@ class ReaderTranslation(
     fun enable(to: String) {
         userDisabledInSession = false
         shownSavedLangByChapter.clear()
+        shownSavedIsPolishByChapter.clear()
         shownSavedLang = null
+        clearOriginalPeek()
         target = to
         val willUseLlm = to.equals(sourceLanguage, ignoreCase = true) || engine == TranslationEngine.Llm
         save(to, enableAiIfLlm = willUseLlm)
@@ -386,18 +452,56 @@ class ReaderTranslation(
         userDisabledInSession = true
         target = null
         shownSavedLangByChapter.clear()
+        shownSavedIsPolishByChapter.clear()
         shownSavedLang = null
+        clearOriginalPeek()
         rollingPrevious = emptyList()
         cancelAll()
         progress = TranslationProgress.Idle
         save(null)
         for (lc in loaded()) lc.original?.let { replace(lc.chapter.id, it, null, null) }
+        refreshCurrentDisplayState()
+    }
+
+    /**
+     * Switches the current chapter between the processed (translated/fixed) version and the
+     * original text without cancelling jobs or changing the active reading mode.
+     */
+    fun toggleOriginalForCurrent() {
+        val id = currentChapterId ?: return
+        val lc = loaded().firstOrNull { it.chapter.id == id } ?: return
+        if (id in peekOriginalChapterIds) {
+            val stashed = stashedProcessed.remove(id)
+            peekOriginalChapterIds.remove(id)
+            if (stashed != null) {
+                replace(id, stashed.blocks, stashed.original, stashed.translatedTitle)
+            } else if (target == null && id in savedAiChapterIds) {
+                showSavedForCurrent()
+            }
+            refreshCurrentDisplayState()
+            return
+        }
+        val orig = lc.original
+        if (orig != null) {
+            stashedProcessed[id] = StashedProcessed(lc.blocks, orig, lc.translatedTitle)
+            peekOriginalChapterIds.add(id)
+            replace(id, orig, null, null)
+            refreshCurrentDisplayState()
+        }
     }
 
     /** Displays the saved AI translation for the current chapter without turning on live translation. */
     fun showSavedForCurrent() {
         userDisabledInSession = false
-        val lc = loaded().firstOrNull { it.chapter.id == currentChapterId } ?: return
+        val id = currentChapterId ?: return
+        val stashed = stashedProcessed.remove(id)
+        peekOriginalChapterIds.remove(id)
+        if (stashed != null) {
+            replace(id, stashed.blocks, stashed.original, stashed.translatedTitle)
+            refreshCurrentDisplayState()
+            return
+        }
+        val lc = loaded().firstOrNull { it.chapter.id == id } ?: return
         applySavedAiIfPresent(lc)
     }
 
@@ -435,6 +539,7 @@ class ReaderTranslation(
         val original = lc.original ?: lc.blocks
         val glossaryNow = entries
         jobs.remove(lc.chapter.id)?.cancel()
+        clearOriginalPeek(lc.chapter.id)
         scope.launch {
             app.aiTranslations.delete(sourceId, titleId, lc.chapter.id)
             translator.forget(original, route, glossaryNow)
@@ -447,6 +552,8 @@ class ReaderTranslation(
         val id = currentChapterId ?: return
         jobs.remove(id)?.cancel()
         shownSavedLangByChapter.remove(id)
+        shownSavedIsPolishByChapter.remove(id)
+        clearOriginalPeek(id)
         if (id == currentChapterId) shownSavedLang = null
         scope.launch {
             app.aiTranslations.delete(sourceId, titleId, id)
@@ -456,6 +563,7 @@ class ReaderTranslation(
                 route()?.let { translator.forget(original, it, entries) }
                 if (lc.original != null) replace(id, original, null, null)
             }
+            if (id == currentChapterId) refreshCurrentDisplayState()
         }
     }
 
@@ -484,15 +592,15 @@ class ReaderTranslation(
             val saved = app.aiTranslations.load(sourceId, titleId, id) ?: return@launch
             val rendered = translator.renderSaved(original, saved.blocksJson) ?: return@launch
             shownSavedLangByChapter[id] = saved.meta.toLang
-            if (id == currentChapterId) shownSavedLang = saved.meta.toLang
-            replace(id, rendered, original, saved.meta.translatedTitle)
+            shownSavedIsPolishByChapter[id] = saved.meta.fromLang.equals(saved.meta.toLang, ignoreCase = true)
+            applyProcessed(id, rendered, original, saved.meta.translatedTitle)
         }
     }
 
     /** Called when the reader enters [chapterId]: ensures it starts translating if deferred earlier. */
     fun onCurrentChapterChanged(chapterId: String) {
         currentChapterId = chapterId
-        shownSavedLang = shownSavedLangByChapter[chapterId]
+        refreshCurrentDisplayState()
         if (target == null) return
         loaded().firstOrNull { it.chapter.id == chapterId }?.let { translate(it) }
     }
@@ -501,6 +609,8 @@ class ReaderTranslation(
     fun onListReset() {
         cancelAll()
         shownSavedLangByChapter.clear()
+        shownSavedIsPolishByChapter.clear()
+        clearOriginalPeek()
         shownSavedLang = null
         rollingPrevious = emptyList()
         progress = TranslationProgress.Idle
@@ -524,9 +634,11 @@ class ReaderTranslation(
 
     private fun retranslate() {
         cancelAll()
+        clearOriginalPeek()
         rollingPrevious = emptyList()
         progress = TranslationProgress.Idle
         for (lc in loaded()) lc.original?.let { replace(lc.chapter.id, it, null, null) }
+        refreshCurrentDisplayState()
         translateAll()
     }
 
@@ -552,7 +664,7 @@ class ReaderTranslation(
                 ) {
                     val rendered = translator.renderSaved(original, saved.blocksJson)
                     if (rendered != null) {
-                        replace(id, rendered, original, saved.meta.translatedTitle)
+                        applyProcessed(id, rendered, original, saved.meta.translatedTitle)
                         if (id == currentChapterId) progress = TranslationProgress.Idle
                         return@launch
                     }
@@ -561,7 +673,7 @@ class ReaderTranslation(
             // A chapter in the cache shows at once; others wait their turn.
             translator.cached(original, route, glossaryNow)?.let { cachedBlocks ->
                 val cachedTitle = translator.cachedTitle(lc.chapter.title, route)
-                replace(id, cachedBlocks, original, cachedTitle)
+                applyProcessed(id, cachedBlocks, original, cachedTitle)
                 if (id == currentChapterId) progress = TranslationProgress.Idle
                 return@launch
             }
@@ -573,7 +685,7 @@ class ReaderTranslation(
                     val start = if (id == currentChapterId) anchorBlock() else 0
                     val result = translator.translateWithRaw(original, route, glossaryNow, start) { partial, done, total ->
                         val currentTitle = loaded().firstOrNull { it.chapter.id == id }?.translatedTitle ?: lc.translatedTitle
-                        replace(id, partial, original, currentTitle)
+                        applyProcessed(id, partial, original, currentTitle)
                         if (id == currentChapterId && service != null) {
                             progress = TranslationProgress.Working(done, total, service, polish = polish)
                         }
@@ -581,7 +693,7 @@ class ReaderTranslation(
                     val translatedTitle = runCatching { translator.translateTitle(lc.chapter.title, route) }
                         .onFailure { if (it is CancellationException) throw it }
                         .getOrNull()
-                    replace(id, result.blocks, original, translatedTitle)
+                    applyProcessed(id, result.blocks, original, translatedTitle)
                     (route.provider as? LlmProvider)?.let { llm ->
                         val tail = llm.lastTranslated()
                         if (tail.isNotEmpty()) rollingPrevious = tail

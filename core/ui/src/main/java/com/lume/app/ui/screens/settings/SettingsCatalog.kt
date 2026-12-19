@@ -132,6 +132,7 @@ object SettingsCatalog {
         SettingInfo("novel_warm_filter", SettingsPage.Reader, R.string.novel_warm_filter, R.string.novel_warm_filter_summary, R.string.settings_kw_novel_night, modes = NOVEL_ONLY),
         SettingInfo("novel_theme", SettingsPage.Reader, R.string.novel_theme, keywordsRes = R.string.settings_kw_novel_theme, modes = NOVEL_ONLY),
         SettingInfo("novel_codex_highlights", SettingsPage.Reader, R.string.novel_codex_highlights, R.string.novel_codex_highlights_summary, R.string.settings_kw_story, modes = NOVEL_ONLY),
+        SettingInfo("novel_preload_chapters", SettingsPage.Reader, R.string.reader_preload_chapters, R.string.novel_preload_chapters_hint, R.string.settings_kw_preload, modes = NOVEL_ONLY),
         SettingInfo("story_index", SettingsPage.Reader, R.string.settings_story_index, R.string.settings_story_index_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("story_index_clear", SettingsPage.Reader, R.string.settings_story_index_clear, R.string.settings_story_index_clear_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
 
