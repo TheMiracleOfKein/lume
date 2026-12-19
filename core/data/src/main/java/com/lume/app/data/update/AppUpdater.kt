@@ -104,12 +104,33 @@ class AppUpdater(
         prefs.edit { putString(KEY_SKIPPED, release.version) }
     }
 
-    /** Called on start: checks when automatic checks are on and the last check is old enough. */
+    /** Called on start: cleans already-installed update APKs and checks when automatic checks are on. */
     fun checkOnStart() {
+        scope.launch(Dispatchers.IO) { cleanInstalledApks() }
         if (!_autoCheck.value) return
         val last = prefs.getLong(KEY_LAST_CHECK, 0L)
         if (System.currentTimeMillis() - last < AUTO_INTERVAL_MS) return
         check(manual = false)
+    }
+
+    /** Removes leftover `.part` files and downloaded APKs whose version is already installed. */
+    internal fun cleanInstalledApks() {
+        runCatching {
+            val dir = File(app.cacheDir, "shared/$downloadDir")
+            if (!dir.isDirectory) return
+            val installed = currentVersion() ?: return
+            dir.listFiles()?.forEach { file ->
+                if (!file.isFile) return@forEach
+                if (file.name.endsWith(".part")) {
+                    file.delete()
+                    return@forEach
+                }
+                val version = apkVersionFromFileName(file.name)
+                if (version != null && !isNewer(version, installed)) {
+                    file.delete()
+                }
+            }
+        }
     }
 
     fun check(manual: Boolean = true) {
@@ -338,4 +359,14 @@ internal fun isNewer(candidate: String, current: String): Boolean {
         if (x != y) return x > y
     }
     return !clean(candidate).contains('-') && clean(current).contains('-')
+}
+
+/** Extracts version from a downloaded update APK name like `lume-1.30.1-full.apk`. */
+internal fun apkVersionFromFileName(name: String): String? {
+    if (!name.startsWith("lume-") || !name.endsWith(".apk", ignoreCase = true)) return null
+    val core = name.removePrefix("lume-").substringBeforeLast('.')
+    val flavor = core.substringAfterLast('-', "")
+    val raw = if (flavor.lowercase() in APP_FLAVORS) core.substringBeforeLast('-') else core
+    val clean = raw.removePrefix("v").removePrefix("V")
+    return clean.takeIf { it.isNotEmpty() && it[0].isDigit() }
 }

@@ -2,7 +2,7 @@
 
 This page follows **Settings** from top to bottom. A search field (**Search settings**) at the top finds any setting by name or keyword and opens its page. Defaults are for a fresh install. Settings that appear only in some cases say so.
 
-The Settings screen lists, in this order: **Appearance**, **Reader**, **AI and translation** (Ranobe mode), **Library and updates**, **Downloads** (in Ranobe mode without the image-only options), **Sources and search**, **Trackers**, **Sync**, **Backup and restore**, **Privacy**, **Network and storage**, **About and licenses**.
+The Settings screen lists, in this order: **Appearance**, **Reader**, **AI and translation** (Ranobe mode), **Library and updates**, **Downloads** (in Ranobe mode without the image-only options), **Sources and search**, **Trackers**, **Sync**, **Backup and restore**, **Storage & memory**, **Privacy**, **Network and storage**, **About and licenses**.
 
 Settings follow the mode you're in. In Manga mode, **Reader** has the page reader's settings; in Ranobe mode, the text reader's.
 
@@ -194,6 +194,15 @@ Shown in Ranobe mode. See [Setting up an AI service](translation-and-ai.md#setti
 | **Automatic backups** | **Off**, 1, 3 or 7 days. | Off |
 | **Keep the newest** (when automatic backups are on) | 3, 5 or 10 backups. | 5 |
 | **Also copy to a folder…** / **Stop copying to the folder** (when automatic backups are on) | Copies each automatic backup to a folder you pick. | No folder |
+
+## Storage & memory
+
+Shows a detailed breakdown of everything Lume stores on the device, split into **User data** (database, WebView data, downloads, local library, saved AI translations, local backups, settings/logs, and any other folders) and **Cache** (image cache, enhanced pages, unpacked archives, covers/illustrations, translation/recap cache, update/shared files, and WebView/system cache).
+
+Tap any category to expand its largest subfolders, files, or database tables, and run targeted cleanup actions:
+- **Clear all cache**: clears image cache, enhanced pages, unpacked archives, update/shared files, external cache, and WebView cache without touching library data, downloads, or site logins.
+- **Database actions**: prune unused offline title cache entries, clear all title cache, clear the novel text index, or **Compact database** (`VACUUM`) to reclaim unused space immediately.
+- **WebView cache / Backups / AI translations / Staging**: clean individual buckets with confirmation.
 
 ## Privacy
 

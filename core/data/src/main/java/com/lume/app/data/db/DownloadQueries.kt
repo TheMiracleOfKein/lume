@@ -36,6 +36,28 @@ interface DownloadQueries {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOfflineTitleCache(item: OfflineTitleCacheEntity)
 
+    @Query(
+        """
+        DELETE FROM offline_title_cache
+        WHERE NOT EXISTS (
+            SELECT 1 FROM bookmarks b
+            WHERE b.sourceId = offline_title_cache.sourceId AND b.titleId = offline_title_cache.titleId
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM downloads d
+            WHERE d.sourceId = offline_title_cache.sourceId AND d.titleId = offline_title_cache.titleId
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM reading_progress p
+            WHERE p.sourceId = offline_title_cache.sourceId AND p.titleId = offline_title_cache.titleId
+        )
+        """,
+    )
+    suspend fun pruneStaleOfflineTitleCache(): Int
+
+    @Query("DELETE FROM offline_title_cache")
+    suspend fun deleteAllOfflineTitleCache(): Int
+
     // Download queue
     @Query("SELECT * FROM download_queue ORDER BY createdAt ASC")
     fun observeDownloadQueue(): Flow<List<DownloadQueueEntity>>

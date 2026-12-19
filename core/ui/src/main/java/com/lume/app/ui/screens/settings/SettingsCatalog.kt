@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.lume.app.R
@@ -47,6 +48,7 @@ enum class SettingsPage(
     Trackers("trackers", R.string.settings_trackers, R.string.settings_summary_trackers, Icons.Outlined.Link),
     Sync("sync", R.string.settings_section_sync, R.string.settings_summary_sync, Icons.Outlined.CloudSync),
     Backup("backup", R.string.settings_section_backup, R.string.settings_summary_backup, Icons.Outlined.Backup),
+    Storage("storage", R.string.settings_section_storage, R.string.settings_summary_storage, Icons.Outlined.Storage),
     Privacy("privacy", R.string.settings_section_privacy, R.string.settings_summary_privacy, Icons.Outlined.Shield),
     Network("network", R.string.settings_section_network, R.string.settings_summary_network, Icons.Outlined.Public),
     About("about", R.string.menu_about, R.string.settings_summary_about, Icons.Outlined.Info),
@@ -87,6 +89,13 @@ object SettingsCatalog {
         SettingInfo("language", SettingsPage.Appearance, R.string.settings_language, keywordsRes = R.string.settings_kw_language),
         SettingInfo("translate_labels", SettingsPage.Appearance, R.string.settings_translate_labels, R.string.settings_translate_labels_hint, R.string.settings_kw_translate_labels),
 
+        SettingInfo("reader_mode", SettingsPage.Reader, R.string.reader_mode, modes = COMICS_ONLY),
+        SettingInfo("reader_theme", SettingsPage.Reader, R.string.reader_theme, keywordsRes = R.string.settings_kw_theme, modes = COMICS_ONLY),
+        SettingInfo("reader_color_filter", SettingsPage.Reader, R.string.reader_color_filter, modes = COMICS_ONLY),
+        SettingInfo("reader_orientation", SettingsPage.Reader, R.string.reader_orientation, modes = COMICS_ONLY),
+        SettingInfo("reader_eink", SettingsPage.Reader, R.string.reader_eink, R.string.reader_eink_hint, modes = COMICS_ONLY),
+        SettingInfo("reader_enhance_pages", SettingsPage.Reader, R.string.reader_enhance_pages, R.string.reader_enhance_pages_hint, modes = COMICS_ONLY),
+        SettingInfo("reader_hide_page_number", SettingsPage.Reader, R.string.reader_hide_page_number, modes = COMICS_ONLY),
         SettingInfo("immersive", SettingsPage.Reader, R.string.reader_immersive, R.string.reader_immersive_hint, R.string.settings_kw_immersive, modes = COMICS_ONLY),
         SettingInfo("keep_screen_on", SettingsPage.Reader, R.string.reader_keep_screen_on, R.string.reader_keep_screen_on_hint, R.string.settings_kw_keep_screen_on, modes = COMICS_ONLY),
         SettingInfo("seamless", SettingsPage.Reader, R.string.reader_seamless, R.string.reader_seamless_hint, R.string.settings_kw_seamless, modes = COMICS_ONLY),
@@ -102,6 +111,7 @@ object SettingsCatalog {
         SettingInfo("preload_chapters", SettingsPage.Reader, R.string.reader_preload_chapters, R.string.reader_preload_chapters_hint, R.string.settings_kw_preload, modes = COMICS_ONLY),
 
         // The text reader's defaults; the Ranobe mode shows them on the Reader page.
+        SettingInfo("novel_presets", SettingsPage.Reader, R.string.novel_presets, keywordsRes = R.string.settings_kw_novel_theme, modes = NOVEL_ONLY),
         SettingInfo("novel_font_size", SettingsPage.Reader, R.string.novel_font_size, keywordsRes = R.string.settings_kw_novel_text, modes = NOVEL_ONLY),
         SettingInfo("novel_line_height", SettingsPage.Reader, R.string.novel_line_height, keywordsRes = R.string.settings_kw_novel_text, modes = NOVEL_ONLY),
         SettingInfo("novel_side_margin", SettingsPage.Reader, R.string.novel_side_margin, keywordsRes = R.string.settings_kw_novel_text, modes = NOVEL_ONLY),
@@ -121,6 +131,7 @@ object SettingsCatalog {
         SettingInfo("novel_dim", SettingsPage.Reader, R.string.novel_dim, keywordsRes = R.string.settings_kw_novel_night, modes = NOVEL_ONLY),
         SettingInfo("novel_warm_filter", SettingsPage.Reader, R.string.novel_warm_filter, R.string.novel_warm_filter_summary, R.string.settings_kw_novel_night, modes = NOVEL_ONLY),
         SettingInfo("novel_theme", SettingsPage.Reader, R.string.novel_theme, keywordsRes = R.string.settings_kw_novel_theme, modes = NOVEL_ONLY),
+        SettingInfo("novel_codex_highlights", SettingsPage.Reader, R.string.novel_codex_highlights, R.string.novel_codex_highlights_summary, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("story_index", SettingsPage.Reader, R.string.settings_story_index, R.string.settings_story_index_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
         SettingInfo("story_index_clear", SettingsPage.Reader, R.string.settings_story_index_clear, R.string.settings_story_index_clear_hint, R.string.settings_kw_story, modes = NOVEL_ONLY),
 
@@ -181,6 +192,8 @@ object SettingsCatalog {
         SettingInfo("backup_restore_file", SettingsPage.Backup, R.string.backup_restore_file, R.string.backup_restore_file_hint, R.string.settings_kw_restore),
         SettingInfo("reading_list_open", SettingsPage.Backup, R.string.reading_list_open, R.string.reading_list_open_hint, R.string.settings_kw_reading_list),
         SettingInfo("auto_backup", SettingsPage.Backup, R.string.backup_auto, R.string.backup_auto_hint, R.string.settings_kw_auto_backup),
+
+        SettingInfo("storage_overview", SettingsPage.Storage, R.string.settings_section_storage, R.string.settings_summary_storage, R.string.settings_kw_storage_usage),
 
         SettingInfo("incognito", SettingsPage.Privacy, R.string.settings_incognito, R.string.settings_incognito_hint, R.string.settings_kw_incognito),
         SettingInfo("app_lock", SettingsPage.Privacy, R.string.settings_app_lock, R.string.settings_app_lock_hint, R.string.settings_kw_app_lock),

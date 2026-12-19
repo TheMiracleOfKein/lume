@@ -12,13 +12,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
@@ -32,7 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lume.app.ui.theme.AppColors
@@ -131,7 +142,9 @@ fun SliderRow(
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = AppColors.textPrimary, fontSize = 14.sp)
-            Text(valueText, color = AppColors.textSecondary, fontSize = 14.sp)
+            if (valueText.isNotEmpty()) {
+                Text(valueText, color = AppColors.textSecondary, fontSize = 14.sp)
+            }
         }
         Slider(
             value = value.coerceIn(range),
@@ -179,6 +192,92 @@ fun ChoiceChip(
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
+    }
+}
+
+/** Tonal card container used to group related controls inside reader bottom sheets. */
+@Composable
+fun ReaderSettingsCard(
+    title: String? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title.uppercase(),
+                color = AppColors.accentText,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.7.sp,
+                modifier = Modifier
+                    .padding(start = 4.dp, bottom = 6.dp)
+                    .semantics { heading() },
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppColors.background)
+                .border(1.dp, AppColors.divider, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            content = content,
+        )
+    }
+}
+
+/** Scrollable icon+label tab row for reader settings sheets so localized labels never clip. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReaderSettingsTabBar(
+    tabs: List<Pair<ImageVector, String>>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PrimaryScrollableTabRow(
+        selectedTabIndex = selectedIndex,
+        modifier = modifier.fillMaxWidth(),
+        containerColor = Color.Transparent,
+        contentColor = AppColors.accentText,
+        edgePadding = 0.dp,
+        divider = { HorizontalDivider(color = AppColors.divider) },
+        indicator = {
+            TabRowDefaults.PrimaryIndicator(
+                modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = true),
+                width = Dp.Unspecified,
+                color = AppColors.accent,
+            )
+        },
+    ) {
+        tabs.forEachIndexed { index, (icon, label) ->
+            val selected = index == selectedIndex
+            Tab(
+                selected = selected,
+                onClick = { onSelect(index) },
+                selectedContentColor = AppColors.accentText,
+                unselectedContentColor = AppColors.textSecondary,
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                },
+            )
+        }
     }
 }
 
