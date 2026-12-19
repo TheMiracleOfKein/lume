@@ -424,6 +424,10 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch { prefs.setDownloadsAsCbz(value) }
     }
 
+    fun setDownloadCompression(value: com.lume.app.domain.DownloadCompression) {
+        viewModelScope.launch { prefs.setDownloadCompression(value) }
+    }
+
     fun setParallelPages(value: Int) {
         viewModelScope.launch { prefs.setDownloadParallelPages(value) }
     }

@@ -727,8 +727,11 @@ class DownloadStore(
                             }
                             val ext = ImageBytes.extension(bytes)
                                 ?: throw SourceFetchException(context.getString(R.string.error_page_not_image, i + 1))
-                            val file = File(dir, "%04d.%s".format(i, ext))
-                            file.writeBytes(bytes)
+                            val compression = prefs?.downloadCompression?.value
+                                ?: com.lume.app.domain.DownloadCompression.OFF
+                            val (finalBytes, finalExt) = DownloadImageCompressor.compressIfBeneficial(bytes, ext, compression)
+                            val file = File(dir, "%04d.%s".format(i, finalExt))
+                            file.writeBytes(finalBytes)
                             val p = done.incrementAndGet().toFloat() / pages.size
                             setProgress(key, p)
                             onProgress?.invoke(p)

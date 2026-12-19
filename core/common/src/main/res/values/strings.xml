@@ -2019,4 +2019,12 @@
     <string name="storage_pruned_offline">Removed %1$d cached titles · freed %2$s</string>
     <string name="storage_compacted">Database compacted · freed %s</string>
     <string name="storage_nothing_to_free">Already clean</string>
+
+    <!-- Download image compression -->
+    <string name="settings_downloads_compression">Compress downloaded pages (WebP)</string>
+    <string name="settings_downloads_compression_off">Off</string>
+    <string name="settings_downloads_compression_high">High (85%)</string>
+    <string name="settings_downloads_compression_compact">Compact (75%)</string>
+    <string name="settings_downloads_compression_hint">Converts large PNG and JPEG pages to WebP during download to save space. Small, AVIF, and already-compact WebP pages are skipped automatically.</string>
+    <string name="settings_kw_download_compression">compress compression webp size space png jpeg shrink optimize</string>
 </resources>

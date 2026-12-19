@@ -168,6 +168,7 @@ object SettingsCatalog {
         SettingInfo("auto_download", SettingsPage.Downloads, R.string.settings_downloads_auto_new, R.string.settings_downloads_auto_new_hint, R.string.settings_kw_auto_download),
         SettingInfo("keep_ahead", SettingsPage.Downloads, R.string.settings_downloads_keep_ahead, R.string.settings_downloads_keep_ahead_hint, R.string.settings_kw_keep_ahead),
         SettingInfo("delete_read", SettingsPage.Downloads, R.string.settings_downloads_delete_read, R.string.settings_downloads_delete_read_hint, R.string.settings_kw_delete_read),
+        SettingInfo("download_compression", SettingsPage.Downloads, R.string.settings_downloads_compression, R.string.settings_downloads_compression_hint, R.string.settings_kw_download_compression, modes = COMICS_ONLY),
         SettingInfo("cbz", SettingsPage.Downloads, R.string.settings_downloads_cbz, R.string.settings_downloads_cbz_hint, R.string.settings_kw_cbz, modes = COMICS_ONLY),
         SettingInfo("parallel", SettingsPage.Downloads, R.string.settings_downloads_parallel, R.string.settings_downloads_parallel_hint, R.string.settings_kw_parallel, modes = COMICS_ONLY),
         SettingInfo("storage", SettingsPage.Downloads, R.string.settings_download_folder, R.string.settings_storage_note, R.string.settings_kw_storage),
