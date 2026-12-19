@@ -124,7 +124,8 @@ fun NovelReaderScreen(
         NovelReaderViewModel(container, sourceId, titleId, chapterId, block, offset, createSavedStateHandle())
     }
     // Leaving the app or the screen: save now instead of waiting for the debounce.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flush() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onPauseReading() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.onResumeReading() }
     val leave = {
         vm.flush()
         nav.popBackStack()

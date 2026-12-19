@@ -226,11 +226,20 @@ class NovelReaderViewModel(
 
     // ---- Settings -------------------------------------------------------------------------
     /** Read once; after that only the sheet changes it, so a DataStore round trip can't snap a slider back. */
-    private var globalSettings = app.prefs.novelReaderSettings.value
+    private var globalSettings = app.prefs.novelReaderSettings.value.let { saved ->
+        val fresh = saved.withFreshBrightness(app.prefs.novelBrightnessUsedAt.value, System.currentTimeMillis())
+        if (fresh.brightness != saved.brightness) {
+            viewModelScope.launch { app.prefs.setNovelReaderSettings(fresh) }
+        }
+        fresh
+    }
 
     /** The global settings with this title's text size, theme and page mode overrides applied. */
     var settings by mutableStateOf(globalSettings)
         private set
+
+    /** When the reader last went to the background, used to reset stale custom brightness on return. */
+    private var pausedAt = 0L
 
     /** "Save for this title" is on: size, theme and page mode edits go to this title, not the defaults. */
     var saveForTitle by mutableStateOf(false)
@@ -1167,6 +1176,28 @@ class NovelReaderViewModel(
     }
 
     /** Save now, in a scope that survives this ViewModel (Back, stop, process going away). */
+    /** Called when the reader goes to the background: records brightness activity and flushes progress. */
+    fun onPauseReading(now: Long = System.currentTimeMillis()) {
+        if (settings.brightness >= 0f) {
+            pausedAt = now
+            app.appScope.launch { app.prefs.touchNovelBrightness(now) }
+        }
+        flush()
+    }
+
+    /** Called when the reader returns to the foreground: resets custom brightness after inactivity. */
+    fun onResumeReading(now: Long = System.currentTimeMillis()) {
+        val leftAt = pausedAt
+        pausedAt = 0L
+        if (leftAt <= 0L || settings.brightness < 0f) return
+        if (!NovelReaderSettings.isBrightnessExpired(leftAt, now)) return
+        globalSettings = globalSettings.copy(brightness = NovelReaderSettings.BRIGHTNESS_SYSTEM)
+        settings = settings.copy(brightness = NovelReaderSettings.BRIGHTNESS_SYSTEM)
+        val global = globalSettings
+        viewModelScope.launch { app.prefs.setNovelReaderSettings(global) }
+    }
+
+    /** Flushes pending progress immediately (on stop, navigation out, or chapter switch). */
     fun flush() {
         book.recorder.finish()
         if (!dirty) return
@@ -1232,6 +1263,10 @@ class NovelReaderViewModel(
     }
 
     override fun onCleared() {
+        if (settings.brightness >= 0f) {
+            val now = System.currentTimeMillis()
+            app.appScope.launch { app.prefs.touchNovelBrightness(now) }
+        }
         flush()
         translation.close()
         // "Delete after reading": chapters finished in this session lose their download.

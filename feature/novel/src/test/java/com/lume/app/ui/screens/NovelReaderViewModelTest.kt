@@ -322,6 +322,39 @@ class NovelReaderViewModelTest {
     }
 
     @Test
+    fun customBrightnessResetsToSystemAfterInactivity() {
+        val vm1 = open("Book/0")
+        vm1.awaitLoaded()
+        vm1.updateSettings(vm1.settings.copy(brightness = 0.8f), commit = true)
+        awaitUntil(what = "brightness saved") { app.prefs.novelReaderSettings.value.brightness == 0.8f }
+
+        // Short pause keeps custom brightness.
+        val t0 = System.currentTimeMillis()
+        vm1.onPauseReading(t0)
+        vm1.onResumeReading(t0 + 10 * 60_000L)
+        assertEquals(0.8f, vm1.settings.brightness)
+
+        // Long pause resets to system brightness.
+        vm1.onPauseReading(t0)
+        vm1.onResumeReading(t0 + com.lume.app.data.prefs.NovelReaderSettings.BRIGHTNESS_TIMEOUT_MS + 1_000L)
+        assertEquals(com.lume.app.data.prefs.NovelReaderSettings.BRIGHTNESS_SYSTEM, vm1.settings.brightness)
+        awaitUntil(what = "brightness reset saved") {
+            app.prefs.novelReaderSettings.value.brightness == com.lume.app.data.prefs.NovelReaderSettings.BRIGHTNESS_SYSTEM
+        }
+
+        // Reopening the reader when the stored brightness timestamp is stale also resets it.
+        runBlocking {
+            app.prefs.setNovelReaderSettings(com.lume.app.data.prefs.NovelReaderSettings(brightness = 0.7f))
+            app.prefs.touchNovelBrightness(System.currentTimeMillis() - com.lume.app.data.prefs.NovelReaderSettings.BRIGHTNESS_TIMEOUT_MS - 60_000L)
+        }
+        awaitUntil(what = "stale timestamp stored") {
+            app.prefs.novelReaderSettings.value.brightness == 0.7f && app.prefs.novelBrightnessUsedAt.value > 0L
+        }
+        val vm2 = open("Book/0")
+        assertEquals(com.lume.app.data.prefs.NovelReaderSettings.BRIGHTNESS_SYSTEM, vm2.settings.brightness)
+    }
+
+    @Test
     fun resetSettingsRestoresTheDefaultsAndSavesThem() {
         val vm = open("Book/0")
         vm.awaitLoaded()

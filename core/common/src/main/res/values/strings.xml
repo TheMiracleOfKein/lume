@@ -259,7 +259,7 @@
     <string name="novel_auto_scroll_speed">Auto-scroll speed</string>
     <string name="novel_controls">Controls</string>
     <string name="novel_brightness_swipe">Brightness on the left edge</string>
-    <string name="novel_brightness_swipe_summary">Swipe up or down along the left edge to change the screen brightness</string>
+    <string name="novel_brightness_swipe_summary">Swipe up or down along the left edge to change the screen brightness. Resets to system brightness after an hour away.</string>
     <string name="novel_brightness_system">Use system brightness (now %1$d %%)</string>
     <string name="novel_volume_keys">Volume keys turn pages</string>
     <string name="novel_volume_keys_summary">Volume down goes forward, volume up goes back</string>
