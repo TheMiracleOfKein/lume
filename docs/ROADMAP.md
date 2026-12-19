@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.32.2](releases/v1.32.2.md) | Reader & translation UX | pending |
 | [v1.32.1](releases/v1.32.1.md) | Reader settings polish | 2026-12-19 |
 | [v1.32.0](releases/v1.32.0.md) | Download WebP compression | 2026-12-19 |
 | [v1.31.0](releases/v1.31.0.md) | Reader settings & storage | 2026-12-19 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.29.1](releases/v1.29.1.md) | Audit & polish | 2026-12-18 |
 | [v1.29.0](releases/v1.29.0.md) | UI unification | 2026-12-12 |
 | [v1.28.0](releases/v1.28.0.md) | Chapters & Codex UI | 2026-12-12 |
-| [v1.27.1](releases/v1.27.1.md) | Indexing clear & translation cache fix | 2026-12-10 |
 
 Every older version: [docs/releases/](releases/).
 
