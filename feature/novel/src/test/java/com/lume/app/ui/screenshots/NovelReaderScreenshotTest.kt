@@ -91,7 +91,6 @@ class NovelReaderScreenshotTest : ScreenshotTest() {
     @Test fun settingsSheet() = shoot("novel_settings", Look.Light) {
         NovelReaderSettingsSheet(
             settings = NovelReaderSettings(theme = NovelTheme.Sepia),
-            onClose = {},
             onChange = {},
             onCommit = {},
             onReset = {},

@@ -410,7 +410,6 @@ fun NovelReaderScreen(
         LumeBottomSheet(onDismissRequest = { settingsOpen = false }, sheetState = sheetState) {
             NovelReaderSettingsSheet(
                 settings = settings,
-                onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { settingsOpen = false } },
                 onChange = { vm.updateSettings(it, commit = false) },
                 onCommit = { vm.updateSettings(it, commit = true) },
                 onReset = vm::resetSettings,

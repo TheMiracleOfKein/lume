@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +69,6 @@ private enum class ComicSettingsTab { Reading, Display, Controls }
 @Composable
 internal fun ReaderSettingsSheet(
     settings: ReaderSettings,
-    onClose: () -> Unit,
     /** Live preview while a slider moves; not written anywhere yet. */
     onChange: (ReaderSettings) -> Unit,
     /** A finished edit: becomes the new default. */
@@ -97,7 +95,7 @@ internal fun ReaderSettingsSheet(
 
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            SheetHeader(stringResource(R.string.settings_title), onClose = onClose)
+            SheetHeader(stringResource(R.string.settings_title))
             ReaderSettingsTabBar(
                 tabs = tabs,
                 selectedIndex = tabIndex,
@@ -115,7 +113,7 @@ internal fun ReaderSettingsSheet(
             when (ComicSettingsTab.entries[tabIndex]) {
                 ComicSettingsTab.Reading -> ReadingTab(settings, change, commitLatest, onCommit)
                 ComicSettingsTab.Display -> DisplayTab(settings, change, commitLatest, onCommit)
-                ComicSettingsTab.Controls -> ControlsTab(settings, change, commitLatest, onCommit)
+                ComicSettingsTab.Controls -> ControlsTab(settings, onCommit)
             }
 
             HorizontalDivider(color = AppColors.divider)
@@ -325,8 +323,6 @@ private fun DisplayTab(
 @Composable
 private fun ControlsTab(
     settings: ReaderSettings,
-    change: (ReaderSettings) -> Unit,
-    commitLatest: () -> Unit,
     onCommit: (ReaderSettings) -> Unit,
 ) {
     ReaderSettingsCard(title = stringResource(R.string.reader_group_navigation)) {
@@ -376,17 +372,6 @@ private fun ControlsTab(
     }
 
     ReaderSettingsCard(title = stringResource(R.string.reader_group_preload)) {
-        SliderRow(
-            label = pluralStringResource(R.plurals.reader_preload, settings.preloadPages, settings.preloadPages),
-            valueText = "",
-            value = settings.preloadPages.toFloat(),
-            range = 0f..ReaderSettings.MAX_PRELOAD.toFloat(),
-            steps = ReaderSettings.MAX_PRELOAD - 1,
-            onChange = { change(settings.copy(preloadPages = it.roundToInt())) },
-            onFinished = commitLatest,
-        )
-        Text(stringResource(R.string.reader_preload_hint), color = AppColors.textSecondary, fontSize = 12.sp)
-        Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.reader_preload_chapters), color = AppColors.textSecondary, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
