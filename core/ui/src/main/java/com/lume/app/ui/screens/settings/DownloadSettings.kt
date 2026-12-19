@@ -27,6 +27,7 @@ import androidx.navigation.NavHostController
 import com.lume.app.R
 import com.lume.app.data.prefs.AppPreferences
 import com.lume.app.domain.AutoDownloadMode
+import com.lume.app.domain.DownloadCompression
 import com.lume.app.domain.MediaKind
 import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.components.ConfirmDialog
@@ -44,6 +45,7 @@ fun DownloadSettings(nav: NavHostController, vm: SettingsViewModel) {
     val keepAhead by prefs.keepAhead.collectAsState()
     val keepAheadWifiOnly by prefs.keepAheadWifiOnly.collectAsState()
     val downloadsCbz by prefs.downloadsAsCbz.collectAsState()
+    val downloadCompression by prefs.downloadCompression.collectAsState()
     val parallelPages by prefs.downloadParallelPages.collectAsState()
     val downloadsRoot by prefs.downloadsRoot.collectAsState()
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
@@ -119,6 +121,26 @@ fun DownloadSettings(nav: NavHostController, vm: SettingsViewModel) {
             )
         }
         if (LocalSettingsMode.current == MediaKind.Comics) {
+            SettingItem("download_compression") {
+                SettingsLabel(stringResource(R.string.settings_downloads_compression))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DownloadCompression.entries.forEach { mode ->
+                        ChoiceChip(
+                            label = stringResource(
+                                when (mode) {
+                                    DownloadCompression.OFF -> R.string.settings_downloads_compression_off
+                                    DownloadCompression.HIGH -> R.string.settings_downloads_compression_high
+                                    DownloadCompression.COMPACT -> R.string.settings_downloads_compression_compact
+                                },
+                            ),
+                            selected = mode == downloadCompression,
+                            modifier = Modifier.weight(1f),
+                            onClick = { vm.setDownloadCompression(mode) },
+                        )
+                    }
+                }
+                SettingsNote(stringResource(R.string.settings_downloads_compression_hint), Modifier.padding(top = 8.dp))
+            }
             SettingItem("cbz") {
                 SwitchRow(
                     label = stringResource(R.string.settings_downloads_cbz),

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.lume.app.data.security.SecretSealer
 import com.lume.app.domain.AutoDownloadMode
+import com.lume.app.domain.DownloadCompression
 import com.lume.app.domain.LibraryCheckOutcome
 import com.lume.app.domain.LibraryDisplay
 import com.lume.app.domain.LibrarySettings
@@ -77,6 +78,7 @@ class AppPreferences(
     private val downloadsPausedKey = booleanPreferencesKey("downloads_paused")
     private val downloadPagesKey = intPreferencesKey("download_parallel_pages")
     private val downloadsCbzKey = booleanPreferencesKey("downloads_cbz")
+    private val downloadCompressionKey = intPreferencesKey("downloads_compression")
     private val downloadsRootKey = stringPreferencesKey("downloads_root")
     private val autoDownloadNewKey = booleanPreferencesKey("downloads_auto_new")
     private val autoDownloadModeKey = intPreferencesKey("downloads_auto_new_mode")
@@ -323,11 +325,17 @@ class AppPreferences(
     /** Chapters finished in the reader lose their download when the reader closes. */
     val deleteAfterRead: StateFlow<Boolean> = state { it[deleteAfterReadKey] ?: false }
 
+    /** Optional WebP compression applied to heavy comic pages when downloading. */
+    val downloadCompression: StateFlow<DownloadCompression> =
+        state { DownloadCompression.fromStored(it[downloadCompressionKey]) }
+
     suspend fun setDownloadsPaused(value: Boolean) = put(downloadsPausedKey, value)
 
     suspend fun setDownloadParallelPages(value: Int) = put(downloadPagesKey, value.coerceIn(1, MAX_PARALLEL_PAGES))
 
     suspend fun setDownloadsAsCbz(value: Boolean) = put(downloadsCbzKey, value)
+
+    suspend fun setDownloadCompression(value: DownloadCompression) = put(downloadCompressionKey, value.ordinal)
 
     suspend fun setDownloadsRoot(path: String) = put(downloadsRootKey, path)
 

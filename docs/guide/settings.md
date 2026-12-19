@@ -152,6 +152,7 @@ Shown in Ranobe mode. See [Setting up an AI service](translation-and-ai.md#setti
 | **Download new chapters** | **Off**, **All titles** or **Subscribed** (titles with the bell). Library checks queue the chapters they find. | Off |
 | **Keep chapters ahead** | The next 1, 2, 3, 5 or 10 unread chapters of the titles you read lately stay downloaded. A title's page can set its own count. **Only on Wi-Fi** queues them only on Wi-Fi. | Off (Wi-Fi only: on) |
 | **Delete after reading** | Chapters you finish lose their download when you close the reader. | Off |
+| **Compress downloaded pages (WebP)** | **Off**, **High (85%)** or **Compact (75%)**. Re-encodes large PNG and JPEG pages to WebP during download to save space; small, AVIF and already-compact WebP pages are skipped automatically. | Off |
 | **Save as CBZ** | One archive per chapter, with `ComicInfo.xml`. | Off |
 | **Pages downloaded at once** | 1 to 4. More is faster, but some sites slow down or block quick downloads. | 2 |
 | **Download folder** (Storage) | **Internal storage**, **SD card** / **External storage**, or **Choose a folder…**. | Internal storage |

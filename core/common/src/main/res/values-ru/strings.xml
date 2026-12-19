@@ -2108,4 +2108,12 @@
     <string name="storage_pruned_offline">Удалено кэшей: %1$d · освобождено %2$s</string>
     <string name="storage_compacted">База сжата · освобождено %s</string>
     <string name="storage_nothing_to_free">Уже чисто</string>
+
+    <!-- Сжатие скачанных страниц -->
+    <string name="settings_downloads_compression">Сжимать скачанные страницы (WebP)</string>
+    <string name="settings_downloads_compression_off">Выкл</string>
+    <string name="settings_downloads_compression_high">Высокое (85%)</string>
+    <string name="settings_downloads_compression_compact">Экономия (75%)</string>
+    <string name="settings_downloads_compression_hint">Перекодирует тяжёлые PNG и JPEG в WebP при скачивании для экономии места. Небольшие файлы, AVIF и уже сжатый WebP пропускаются автоматически.</string>
+    <string name="settings_kw_download_compression">сжатие сжимать webp размер место экономия png jpeg оптимизация</string>
 </resources>
