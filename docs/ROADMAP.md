@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.30.1](releases/v1.30.1.md) | AI & brightness fixes | pending |
+| [v1.30.1](releases/v1.30.1.md) | AI & brightness fixes | 2026-12-19 |
 | [v1.30.0](releases/v1.30.0.md) | AI translation cleanup | 2026-12-19 |
 | [v1.29.1](releases/v1.29.1.md) | Audit & polish | 2026-12-18 |
 | [v1.29.0](releases/v1.29.0.md) | UI unification | 2026-12-12 |
