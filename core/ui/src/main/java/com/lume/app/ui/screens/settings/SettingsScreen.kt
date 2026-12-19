@@ -65,7 +65,7 @@ import kotlinx.coroutines.delay
 private val SECTION_GROUPS = listOf(
     listOf(SettingsPage.Appearance, SettingsPage.Reader, SettingsPage.Ai),
     listOf(SettingsPage.Library, SettingsPage.Downloads, SettingsPage.Sources, SettingsPage.Trackers),
-    listOf(SettingsPage.Sync, SettingsPage.Backup, SettingsPage.Privacy, SettingsPage.Network),
+    listOf(SettingsPage.Sync, SettingsPage.Backup, SettingsPage.Storage, SettingsPage.Privacy, SettingsPage.Network),
     listOf(SettingsPage.About),
 )
 
@@ -193,8 +193,9 @@ fun SettingsPageScreen(
                 SettingsPage.Trackers -> TrackerSettings(vm)
                 SettingsPage.Sync -> SyncSettingsPage(vm)
                 SettingsPage.Backup -> BackupSettings(nav, vm)
+                SettingsPage.Storage -> StorageSettings(nav, vm)
                 SettingsPage.Privacy -> PrivacySettings(vm)
-                SettingsPage.Network -> NetworkSettings(vm)
+                SettingsPage.Network -> NetworkSettings(nav, vm)
                 SettingsPage.About -> Unit
             }
         }

@@ -281,4 +281,7 @@ interface AiTranslationQueries {
 
     @Query("DELETE FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId")
     suspend fun deleteTitleAiTranslations(sourceId: String, titleId: String)
+
+    @Query("DELETE FROM ai_translations")
+    suspend fun deleteAllAiTranslations()
 }

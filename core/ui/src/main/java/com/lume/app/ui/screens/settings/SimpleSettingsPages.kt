@@ -92,7 +92,7 @@ fun PrivacySettings(vm: SettingsViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NetworkSettings(vm: SettingsViewModel) {
+fun NetworkSettings(nav: NavHostController, vm: SettingsViewModel) {
     val doh by vm.prefs.dnsOverHttps.collectAsState()
     var confirmCache by rememberSaveable { mutableStateOf(false) }
     var confirmCookies by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +123,9 @@ fun NetworkSettings(vm: SettingsViewModel) {
     }
     SettingsSectionTitle(R.string.settings_group_clean)
     SettingsGroup {
+        SettingsLink(stringResource(R.string.settings_section_storage), stringResource(R.string.settings_summary_storage)) {
+            nav.navigate(Routes.settingsPage(SettingsPage.Storage.key))
+        }
         SettingItem("clear_cache") {
             SettingsLink(stringResource(R.string.settings_clear_cache), stringResource(R.string.settings_clear_cache_hint)) {
                 confirmCache = true

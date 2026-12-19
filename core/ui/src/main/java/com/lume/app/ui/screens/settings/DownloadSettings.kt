@@ -189,6 +189,9 @@ fun DownloadSettings(nav: NavHostController, vm: SettingsViewModel) {
                 nav.navigate(Routes.Downloads)
             }
         }
+        SettingsLink(stringResource(R.string.settings_section_storage), stringResource(R.string.settings_summary_storage)) {
+            nav.navigate(Routes.settingsPage(SettingsPage.Storage.key))
+        }
         SettingItem("restore_downloads") {
             SettingsLink(stringResource(R.string.settings_restore_downloads), stringResource(R.string.settings_restore_downloads_hint)) {
                 confirmRestore = true

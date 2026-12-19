@@ -1082,11 +1082,11 @@ class DownloadStore(
         _progress.value = progressMap.toMap()
     }
 
-    private companion object {
-        const val CBZ_NAME = "chapter.cbz"
-        const val PART_SUFFIX = ".lume-part"
+    internal companion object {
+        private const val CBZ_NAME = "chapter.cbz"
+        private const val PART_SUFFIX = ".lume-part"
         const val STAGING_DIR = "downloads_staging"
-        const val UNPACKED_MARKER = ".complete"
+        private const val UNPACKED_MARKER = ".complete"
     }
 }
 

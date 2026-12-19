@@ -113,6 +113,9 @@ class AppContainer(
     /** Hybrid storage (Room metadata + gzipped files) for saved AI chapter translations. */
     val aiTranslations = com.lume.app.data.ai.AiTranslationStore(app, dao)
 
+    /** Detailed disk-usage breakdown, SQLite table diagnostics, and targeted cache cleanup. */
+    val storage = com.lume.app.data.storage.AppStorageAnalyzer(app, database, dao, aiTranslations) { app.imageLoader }
+
     /** Background start-up work: sources, download recovery, the library schedule. */
     /**
      * Source addresses from the hosts file: fetched at start (at most every 6 hours), again soon

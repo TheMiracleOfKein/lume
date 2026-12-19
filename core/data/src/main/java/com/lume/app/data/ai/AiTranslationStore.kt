@@ -110,6 +110,12 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
         clearTranslateCache()
     }
 
+    suspend fun deleteAll() = withContext(Dispatchers.IO) {
+        runCatching { dir.deleteRecursively() }
+        dao.deleteAllAiTranslations()
+        clearTranslateCache()
+    }
+
     /** Clears ChapterTranslator's ephemeral disk cache so deleted AI translations cannot be resurrected. */
     private fun clearTranslateCache() {
         runCatching { translateCacheDir.listFiles()?.forEach { it.delete() } }
