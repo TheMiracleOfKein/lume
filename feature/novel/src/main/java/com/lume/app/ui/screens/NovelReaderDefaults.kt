@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,25 +30,60 @@ import com.lume.app.ui.screens.settings.SettingItem
 import com.lume.app.ui.screens.settings.SettingsGroup
 import com.lume.app.ui.screens.settings.SettingsLink
 import com.lume.app.ui.screens.settings.SettingsNote
+import com.lume.app.ui.screens.settings.SettingsSectionTitle
 import kotlinx.coroutines.launch
 
-/** Settings → Reader in the Ranobe mode: the text reader's defaults, the same values its sheet edits. */
+/** Settings → Reader in the Ranobe mode: grouped cleanly into matching sections for easy navigation. */
 @Composable
 internal fun NovelReaderDefaults() {
     val container = LocalAppContainer.current
     val vm: NovelReaderDefaultsViewModel = viewModel { NovelReaderDefaultsViewModel(container) }
+    val settings = vm.settings
+    val latest = remember { arrayOf(settings) }
+    latest[0] = settings
+    val change: (NovelReaderSettings) -> Unit = { latest[0] = it; vm.update(it, commit = false) }
+    val commitLatest: () -> Unit = { vm.update(latest[0], commit = true) }
+    val commit: (NovelReaderSettings) -> Unit = { vm.update(it, commit = true) }
+    val item: @Composable (String, @Composable () -> Unit) -> Unit = { id, content -> SettingItem(id, content) }
+
     SettingsNote(stringResource(R.string.settings_reader_note))
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(6.dp))
+    NovelPreviewCard(settings)
+
+    SettingsSectionTitle(R.string.reader_group_theme)
     SettingsGroup {
-        Spacer(Modifier.height(6.dp))
-        NovelReaderSettingsControls(
-            settings = vm.settings,
-            onChange = { vm.update(it, commit = false) },
-            onCommit = { vm.update(it, commit = true) },
-            item = { id, content -> SettingItem(id, content) },
-        )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
+        NovelThemeControls(settings, commit, item)
+        Spacer(Modifier.height(4.dp))
     }
+
+    SettingsSectionTitle(R.string.reader_group_font)
+    SettingsGroup {
+        Spacer(Modifier.height(4.dp))
+        NovelFontControls(settings, latest, change, commitLatest, commit, item)
+    }
+
+    SettingsSectionTitle(R.string.reader_group_spacing)
+    SettingsGroup {
+        Spacer(Modifier.height(4.dp))
+        NovelSpacingControls(settings, latest, change, commitLatest, commit, item)
+    }
+
+    SettingsSectionTitle(R.string.reader_group_comfort)
+    SettingsGroup {
+        Spacer(Modifier.height(4.dp))
+        NovelComfortControls(settings, latest, change, commitLatest, commit, item)
+        Spacer(Modifier.height(4.dp))
+    }
+
+    SettingsSectionTitle(R.string.reader_tab_controls)
+    SettingsGroup {
+        Spacer(Modifier.height(4.dp))
+        NovelFlowControls(settings, latest, change, commitLatest, commit, item)
+        NovelNavigationControls(settings, commit, item)
+        NovelAidsControls(settings, commit, item)
+    }
+
     StorySettings(vm)
     ResetReaderSettingsButton(onConfirm = vm::reset)
 }
@@ -59,7 +95,7 @@ private fun StorySettings(vm: NovelReaderDefaultsViewModel) {
     val storyIndex by vm.storyIndex.collectAsState()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.refreshIndexSize() }
-    Spacer(Modifier.height(12.dp))
+    SettingsSectionTitle(R.string.reader_group_aids)
     SettingsGroup {
         SettingItem("story_index") {
             SwitchRow(
@@ -118,8 +154,7 @@ internal class NovelReaderDefaultsViewModel(private val app: AppContainer) : Vie
 
     fun clearIndex() {
         viewModelScope.launch {
-            app.dao.deleteAllText()
-            app.dao.deleteAllDigests()
+            app.storage.clearNovelTextIndex()
             indexSize = app.dao.textIndexSize()
         }
     }
