@@ -102,6 +102,8 @@ class LlmTranslationTest {
         assertTrue(mini.containsKey("temperature"))
         assertFalse(mini.containsKey("reasoning_effort"))
         assertEquals("none", body(LlmPreset.Gemini, "gemini-2.5-flash")["reasoning_effort"]!!.jsonPrimitive.content)
+        assertEquals("low", body(LlmPreset.Gemini, "gemini-3.8-flash")["reasoning_effort"]!!.jsonPrimitive.content)
+        assertEquals("low", body(LlmPreset.Gemini, "gemini-2.5-pro")["reasoning_effort"]!!.jsonPrimitive.content)
         assertFalse(body(LlmPreset.Gemini, "gemini-1.5-flash").containsKey("reasoning_effort"))
         val or = body(LlmPreset.OpenRouter, "deepseek/deepseek-chat-v3-0324")
         assertEquals("none", or["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
@@ -120,8 +122,18 @@ class LlmTranslationTest {
             setOf("reasoning_effort"),
             refusedParams(sent, """{"error":{"message":"Unsupported value: 'reasoning_effort' does not support 'minimal' with this model."}}"""),
         )
+        // Gemini reports reasoning_effort rejections as "Thinking level ..." without naming reasoning_effort.
+        val geminiSent = chatBody(LlmPreset.Gemini, "gemini-3.8-flash", "s", "u", ChatOptions(true, 0.3, 100))
+        assertEquals(
+            setOf("reasoning_effort"),
+            refusedParams(geminiSent, """{"error":{"message":"Thinking level MINIMAL is not supported for this model. Please retry with other thinking level."}}"""),
+        )
         // A parameter that wasn't sent isn't counted, even when the error names it.
         val plain = chatBody(LlmPreset.DeepSeek, "m", "s", "u", ChatOptions(false, 0.3, 100))
+        assertEquals(
+            emptySet<String>(),
+            refusedParams(plain, "Thinking level MINIMAL is not supported for this model."),
+        )
         assertEquals(
             setOf("max_tokens"),
             refusedParams(plain, "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."),

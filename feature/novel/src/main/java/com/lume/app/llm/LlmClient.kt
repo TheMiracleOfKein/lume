@@ -481,8 +481,8 @@ internal fun chatBody(
             put("reasoning_effort", if (model.startsWith("gpt-5")) "minimal" else "low")
         }
         LlmPreset.Gemini -> if (isGeminiThinkingModel(model) && allowed("reasoning_effort")) {
-            // Flash/Flash-Lite can disable thinking; Pro lowers it.
-            put("reasoning_effort", if (model.contains("flash")) "none" else "low")
+            // Gemini 2.5 Flash/Flash-Lite can disable thinking; Pro and Gemini 3+ lower it.
+            put("reasoning_effort", if (geminiCanDisableThinking(model)) "none" else "low")
         }
         LlmPreset.OpenRouter -> {
             // Disable thinking tokens by default so hybrid models don't waste tokens on translation/indexing.
@@ -502,6 +502,12 @@ private fun isGeminiThinkingModel(model: String): Boolean {
     return !lower.startsWith("gemini-1.") && !lower.startsWith("gemini-2.0") && !lower.startsWith("gemini-pro")
 }
 
+private fun geminiCanDisableThinking(model: String): Boolean {
+    val lower = model.lowercase().removePrefix("models/")
+    // Only Gemini 2.5 Flash/Flash-Lite support disabling thinking; Gemini 3+ maps "none" to MINIMAL, which some models reject.
+    return lower.startsWith("gemini-2.5") && lower.contains("flash")
+}
+
 /** The optional parameters of [body] that the error [text] names, so the request can go again without them. */
 internal fun refusedParams(body: String, text: String): Set<String> {
     val sent = runCatching { json.parseToJsonElement(body).jsonObject.keys }.getOrNull() ?: return emptySet()
@@ -512,6 +518,11 @@ internal fun refusedParams(body: String, text: String): Set<String> {
         out += name
         // "reasoning_effort" also contains "reasoning": count each mention once.
         rest = rest.replace(name, "", ignoreCase = true)
+    }
+    // Services like Gemini translate reasoning_effort / reasoning to "thinking level" or "thinking budget" in errors.
+    if (rest.contains("thinking", ignoreCase = true)) {
+        if ("reasoning_effort" in sent) out += "reasoning_effort"
+        if ("reasoning" in sent) out += "reasoning"
     }
     return out
 }
