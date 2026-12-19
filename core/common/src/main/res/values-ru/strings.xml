@@ -1390,6 +1390,7 @@
     <string name="reader_preload_hint">Больше страниц вперёд — меньше ожидания, но больше трафика и памяти.</string>
     <string name="reader_preload_chapters">Главы, загружаемые заранее</string>
     <string name="reader_preload_chapters_hint">Пока вы читаете, следующие главы загружаются в фоне, по одной странице с паузами, чтобы сайты не блокировали загрузку. Расходует больше трафика.</string>
+    <string name="novel_preload_chapters_hint">Пока вы читаете, следующие главы загружаются в фоне для мгновенного переключения.</string>
     <string name="reader_orientation">Ориентация экрана</string>
     <string name="reader_orientation_auto">Авто</string>
     <string name="reader_orientation_portrait">Книжная</string>
@@ -1956,6 +1957,14 @@
     <string name="ai_delete_saved_translation">Удалить сохранённый ИИ-перевод</string>
     <string name="translate_show_original">Показать оригинал</string>
     <string name="translate_show_saved_ai">Показать сохранённый ИИ-перевод</string>
+    <string name="translate_show_translation">Показать перевод</string>
+    <string name="translate_show_polished">Показать исправленный текст</string>
+    <string name="translate_show_saved_polish">Показать сохранённое исправление</string>
+    <string name="translate_mode_section">Режим чтения</string>
+    <string name="translate_mode_original">Оригинал</string>
+    <string name="translate_mode_original_hint">Читать текст главы так, как он опубликован в источнике.</string>
+    <string name="translate_showing_original_note">Сейчас показан оригинал этой главы.</string>
+    <string name="translate_saved_available_hint">Для этой главы есть сохранённая ИИ-версия.</string>
     <string name="ai_chunk_size_label">Отправка текста в ИИ</string>
     <string name="ai_chunk_whole_chapter">Глава целиком</string>
     <plurals name="ai_chunk_paragraphs">

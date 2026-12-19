@@ -84,6 +84,13 @@ internal fun NovelReaderDefaults() {
         NovelAidsControls(settings, commit, item)
     }
 
+    SettingsSectionTitle(R.string.reader_group_preload)
+    SettingsGroup {
+        Spacer(Modifier.height(4.dp))
+        NovelPreloadControls(settings, commit, item)
+        Spacer(Modifier.height(4.dp))
+    }
+
     StorySettings(vm)
     ResetReaderSettingsButton(onConfirm = vm::reset)
 }

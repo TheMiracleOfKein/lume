@@ -327,11 +327,13 @@ class NovelReaderViewModel(
     /** Shows [next]; the title rows come or go with it, and the paged reader finds its page again. */
     private fun applySettings(next: NovelReaderSettings) {
         val titlesChanged = next.showChapterTitle != settings.showChapterTitle
+        val preloadChanged = next.preloadChapters != settings.preloadChapters
         settings = next
         if (titlesChanged && loaded.isNotEmpty()) {
             items = buildItems()
             textVersion++
         }
+        if (preloadChanged && loaded.isNotEmpty()) preloadChaptersAhead(force = true)
     }
 
     // ---- Read aloud state (declared before init, whose collector sets it at once) --------
@@ -505,6 +507,7 @@ class NovelReaderViewModel(
                 session++
                 loading = false
                 if (items.size - 1 - novelItemIndex(items, start) <= APPEND_WHEN_REMAINING) appendNextChapter()
+                preloadChaptersAhead(force = true)
                 if (lastRead != null) viewModelScope.launch { runCatching { buildRecap(first, start, lastRead) } }
             }.onFailure { e ->
                 if (e is CancellationException) throw e
@@ -556,6 +559,52 @@ class NovelReaderViewModel(
         }
     }
 
+    private var preloadJob: Job? = null
+
+    /**
+     * Loads up to [NovelReaderSettings.preloadChapters] chapters after the current one into
+     * [loaded] in reading order, paced gently so sites aren't hammered.
+     */
+    private fun preloadChaptersAhead(force: Boolean = false) {
+        val count = settings.preloadChapters
+        if (count <= 0) {
+            preloadJob?.cancel()
+            preloadJob = null
+            return
+        }
+        if (!force && preloadJob?.isActive == true) return
+        val forSession = session
+        preloadJob?.cancel()
+        preloadJob = viewModelScope.launch {
+            while (forSession == session) {
+                val curIdx = chapters.indexOfFirst { it.id == currentChapterId }
+                if (curIdx < 0) return@launch
+                val last = loaded.lastOrNull()?.chapter ?: return@launch
+                val lastIdx = chapters.indexOfFirst { it.id == last.id }
+                if (lastIdx < 0 || lastIdx >= curIdx + count) return@launch
+                val next = chapterNeighbours(chapters, last.id).next ?: return@launch
+                if (appendFailedFor == next.id && System.currentTimeMillis() - appendFailedAt < APPEND_RETRY_MS) return@launch
+                kotlinx.coroutines.delay(PRELOAD_DELAY_MS)
+                appendMutex.withLock {
+                    if (forSession != session || loaded.lastOrNull()?.chapter?.id != last.id) return@withLock
+                    runCatching { book.loadChapter(next) }
+                        .onSuccess { chapter ->
+                            if (forSession != session) return@onSuccess
+                            loaded = loaded + chapter
+                            items = buildItems()
+                            translation.onChapterLoaded(chapter)
+                        }
+                        .onFailure { e ->
+                            if (e is CancellationException) throw e
+                            appendFailedFor = next.id
+                            appendFailedAt = System.currentTimeMillis()
+                            return@launch
+                        }
+                }
+            }
+        }
+    }
+
     // ---- Position -------------------------------------------------------------------------
 
     /**
@@ -574,6 +623,7 @@ class NovelReaderViewModel(
             refreshCodexMatcher()
             translation.onCurrentChapterChanged(next.chapterId)
             translations = currentChapter?.let { chapterTranslations(allCopies, it) }.orEmpty()
+            preloadChaptersAhead()
         }
         if (currentBlock != next.block) currentBlock = next.block
         pendingSave.value = next
@@ -1291,5 +1341,8 @@ class NovelReaderViewModel(
 
         /** After a failed chapter load, wait this long before trying the same chapter again. */
         const val APPEND_RETRY_MS = 10_000L
+
+        /** Polite pause between background chapter preloads so sites aren't hammered. */
+        const val PRELOAD_DELAY_MS = 1_200L
     }
 }

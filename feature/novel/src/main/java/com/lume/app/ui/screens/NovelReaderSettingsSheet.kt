@@ -143,6 +143,9 @@ internal fun NovelReaderSettingsSheet(
                     ReaderSettingsCard(title = stringResource(R.string.reader_group_aids)) {
                         NovelAidsControls(settings, onCommit)
                     }
+                    ReaderSettingsCard(title = stringResource(R.string.reader_group_preload)) {
+                        NovelPreloadControls(settings, onCommit)
+                    }
                 }
             }
 
@@ -545,6 +548,30 @@ internal fun NovelAidsControls(
             checked = settings.codexHighlights,
             onCheckedChange = { onCommit(settings.copy(codexHighlights = it)) },
         )
+    }
+}
+
+@Composable
+internal fun NovelPreloadControls(
+    settings: NovelReaderSettings,
+    onCommit: (NovelReaderSettings) -> Unit,
+    item: @Composable (id: String, content: @Composable () -> Unit) -> Unit = { _, content -> content() },
+) {
+    item("novel_preload_chapters") {
+        Text(stringResource(R.string.reader_preload_chapters), color = AppColors.textSecondary, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (0..ReaderSettings.MAX_PRELOAD_CHAPTERS).forEach { n ->
+                ChoiceChip(
+                    label = if (n == 0) stringResource(R.string.reader_spreads_off) else n.toString(),
+                    selected = settings.preloadChapters == n,
+                    onClick = { onCommit(settings.copy(preloadChapters = n)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(R.string.novel_preload_chapters_hint), color = AppColors.textSecondary, fontSize = 12.sp)
     }
 }
 
