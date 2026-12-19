@@ -44,7 +44,7 @@ Guided view, cropping, splitting and side-by-side pages work in the paged modes 
 
 #### Reader settings panel
 
-Inside the reader, the tune icon opens a panel with the options above and these extra ones. Some options appear only in the mode they apply to.
+Inside the reader, the tune icon opens a panel with the options above (except **Load N pages ahead**, which stays in Settings with a default of 4 pages) and these extra ones. Some options appear only in the mode they apply to.
 
 | Setting | What it does | Default |
 | --- | --- | --- |

@@ -72,7 +72,6 @@ private enum class NovelSettingsTab { Text, Display, Controls }
 @Composable
 internal fun NovelReaderSettingsSheet(
     settings: NovelReaderSettings,
-    onClose: () -> Unit,
     /** Live preview while a slider moves; not written anywhere yet. */
     onChange: (NovelReaderSettings) -> Unit,
     /** A finished edit: becomes the new default. */
@@ -100,7 +99,7 @@ internal fun NovelReaderSettingsSheet(
 
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            SheetHeader(stringResource(R.string.settings_title), onClose = onClose)
+            SheetHeader(stringResource(R.string.settings_title))
             ReaderSettingsTabBar(
                 tabs = tabs,
                 selectedIndex = tabIndex,

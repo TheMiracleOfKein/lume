@@ -495,9 +495,6 @@ fun ReaderScreen(
         ) {
             ReaderSettingsSheet(
                 settings = settings,
-                onClose = {
-                    scope.launch { sheetState.hide() }.invokeOnCompletion { settingsOpen = false }
-                },
                 onChange = { next -> vm.updateSettings(next, commit = false) },
                 onCommit = { next -> vm.updateSettings(next, commit = true) },
                 onSaveForTitle = vm::saveSettingsForTitle,
