@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.32.1](releases/v1.32.1.md) | Reader settings polish | pending |
+| [v1.32.1](releases/v1.32.1.md) | Reader settings polish | 2026-12-19 |
 | [v1.32.0](releases/v1.32.0.md) | Download WebP compression | 2026-12-19 |
 | [v1.31.0](releases/v1.31.0.md) | Reader settings & storage | 2026-12-19 |
 | [v1.30.1](releases/v1.30.1.md) | AI & brightness fixes | 2026-12-19 |
