@@ -1814,6 +1814,11 @@
     <string name="dialog_clear_indexing_title">Clear all indexing?</string>
     <string name="dialog_clear_indexing_text">Remove indexed digests (%1$d chapters), AI codex entries, facts, and relations for this title. Your own codex entries and notes stay.</string>
     <string name="codex_indexing_cleared">Indexing cleared for this title</string>
+    <string name="codex_aliases_label">Other spellings</string>
+    <string name="lookup_word_section">Word translation</string>
+    <string name="lookup_mentions_section">Mentions</string>
+    <string name="lookup_snippet_expand">Tap to show surrounding text</string>
+    <string name="lookup_snippet_collapse">Tap to collapse</string>
     <plurals name="codex_chapters_short">
         <item quantity="one">%1$d ch.</item>
         <item quantity="other">%1$d ch.</item>
