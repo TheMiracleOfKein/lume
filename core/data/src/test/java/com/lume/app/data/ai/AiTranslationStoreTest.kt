@@ -7,9 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lume.app.data.db.LumeDatabase
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -61,5 +63,16 @@ class AiTranslationStoreTest {
         val dir = File(context.filesDir, "ai_translations")
         val leftovers = dir.listFiles()?.filter { it.name.endsWith(".part") }.orEmpty()
         assertEquals(emptyList<File>(), leftovers)
+    }
+
+    @Test
+    fun observeStatusesDistinguishesPolishFromTranslation() = runBlocking {
+        store.save("src", "title", "ch-trans", "en", "ru", "m", null, """["t"]""")
+        store.save("src", "title", "ch-polish", "ru", "RU", "m", null, """["p"]""")
+
+        val statuses = store.observeStatuses("src", "title").first()
+        assertEquals(2, statuses.size)
+        assertFalse(statuses.getValue("ch-trans").isPolish)
+        assertTrue(statuses.getValue("ch-polish").isPolish)
     }
 }

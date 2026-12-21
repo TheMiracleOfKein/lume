@@ -72,10 +72,13 @@ fun rankEntities(
     entries: List<CodexEntryWithAliases>,
     allFacts: List<CodexFactEntity>,
     currentOrder: Int?,
+    precomputedFactsByKey: Map<String, List<CodexFactEntity>>? = null,
+    precomputedKeysByEntryId: Map<Long, List<String>>? = null,
 ): List<ScoredEntity> {
-    val factsByKey = allFacts.groupBy { it.nameKey }
+    val factsByKey = precomputedFactsByKey ?: allFacts.groupBy { it.nameKey }
     return entries.map { e ->
-        val keys = (listOf(e.entry.name) + e.aliases.map { it.alias }).map(::nameKey).distinct()
+        val keys = precomputedKeysByEntryId?.get(e.entry.id)
+            ?: (listOf(e.entry.name) + e.aliases.map { it.alias }).map(::nameKey).distinct()
         val facts = keys.flatMap { factsByKey[it].orEmpty() }.distinctBy { it.chapterId to it.text }
         scoreEntity(e, facts, currentOrder)
     }.sortedWith(compareByDescending<ScoredEntity> { it.score }.thenBy { it.entry.entry.name.lowercase() })

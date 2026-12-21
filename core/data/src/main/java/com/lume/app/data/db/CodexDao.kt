@@ -260,12 +260,24 @@ interface CodexQueries {
     }
 }
 
+/** Lightweight status projection for chapter-list badges distinguishing AI translation vs AI polish. */
+data class AiTranslationStatus(
+    val chapterId: String,
+    val fromLang: String,
+    val toLang: String,
+) {
+    val isPolish: Boolean get() = fromLang.equals(toLang, ignoreCase = true)
+}
+
 interface AiTranslationQueries {
     @Query("SELECT * FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId AND chapterId = :chapterId")
     suspend fun getAiTranslation(sourceId: String, titleId: String, chapterId: String): AiTranslationEntity?
 
     @Query("SELECT chapterId FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId")
     fun observeAiTranslatedChapterIds(sourceId: String, titleId: String): Flow<List<String>>
+
+    @Query("SELECT chapterId, fromLang, toLang FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId")
+    fun observeAiTranslationStatuses(sourceId: String, titleId: String): Flow<List<AiTranslationStatus>>
 
     @Query("SELECT chapterId FROM ai_translations WHERE sourceId = :sourceId AND titleId = :titleId")
     suspend fun aiTranslatedChapterIds(sourceId: String, titleId: String): List<String>

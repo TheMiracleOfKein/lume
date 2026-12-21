@@ -68,4 +68,24 @@ class EntityImportanceTest {
         assertEquals(listOf("Main"), picked.map { it.entry.entry.name })
         assertTrue(picked.none { it.tier == ImportanceTier.Minor })
     }
+
+    @Test
+    fun rankEntitiesMatchesWithPrecomputedMaps() {
+        val hero = entry(1, "Hero")
+        val npc = entry(2, "Bartender")
+        val facts = listOf(
+            fact("hero", "c1", 0, 3),
+            fact("hero alias", "c2", 1, 2),
+            fact("bartender", "c1", 0, 1),
+        )
+        val entries = listOf(npc, hero)
+        val expected = rankEntities(entries, facts, currentOrder = 2)
+        val factsByKey = facts.groupBy { it.nameKey }
+        val keysById = mapOf(
+            1L to listOf("hero", "hero alias"),
+            2L to listOf("bartender", "bartender alias"),
+        )
+        val actual = rankEntities(entries, facts, currentOrder = 2, precomputedFactsByKey = factsByKey, precomputedKeysByEntryId = keysById)
+        assertEquals(expected, actual)
+    }
 }

@@ -809,9 +809,17 @@ class ChaptersViewModel(app: AppContainer, sourceId: String, titleId: String) : 
     /** True for novel sources when the novel AI batch controller is available. */
     val isNovel: Boolean = app.novelAiBatch?.isNovelSource(sourceId) == true
 
-    /** Chapters of this title that have a persistently saved AI translation. */
+    /** Chapters of this title that have a persistently saved AI translation or polish. */
+    val aiStatuses: StateFlow<Map<String, com.lume.app.data.db.AiTranslationStatus>> =
+        app.aiTranslations.observeStatuses(sourceId, titleId).state(emptyMap())
+
+    /** All chapter IDs with a saved AI version (translated or polished). */
     val aiTranslatedIds: StateFlow<Set<String>> =
-        app.aiTranslations.observeChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
+        aiStatuses.map { it.keys }.state(emptySet())
+
+    /** Subset of [aiTranslatedIds] that were AI-polished (same source and target language). */
+    val aiPolishedIds: StateFlow<Set<String>> =
+        aiStatuses.map { map -> map.values.filter { it.isPolish }.mapTo(HashSet()) { it.chapterId } }.state(emptySet())
 
     /** Chapters of this title that have been AI-indexed (digest / codex extraction). */
     val aiIndexedIds: StateFlow<Set<String>> =
