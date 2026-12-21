@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.32.4](releases/v1.32.4.md) | Codex & lookup UI | pending |
 | [v1.32.3](releases/v1.32.3.md) | Codex speed & AI badges | 2026-12-21 |
 | [v1.32.2](releases/v1.32.2.md) | Reader & translation UX | 2026-12-20 |
 | [v1.32.1](releases/v1.32.1.md) | Reader settings polish | 2026-12-19 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.30.1](releases/v1.30.1.md) | AI & brightness fixes | 2026-12-19 |
 | [v1.30.0](releases/v1.30.0.md) | AI translation cleanup | 2026-12-19 |
 | [v1.29.1](releases/v1.29.1.md) | Audit & polish | 2026-12-18 |
-| [v1.29.0](releases/v1.29.0.md) | UI unification | 2026-12-12 |
 
 Every older version: [docs/releases/](releases/).
 
