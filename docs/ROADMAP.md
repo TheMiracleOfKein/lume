@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.32.3](releases/v1.32.3.md) | Codex speed & AI badges | pending |
+| [v1.32.3](releases/v1.32.3.md) | Codex speed & AI badges | 2026-12-21 |
 | [v1.32.2](releases/v1.32.2.md) | Reader & translation UX | 2026-12-20 |
 | [v1.32.1](releases/v1.32.1.md) | Reader settings polish | 2026-12-19 |
 | [v1.32.0](releases/v1.32.0.md) | Download WebP compression | 2026-12-19 |
