@@ -2,9 +2,11 @@ package com.lume.app.data.ai
 
 import android.content.Context
 import com.lume.app.data.db.AiTranslationEntity
+import com.lume.app.data.db.AiTranslationStatus
 import com.lume.app.data.db.LibraryDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -33,6 +35,9 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
 
     fun observeChapterIds(sourceId: String, titleId: String): Flow<List<String>> =
         dao.observeAiTranslatedChapterIds(sourceId, titleId)
+
+    fun observeStatuses(sourceId: String, titleId: String): Flow<Map<String, AiTranslationStatus>> =
+        dao.observeAiTranslationStatuses(sourceId, titleId).map { list -> list.associateBy { it.chapterId } }
 
     suspend fun save(
         sourceId: String,

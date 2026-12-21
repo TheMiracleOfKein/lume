@@ -168,7 +168,9 @@ fun ChaptersScreen(
     val downloadedIds by vm.downloadedIds.collectAsState()
     val bookmarkedIds by vm.bookmarkedIds.collectAsState()
     val aiTranslatedIds by vm.aiTranslatedIds.collectAsState()
+    val aiPolishedIds by vm.aiPolishedIds.collectAsState()
     val aiIndexedIds by vm.aiIndexedIds.collectAsState()
+    val locallyAvailableIds = remember(downloadedIds, aiTranslatedIds) { downloadedIds + aiTranslatedIds }
     val aiBatchState by vm.aiBatchState.collectAsState()
     val partialProgress by vm.partialProgress.collectAsState()
     val queueItems by container.downloadQueue.items.collectAsState()
@@ -195,8 +197,8 @@ fun ChaptersScreen(
         if (!multiSource) emptyMap() else chapters.map { LinkedChapterId.sourceOf(it.id, sourceId) }.distinct()
             .associateWith { container.sources.sourceById(it)?.manifest?.name ?: it }
     }
-    val displayed = remember(chapters, options, readState, downloadedIds, bookmarkedIds, searchQuery) {
-        val base = chapterListView(chapters, options, readState, downloadedIds, bookmarkedIds)
+    val displayed = remember(chapters, options, readState, locallyAvailableIds, bookmarkedIds, searchQuery) {
+        val base = chapterListView(chapters, options, readState, locallyAvailableIds, bookmarkedIds)
         filterChaptersByQuery(base, searchQuery)
     }
     val branchOrder = remember(branches) {
@@ -414,8 +416,9 @@ fun ChaptersScreen(
                                             sourceLabel = sourceNames[LinkedChapterId.sourceOf(chapter.id, sourceId)],
                                             isRead = readState.isRead(chapter),
                                             isCurrent = chapter.id == currentChapterId,
-                                            isDownloaded = chapter.id in downloadedIds,
-                                            isAiTranslated = chapter.id in aiTranslatedIds,
+                                            isDownloaded = chapter.id in locallyAvailableIds,
+                                            isAiTranslated = chapter.id in aiTranslatedIds && chapter.id !in aiPolishedIds,
+                                            isAiPolished = chapter.id in aiPolishedIds,
                                             isAiIndexed = chapter.id in aiIndexedIds,
                                             queueItem = queueByChapter[chapter.id],
                                             partial = partialProgress[chapter.id]?.let { it.pageIndex + 1 to it.pageCount },
@@ -435,8 +438,9 @@ fun ChaptersScreen(
                                             sourceLabelOf = { sourceNames[LinkedChapterId.sourceOf(it.id, sourceId)] },
                                             isRead = readState.isRead(group.chapters[0]),
                                             currentChapterId = currentChapterId,
-                                            downloadedIds = downloadedIds,
+                                            downloadedIds = locallyAvailableIds,
                                             aiTranslatedIds = aiTranslatedIds,
+                                            aiPolishedIds = aiPolishedIds,
                                             aiIndexedIds = aiIndexedIds,
                                             queueByChapter = queueByChapter,
                                             partialProgress = partialProgress,
@@ -788,6 +792,7 @@ internal fun ChapterRow(
     modifier: Modifier = Modifier,
     canDownload: Boolean = true,
     isAiTranslated: Boolean = false,
+    isAiPolished: Boolean = false,
     isAiIndexed: Boolean = false,
 ) {
     val background by animateColorAsState(
@@ -811,7 +816,7 @@ internal fun ChapterRow(
                     fontSize = 14.sp,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (isAiTranslated) AiTranslatedBadge()
+                if (isAiPolished) AiPolishedBadge() else if (isAiTranslated) AiTranslatedBadge()
                 if (isAiIndexed) AiIndexedBadge()
             }
             val meta = listOfNotNull(
@@ -846,6 +851,7 @@ private fun ChapterGroupRow(
     currentChapterId: String?,
     downloadedIds: Set<String>,
     aiTranslatedIds: Set<String>,
+    aiPolishedIds: Set<String>,
     aiIndexedIds: Set<String>,
     queueByChapter: Map<String, DownloadQueueEntity>,
     partialProgress: Map<String, ChapterProgressEntity>,
@@ -953,7 +959,8 @@ private fun ChapterGroupRow(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            if (chapter.id in aiTranslatedIds) AiTranslatedBadge()
+                            if (chapter.id in aiPolishedIds) AiPolishedBadge()
+                            else if (chapter.id in aiTranslatedIds) AiTranslatedBadge()
                             if (chapter.id in aiIndexedIds) AiIndexedBadge()
                         }
                         if (meta.isNotEmpty()) {
@@ -1052,6 +1059,15 @@ private fun ChapterRowActions(
 private fun AiTranslatedBadge() {
     LumeBadge(
         text = stringResource(R.string.chapter_ai_badge),
+        containerColor = AppColors.accent.copy(alpha = 0.16f),
+        contentColor = AppColors.accentText,
+    )
+}
+
+@Composable
+private fun AiPolishedBadge() {
+    LumeBadge(
+        text = stringResource(R.string.chapter_ai_polish_badge),
         containerColor = AppColors.accent.copy(alpha = 0.16f),
         contentColor = AppColors.accentText,
     )

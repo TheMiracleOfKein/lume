@@ -1975,6 +1975,7 @@
     </plurals>
     <string name="ai_chunk_size_hint">Глава целиком даёт более цельный и связный перевод; разбиение по частям быстрее показывает начало главы.</string>
     <string name="chapter_ai_badge">AI</string>
+    <string name="chapter_ai_polish_badge">Фикс</string>
     <string name="chapter_indexed_badge">Инд</string>
     <string name="cd_ai_menu">Действия ИИ</string>
     <string name="chapters_ai_translate_selected">Перевести ИИ выбранные</string>
