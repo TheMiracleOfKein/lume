@@ -68,6 +68,7 @@ import com.lume.app.ui.components.LocalNavExiting
 import com.lume.app.ui.components.TranslationPickerSheet
 import com.lume.app.ui.components.translationLabel
 import com.lume.app.ui.nav.openTitleFromReader
+import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.Motion
 import androidx.compose.ui.res.stringResource
 import com.lume.app.R
@@ -494,7 +495,7 @@ fun NovelReaderScreen(
     }
     vm.lookupState?.let { state ->
         val sheetState = rememberEasyDismissSheetState()
-        LumeBottomSheet(onDismissRequest = vm::dismissLookup, sheetState = sheetState) {
+        LumeBottomSheet(onDismissRequest = vm::dismissLookup, sheetState = sheetState, containerColor = AppColors.surface) {
             LookupSheet(
                 state = state,
                 onSearch = vm::lookupTerm,
@@ -536,7 +537,7 @@ fun NovelReaderScreen(
             snapshotFlow { vm.currentBlock }.first { it != at }
             vm.dismissRecap()
         }
-        LumeBottomSheet(onDismissRequest = vm::dismissRecap, sheetState = sheetState) {
+        LumeBottomSheet(onDismissRequest = vm::dismissRecap, sheetState = sheetState, containerColor = AppColors.surface) {
             RecapSheet(
                 ai = vm.aiRecap,
                 lookbackChapters = vm.effectiveRecapChapters,

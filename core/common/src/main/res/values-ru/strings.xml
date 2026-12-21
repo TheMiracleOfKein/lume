@@ -1898,6 +1898,11 @@
     <string name="dialog_clear_indexing_title">Очистить всю индексацию?</string>
     <string name="dialog_clear_indexing_text">Удалить дайджесты (%1$d гл.), ИИ-записи кодекса, факты и связи для этого тайтла. Ваши собственные записи и заметки останутся.</string>
     <string name="codex_indexing_cleared">Индексация тайтла очищена</string>
+    <string name="codex_aliases_label">Другие написания</string>
+    <string name="lookup_word_section">Перевод слова</string>
+    <string name="lookup_mentions_section">Упоминания</string>
+    <string name="lookup_snippet_expand">Нажмите, чтобы показать контекст</string>
+    <string name="lookup_snippet_collapse">Нажмите, чтобы свернуть</string>
     <plurals name="codex_chapters_short">
         <item quantity="one">%1$d гл.</item>
         <item quantity="few">%1$d гл.</item>
