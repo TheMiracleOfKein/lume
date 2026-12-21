@@ -135,6 +135,7 @@ import com.lume.app.ui.components.ChoiceChip
 import com.lume.app.ui.components.ConfirmDialog
 import com.lume.app.ui.components.LumeActionSheet
 import com.lume.app.ui.components.LumeBadge
+import com.lume.app.ui.components.LoadingBox
 import com.lume.app.ui.components.LumeBottomSheet
 import com.lume.app.ui.components.LumeEmptyState
 import com.lume.app.ui.components.LumeInsets
@@ -216,6 +217,8 @@ private data class CodexPreparedState(
     val ranked: List<ScoredEntity> = emptyList(),
     val latestFactPreview: Map<Long, String> = emptyMap(),
     val entryByNameKey: Map<String, CodexEntryWithAliases> = emptyMap(),
+    val entryNameKeyById: Map<Long, String> = emptyMap(),
+    val ready: Boolean = false,
 )
 
 /**
@@ -243,6 +246,7 @@ fun CodexScreen(
     val indexedChapterCount by remember(sourceId, titleId) { app.dao.observeDigestedChapterCount(sourceId, titleId) }.collectAsStateWithLifecycle(0)
 
     var horizon by remember { mutableStateOf<CodexHorizon?>(null) }
+    var horizonLoaded by remember { mutableStateOf(false) }
     var cachedChapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
     var showSpoilers by rememberSaveable { mutableStateOf(false) }
 
@@ -253,7 +257,8 @@ fun CodexScreen(
             val completedIds = app.dao.chapterProgressFor(sourceId, titleId)
                 .filter { it.completed }
                 .mapTo(HashSet()) { it.chapterId }
-            val chapters = app.offlineCache.get(sourceId, titleId)?.chapters.orEmpty()
+            val chapters = app.titles.peek(sourceId, titleId)?.chapters
+                ?: app.offlineCache.get(sourceId, titleId)?.chapters.orEmpty()
             val resolved = resolveCodexHorizon(
                 chapters = chapters,
                 liveChapterId = currentChapterId,
@@ -265,6 +270,7 @@ fun CodexScreen(
         }
         cachedChapters = loaded.first
         horizon = loaded.second
+        horizonLoaded = true
         withContext(Dispatchers.IO) { tidyGlossary(app.dao, sourceId, titleId) }
     }
 
@@ -274,8 +280,9 @@ fun CodexScreen(
         initialValue = CodexPreparedState(),
         key1 = allEntries,
         key2 = allFacts,
-        key3 = effectiveHorizon,
+        key3 = if (horizonLoaded) effectiveHorizon else Unit,
     ) {
+        if (!horizonLoaded) return@produceState
         value = withContext(Dispatchers.Default) {
             val h = effectiveHorizon
             val visible = if (h == null) {
@@ -284,14 +291,33 @@ fun CodexScreen(
                 allEntries.filter { entryVisible(it.entry, h.order, h.orderIndex) }
             }
             val currentOrder = h?.orderIndex
-            val ranked = rankEntities(visible, allFacts, currentOrder)
             val factsByKey = allFacts.groupBy { it.nameKey }
-            val latestPreview = HashMap<Long, String>(visible.size)
+            val keysByEntryId = HashMap<Long, List<String>>(visible.size)
+            val nameKeyById = HashMap<Long, String>(visible.size)
             val byKey = HashMap<String, CodexEntryWithAliases>(visible.size * 2)
             for (e in visible) {
-                byKey.putIfAbsent(nameKey(e.entry.name), e)
-                for (a in e.aliases) byKey.putIfAbsent(nameKey(a.alias), e)
-                val keys = entryKeys(e)
+                val primaryKey = nameKey(e.entry.name)
+                nameKeyById[e.entry.id] = primaryKey
+                byKey.putIfAbsent(primaryKey, e)
+                val keys = ArrayList<String>(1 + e.aliases.size)
+                keys.add(primaryKey)
+                for (a in e.aliases) {
+                    val aliasKey = nameKey(a.alias)
+                    byKey.putIfAbsent(aliasKey, e)
+                    if (aliasKey !in keys) keys.add(aliasKey)
+                }
+                keysByEntryId[e.entry.id] = keys
+            }
+            val ranked = rankEntities(
+                entries = visible,
+                allFacts = allFacts,
+                currentOrder = currentOrder,
+                precomputedFactsByKey = factsByKey,
+                precomputedKeysByEntryId = keysByEntryId,
+            )
+            val latestPreview = HashMap<Long, String>(visible.size)
+            for (e in visible) {
+                val keys = keysByEntryId[e.entry.id].orEmpty()
                 val matchedFacts = keys.flatMap { factsByKey[it].orEmpty() }
                 val visibleFacts = if (h != null) {
                     factsUpTo(matchedFacts, h.order, h.orderIndex, h.includeCurrent)
@@ -305,14 +331,18 @@ fun CodexScreen(
                 ranked = ranked,
                 latestFactPreview = latestPreview,
                 entryByNameKey = byKey,
+                entryNameKeyById = nameKeyById,
+                ready = true,
             )
         }
     }
 
     val visibleEntries = prepared.visibleEntries
     val ranked = prepared.ranked
-    val glossaryByKey = remember(terms) {
-        terms.filter { it.status != GLOSSARY_REJECTED }.associateBy { nameKey(it.source) }
+    val glossaryByKey by produceState(initialValue = emptyMap<String, GlossaryTermEntity>(), key1 = terms) {
+        value = withContext(Dispatchers.Default) {
+            terms.filter { it.status != GLOSSARY_REJECTED }.associateBy { nameKey(it.source) }
+        }
     }
 
     var activeTab by rememberSaveable { mutableStateOf(CodexTab.fromId(initialTab)) }
@@ -576,7 +606,11 @@ fun CodexScreen(
                 }
 
                 if (activeTab != CodexTab.Terms) {
-                    if (shownEntities.isEmpty()) {
+                    if (!prepared.ready) {
+                        item(key = "codex-loading") {
+                            LoadingBox(Modifier.fillMaxWidth().height(240.dp))
+                        }
+                    } else if (shownEntities.isEmpty()) {
                         item(key = "codex-empty") {
                             LumeEmptyState(
                                 icon = if (query.isNotBlank()) Icons.Outlined.Search else codexTabIcon(activeTab),
@@ -589,7 +623,7 @@ fun CodexScreen(
                     } else {
                         items(shownEntities, key = { it.entry.entry.id }) { scored ->
                             val e = scored.entry
-                            val term = glossaryByKey[nameKey(e.entry.name)]
+                            val term = prepared.entryNameKeyById[e.entry.id]?.let { glossaryByKey[it] }
                             val display = e.entry.displayName?.takeIf { it.isNotBlank() } ?: term?.target
                             val summary = effectiveHorizon?.let { h ->
                                 e.entry.summary?.takeIf { summaryVisible(e.entry, h.order, h.orderIndex, h.includeCurrent) }

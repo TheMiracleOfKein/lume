@@ -46,6 +46,7 @@ data class Chapter(
 
 private val VOLUME_IN_TITLE = Regex("""(?:vol(?:ume)?\.?|том|т\.?)\s*(\d+(?:[.,]\d+)?)""", RegexOption.IGNORE_CASE)
 private val CHAPTER_IN_TITLE = Regex("""(?:ch(?:apter)?\.?|глава|гл\.?)\s*(\d+(?:[.,]\d+)?)""", RegexOption.IGNORE_CASE)
+private val ANY_NUMBER_IN_TITLE = Regex("""(\d+(?:[.,]\d+)?)""")
 
 /** Numeric volume key when present on the chapter or in its title. */
 fun chapterVolumeKey(chapter: Chapter): Double? {
@@ -57,7 +58,7 @@ fun chapterVolumeKey(chapter: Chapter): Double? {
 fun chapterSortKey(chapter: Chapter): Double? {
     chapter.number?.trim()?.replace(',', '.')?.toDoubleOrNull()?.let { return it }
     CHAPTER_IN_TITLE.find(chapter.title)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()?.let { return it }
-    val match = Regex("""(\d+(?:[.,]\d+)?)""").find(chapter.title)
+    val match = ANY_NUMBER_IN_TITLE.find(chapter.title)
     return match?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
 }
 
