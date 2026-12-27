@@ -55,7 +55,10 @@ class TranslateService : Service() {
             enforce()
             val pair = pair(pairId)
             val cancel = AtomicBoolean(false)
-            if (running.putIfAbsent(pair.id, cancel) != null) return
+            if (running.putIfAbsent(pair.id, cancel) != null) {
+                runCatching { callback.onError("Already downloading ${pair.id}") }
+                return
+            }
             downloads.execute {
                 try {
                     var lastPercent = -1L
@@ -83,8 +86,12 @@ class TranslateService : Service() {
         override fun deletePair(pairId: String): Boolean {
             enforce()
             val pair = pair(pairId)
-            engine.release(pair)
-            return store.delete(pair)
+            running[pair.id]?.set(true)
+            val deleted = java.util.concurrent.CompletableFuture<Boolean>()
+            engine.release(pair) {
+                deleted.complete(runCatching { store.delete(pair) }.getOrDefault(false))
+            }
+            return runCatching { deleted.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
         }
 
         override fun translate(pairId: String, html: Array<String>, callback: ITranslateCallback) {
