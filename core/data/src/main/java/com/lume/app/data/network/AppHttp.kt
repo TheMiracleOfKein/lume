@@ -71,10 +71,10 @@ class AppHttp(private val cookieJar: CookieJar = WebViewCookieJar()) {
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
-        .addInterceptor(HostFallbackInterceptor(hostFallback))
         .addInterceptor(ImageDecryptInterceptor())
-        .addInterceptor(rateLimiter)
         .addInterceptor(RetryInterceptor())
+        .addInterceptor(rateLimiter)
+        .addInterceptor(HostFallbackInterceptor(hostFallback))
         // Per hop (redirects included): the guard blocks unknown http hosts, the sign-in goes
         // only to the server's own origin. Coil's client is derived from this one.
         .addNetworkInterceptor(CleartextGuardInterceptor(servers))

@@ -49,7 +49,7 @@ class LocalImporter(
 ) {
     private data class Doc(val id: String, val name: String, val isDir: Boolean, val size: Long = 0, val lastModified: Long = 0)
 
-    private enum class Copy { New, Updated, Unchanged }
+    private enum class Copy { New, Updated, Unchanged, Failed }
 
     /** One import: the ledger rows of the folder and what the run found. */
     private class Run(val tree: Uri, val ledger: LibraryDao) {
@@ -103,6 +103,10 @@ class LocalImporter(
         for ((_, book) in books) {
             coroutineContext.ensureActive()
             val copy = copyFile(run, book, BookFiles.destination(booksRoot(), book.name))
+            if (copy == Copy.Failed) {
+                skipped++
+                continue
+            }
             // The book's chapters are not counted here: a book is one title and one new item.
             titles++
             chapters++
@@ -189,8 +193,11 @@ class LocalImporter(
             when {
                 child.isDir -> if (copyImages(run, seriesName, list(run.tree, child.id), File(dest, safeName(child.name))) > 0) chapters++
                 ArchiveReaders.isChapterFile(child.name) -> {
-                    if (copyFile(run, child, File(dest, safeName(child.name))) == Copy.New) run.addNew(seriesName)
-                    chapters++
+                    val copied = copyFile(run, child, File(dest, safeName(child.name)))
+                    if (copied != Copy.Failed) {
+                        if (copied == Copy.New) run.addNew(seriesName)
+                        chapters++
+                    }
                 }
                 isSeriesExtra(child.name) -> copyFile(run, child, File(dest, child.name.lowercase().let { lower ->
                     when {
@@ -211,12 +218,24 @@ class LocalImporter(
         if (images.isEmpty()) return 0
         dest.mkdirs()
         var added = 0
+        var succeeded = 0
         for (image in images) {
             coroutineContext.ensureActive()
-            if (copyFile(run, image, File(dest, safeName(image.name))) == Copy.New) added++
+            when (copyFile(run, image, File(dest, safeName(image.name)))) {
+                Copy.New -> {
+                    added++
+                    succeeded++
+                }
+                Copy.Updated, Copy.Unchanged -> succeeded++
+                Copy.Failed -> Unit
+            }
+        }
+        if (succeeded == 0) {
+            dest.deleteRecursively()
+            return 0
         }
         if (added == images.size) run.addNew(title)
-        return images.size
+        return succeeded
     }
 
     private fun Run.addNew(title: String) {
@@ -236,9 +255,9 @@ class LocalImporter(
         dest.parentFile?.mkdirs()
         val partial = File(dest.parentFile, dest.name + ".part")
         try {
-            resolver.openInputStream(uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } } ?: return Copy.Unchanged
+            resolver.openInputStream(uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } } ?: return Copy.Failed
             if (dest.exists()) dest.delete()
-            if (!partial.renameTo(dest)) return Copy.Unchanged
+            if (!partial.renameTo(dest)) return Copy.Failed
         } finally {
             partial.delete()
         }

@@ -49,6 +49,9 @@ class DownloadQueue(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val runMutex = Mutex()
     private var strandedReset = false
+    private val lastCreatedAt = java.util.concurrent.atomic.AtomicLong(0L)
+    private val titleRefreshCache = ConcurrentHashMap<Pair<String, String>, com.lume.app.data.offline.CachedTitle>()
+    private val titleRefreshAttempted = ConcurrentHashMap.newKeySet<Pair<String, String>>()
 
     /** Running chapter jobs by queue row id. */
     private val active = ConcurrentHashMap<Long, Job>()
@@ -69,6 +72,12 @@ class DownloadQueue(
             // Resuming (here or from the notification) starts the job again.
             prefs.downloadsPaused.drop(1).collect { isPaused ->
                 if (isPaused) stopActive() else start()
+            }
+        }
+        scope.launch {
+            // Turning "Wi-Fi only" off while waiting should kick the queue immediately.
+            prefs.downloadsWifiOnly.drop(1).collect { wifiOnly ->
+                if (!wifiOnly) start()
             }
         }
         // Anything left in the queue from last time.
@@ -101,6 +110,10 @@ class DownloadQueue(
         }
     }
 
+    private fun nextCreatedAt(): Long = lastCreatedAt.updateAndGet { prev ->
+        maxOf(System.currentTimeMillis(), prev + 1L)
+    }
+
     private suspend fun insert(sourceId: String, titleId: String, chapter: Chapter, titleName: String, coverUrl: String?): Boolean {
         if (!canDownload(sourceId, sources.sourceById(sourceId)?.manifest?.kind)) return false
         val existing = dao.findDownloadQueueItem(sourceId, titleId, chapter.id)
@@ -119,6 +132,7 @@ class DownloadQueue(
             chapterName = chapter.title,
             coverUrl = coverUrl,
             status = DownloadQueueEntity.STATUS_PENDING,
+            createdAt = nextCreatedAt(),
         )
         // A row that is already there (done or failed) is reused by id; a new one that races
         // another enqueue of the same chapter is ignored by the unique index instead of throwing.
@@ -143,7 +157,7 @@ class DownloadQueue(
     /** Clears the whole queue (running, waiting and failed). */
     fun cancelAll() {
         scope.launch {
-            _items.value.forEach { cancelItem(it) }
+            dao.allDownloadQueue().forEach { cancelItem(it) }
         }
     }
 
@@ -159,7 +173,7 @@ class DownloadQueue(
 
     fun retryAllFailed() {
         scope.launch {
-            _items.value.filter { it.status == DownloadQueueEntity.STATUS_ERROR }
+            dao.failedDownloadQueue()
                 .forEach { dao.updateDownloadQueueStatus(it.id, DownloadQueueEntity.STATUS_PENDING, 0f) }
             start()
         }
@@ -185,7 +199,14 @@ class DownloadQueue(
             val to = (from + delta).coerceIn(0, waiting.lastIndex)
             if (to == from) return@launch
             val reordered = waiting.toMutableList().apply { add(to, removeAt(from)) }
-            val times = waiting.map { it.createdAt }.sorted()
+            val sortedTimes = waiting.map { it.createdAt }.sorted()
+            val hasDuplicates = sortedTimes.zipWithNext().any { (a, b) -> a == b }
+            val times = if (hasDuplicates) {
+                val base = sortedTimes.first()
+                List(reordered.size) { base + it }
+            } else {
+                sortedTimes
+            }
             reordered.forEachIndexed { i, item ->
                 if (item.createdAt != times[i]) dao.upsertDownloadQueue(item.copy(createdAt = times[i]))
             }
@@ -209,7 +230,7 @@ class DownloadQueue(
             val hasWork = dao.pendingDownloadQueue().isNotEmpty()
             if (hasWork) {
                 wake.trySend(Unit)
-                DownloadWorker.start(context)
+                DownloadWorker.start(context, wifiOnly = prefs.downloadsWifiOnly.value)
             }
         }
     }
@@ -232,12 +253,14 @@ class DownloadQueue(
                 dao.resetRunningDownloads()
                 strandedReset = true
             }
+            titleRefreshCache.clear()
+            titleRefreshAttempted.clear()
             sources.awaitLoaded()
             coroutineScope {
                 val bySource = HashMap<String, Long>()
                 while (true) {
                     if (prefs.downloadsPaused.value) break
-                    awaitAllowedNetwork()
+                    if (!isNetworkAllowed()) break
                     // Drop finished jobs.
                     bySource.entries.removeAll { (_, id) -> active[id]?.isActive != true }
                     val waiting = dao.pendingDownloadQueue().filter { it.status == DownloadQueueEntity.STATUS_PENDING }
@@ -257,10 +280,12 @@ class DownloadQueue(
                     }
                     wake.receive()
                 }
-                // Paused: let cancelled jobs put their rows back before returning.
+                // Paused or network disallowed: let cancelled/active jobs finish cleanly before returning.
                 active.values.forEach { it.join() }
             }
         } finally {
+            titleRefreshCache.clear()
+            titleRefreshAttempted.clear()
             runMutex.unlock()
         }
     }
@@ -268,10 +293,16 @@ class DownloadQueue(
     suspend fun hasWaiting(): Boolean =
         dao.pendingDownloadQueue().any { it.status == DownloadQueueEntity.STATUS_PENDING }
 
-    /** "Wi-Fi only": park the queue on metered networks until Wi-Fi returns or the option is turned off. */
-    private suspend fun awaitAllowedNetwork() {
-        combine(prefs.downloadsWifiOnly, network.unmetered) { wifiOnly, unmetered -> !wifiOnly || unmetered }
-            .first { it }
+    fun isNetworkAllowed(): Boolean = !prefs.downloadsWifiOnly.value || network.unmetered.value
+
+    /** Cached title lookup for a queue run: avoids repeating title/chapter HTTP fetches for every chapter. */
+    private suspend fun cachedOrRefreshTitle(sourceId: String, titleId: String): com.lume.app.data.offline.CachedTitle? {
+        val key = sourceId to titleId
+        if (titleRefreshAttempted.add(key)) {
+            val refreshed = runCatching { titles.refresh(sourceId, titleId) }.getOrNull()
+            if (refreshed != null) titleRefreshCache[key] = refreshed
+        }
+        return titleRefreshCache[key] ?: titles.cached(sourceId, titleId)
     }
 
     private suspend fun processOne(item: DownloadQueueEntity) {
@@ -279,8 +310,7 @@ class DownloadQueue(
         try {
             val source = sources.sourceById(item.sourceId)
                 ?: error(context.getString(R.string.error_source_not_found))
-            val known = runCatching { titles.refresh(item.sourceId, item.titleId) }.getOrNull()
-                ?: titles.cached(item.sourceId, item.titleId)
+            val known = cachedOrRefreshTitle(item.sourceId, item.titleId)
             val chapter = known?.chapters.orEmpty().firstOrNull { it.id == item.chapterId }
                 ?: Chapter(id = item.chapterId, title = item.chapterName, url = item.chapterId)
             val lastWrite = java.util.concurrent.atomic.AtomicLong(0L)

@@ -314,6 +314,12 @@ class SyncRepository(
                         it.chapterSortAsc, it.branch, it.showDuplicates, it.autoDownload,
                         it.novelFontSize, it.novelTheme, it.novelPaged, it.novelTranslateTo, it.translateStyle, it.skipUpdates,
                         it.keepAhead,
+                        aiEnabled = it.aiEnabled,
+                        aiIndexingMode = it.aiIndexingMode,
+                        aiRecapEnabled = it.aiRecapEnabled,
+                        aiRecapChapters = it.aiRecapChapters,
+                        aiGlossaryAuto = it.aiGlossaryAuto,
+                        aiPretranslateNext = it.aiPretranslateNext,
                     ),
                 )
             },
@@ -477,6 +483,12 @@ class SyncRepository(
                             translateStyle = it.translateStyle,
                             skipUpdates = it.skipUpdates,
                             keepAhead = it.keepAhead,
+                            aiEnabled = it.aiEnabled,
+                            aiIndexingMode = it.aiIndexingMode,
+                            aiRecapEnabled = it.aiRecapEnabled,
+                            aiRecapChapters = it.aiRecapChapters,
+                            aiGlossaryAuto = it.aiGlossaryAuto,
+                            aiPretranslateNext = it.aiPretranslateNext,
                         ),
                     )
                 }

@@ -72,7 +72,7 @@ domain/     plain Kotlin models and pure logic (no Android): unit-tested on the 
 
 ## Database
 
-Room database `lume.db` (`data/db/Database.kt`), version 19. Schemas are exported to `core/data/schemas/` and every upgrade is an additive migration in `LumeDatabase.MIGRATIONS`, tested by `MigrationTest`.
+Room database `lume.db` (`data/db/Database.kt`), version 30. Schemas are exported to `core/data/schemas/` and every upgrade is an additive migration in `LumeDatabase.MIGRATIONS`, tested by `MigrationTest`.
 
 Main tables:
 - `bookmarks`: library titles. `categories`, `title_prefs`, `title_meta`.

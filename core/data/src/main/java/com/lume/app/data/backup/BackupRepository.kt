@@ -856,47 +856,53 @@ class BackupRepository(
                 ),
             )
         }
-        for (p in payload.progress) {
-            // Keep whichever position is newer: a restore must not move you back.
-            val current = dao.getProgress(p.sourceId, p.titleId)
-            if (current != null && current.updatedAt >= p.updatedAt) continue
-            dao.upsertProgress(
-                ProgressEntity(
-                    sourceId = p.sourceId,
-                    titleId = p.titleId,
-                    titleName = p.titleName,
-                    coverUrl = p.coverUrl,
-                    typeLabel = p.typeLabel,
-                    chapterId = p.chapterId,
-                    chapterName = p.chapterName,
-                    chapterUrl = p.chapterUrl,
-                    pageIndex = p.pageIndex,
-                    pageCount = p.pageCount,
-                    updatedAt = p.updatedAt,
-                    pageOffset = p.pageOffset,
-                    mediaKind = p.mediaKind,
-                ),
-            )
+        if (payload.progress.isNotEmpty()) {
+            val existingProgress = dao.allProgress().associateBy { it.sourceId to it.titleId }
+            for (p in payload.progress) {
+                // Keep whichever position is newer: a restore must not move you back.
+                val current = existingProgress[p.sourceId to p.titleId]
+                if (current != null && current.updatedAt >= p.updatedAt) continue
+                dao.upsertProgress(
+                    ProgressEntity(
+                        sourceId = p.sourceId,
+                        titleId = p.titleId,
+                        titleName = p.titleName,
+                        coverUrl = p.coverUrl,
+                        typeLabel = p.typeLabel,
+                        chapterId = p.chapterId,
+                        chapterName = p.chapterName,
+                        chapterUrl = p.chapterUrl,
+                        pageIndex = p.pageIndex,
+                        pageCount = p.pageCount,
+                        updatedAt = p.updatedAt,
+                        pageOffset = p.pageOffset,
+                        mediaKind = p.mediaKind,
+                    ),
+                )
+            }
         }
-        for (c in payload.chapterProgress) {
-            val current = dao.getChapterProgress(c.sourceId, c.titleId, c.chapterId)
-            if (current != null && current.updatedAt >= c.updatedAt) continue
-            dao.upsertChapterProgress(
-                ChapterProgressEntity(
-                    sourceId = c.sourceId,
-                    titleId = c.titleId,
-                    chapterId = c.chapterId,
-                    pageIndex = c.pageIndex,
-                    pageOffset = c.pageOffset,
-                    pageCount = c.pageCount,
-                    completed = c.completed,
-                    pageAspectsJson = c.pageAspectsJson,
-                    updatedAt = c.updatedAt,
-                ),
-            )
+        if (payload.chapterProgress.isNotEmpty()) {
+            val existingChapterProgress = dao.allChapterProgress().associateBy { Triple(it.sourceId, it.titleId, it.chapterId) }
+            for (c in payload.chapterProgress) {
+                val current = existingChapterProgress[Triple(c.sourceId, c.titleId, c.chapterId)]
+                if (current != null && current.updatedAt >= c.updatedAt) continue
+                dao.upsertChapterProgress(
+                    ChapterProgressEntity(
+                        sourceId = c.sourceId,
+                        titleId = c.titleId,
+                        chapterId = c.chapterId,
+                        pageIndex = c.pageIndex,
+                        pageOffset = c.pageOffset,
+                        pageCount = c.pageCount,
+                        completed = c.completed,
+                        pageAspectsJson = c.pageAspectsJson,
+                        updatedAt = c.updatedAt,
+                    ),
+                )
+            }
         }
-        for (r in payload.chapterRead) {
-            dao.markChapterRead(ChapterReadEntity(r.sourceId, r.titleId, r.chapterId, r.readAt))
+        if (payload.chapterRead.isNotEmpty()) {
+            dao.markChaptersRead(payload.chapterRead.map { ChapterReadEntity(it.sourceId, it.titleId, it.chapterId, it.readAt) })
         }
         if (payload.pageBookmarks.isNotEmpty()) {
             // Restoring the same file twice must not duplicate bookmarks.
@@ -991,36 +997,36 @@ class BackupRepository(
             )
         }
         // Codex: an entry of the same name is overwritten unless the phone's copy is newer.
-        val codexByTitle = HashMap<Pair<String, String>, Map<String, CodexEntryEntity>>()
+        val codexByTitle = HashMap<Pair<String, String>, MutableMap<String, CodexEntryEntity>>()
         for (c in payload.codexEntries) {
             val name = c.name.trim()
             if (name.isEmpty()) continue
-            val existing = codexByTitle.getOrPut(c.sourceId to c.titleId) {
-                dao.codexWithIgnored(c.sourceId, c.titleId).associate { it.entry.name to it.entry }
-            }[name]
+            val titleEntries = codexByTitle.getOrPut(c.sourceId to c.titleId) {
+                dao.codexWithIgnored(c.sourceId, c.titleId).associateTo(HashMap()) { it.entry.name to it.entry }
+            }
+            val existing = titleEntries[name]
             if (existing != null && existing.updatedAt > c.updatedAt) continue
-            dao.saveCodexEntry(
-                CodexEntryEntity(
-                    id = existing?.id ?: 0L,
-                    sourceId = c.sourceId,
-                    titleId = c.titleId,
-                    name = name,
-                    kind = c.kind,
-                    note = c.note,
-                    summary = c.summary ?: existing?.summary,
-                    summaryOrigin = if (c.summary != null) c.summaryOrigin else existing?.summaryOrigin,
-                    summaryUpToChapterId = if (c.summary != null) c.summaryUpToChapterId else existing?.summaryUpToChapterId,
-                    createdAt = existing?.createdAt ?: c.createdAt,
-                    updatedAt = c.updatedAt,
-                    origin = c.origin,
-                    firstChapterId = c.firstChapterId ?: existing?.firstChapterId,
-                    pinned = c.pinned || existing?.pinned == true,
-                    displayName = c.displayName ?: existing?.displayName,
-                    importanceScore = maxOf(c.importanceScore, existing?.importanceScore ?: 0.0),
-                    mentionCount = maxOf(c.mentionCount, existing?.mentionCount ?: 0),
-                ),
-                c.aliases,
+            val entity = CodexEntryEntity(
+                id = existing?.id ?: 0L,
+                sourceId = c.sourceId,
+                titleId = c.titleId,
+                name = name,
+                kind = c.kind,
+                note = c.note,
+                summary = c.summary ?: existing?.summary,
+                summaryOrigin = if (c.summary != null) c.summaryOrigin else existing?.summaryOrigin,
+                summaryUpToChapterId = if (c.summary != null) c.summaryUpToChapterId else existing?.summaryUpToChapterId,
+                createdAt = existing?.createdAt ?: c.createdAt,
+                updatedAt = c.updatedAt,
+                origin = c.origin,
+                firstChapterId = c.firstChapterId ?: existing?.firstChapterId,
+                pinned = c.pinned || existing?.pinned == true,
+                displayName = c.displayName ?: existing?.displayName,
+                importanceScore = maxOf(c.importanceScore, existing?.importanceScore ?: 0.0),
+                mentionCount = maxOf(c.mentionCount, existing?.mentionCount ?: 0),
             )
+            val savedId = dao.saveCodexEntry(entity, c.aliases)
+            titleEntries[name] = entity.copy(id = savedId)
         }
         // AI story knowledge: digests and facts replace the phone's for the same chapter; relations are added once.
         if (payload.chapterDigests.isNotEmpty()) {
@@ -1052,14 +1058,42 @@ class BackupRepository(
                 )
             }
         }
-        // Saved words: the file's copy of a word replaces the phone's.
-        payload.savedWords.filter { it.word.isNotBlank() }.forEach { dao.upsertSavedWord(it.toEntity()) }
+        // Saved words: the file's copy of a word replaces the phone's (case-insensitive per title).
+        val incomingWords = payload.savedWords.filter { it.word.isNotBlank() }
+        if (incomingWords.isNotEmpty()) {
+            val existingWords = dao.allSavedWords()
+                .groupBy { it.sourceId to it.titleId }
+                .mapValues { (_, list) ->
+                    list.groupBy { it.word.lowercase() }.mapValues { (_, g) -> g.map { it.word }.toMutableList() }.toMutableMap()
+                }
+                .toMutableMap()
+            for (dto in incomingWords) {
+                val entity = dto.toEntity()
+                val titleKey = entity.sourceId to entity.titleId
+                val key = entity.word.lowercase()
+                val byLower = existingWords.getOrPut(titleKey) { HashMap() }
+                val oldSpellings = byLower[key]
+                if (oldSpellings != null) {
+                    oldSpellings.filter { it != entity.word }.forEach { dao.deleteSavedWordExact(entity.sourceId, entity.titleId, it) }
+                    oldSpellings.clear()
+                    oldSpellings.add(entity.word)
+                } else {
+                    byLower[key] = mutableListOf(entity.word)
+                }
+                dao.insertSavedWord(entity)
+            }
+        }
         // Manga ↔ novel links: newer edit wins unless this phone doesn't have the link yet.
-        for (link in payload.crossModeLinks) {
-            if (link.mangaSourceId.isBlank() || link.mangaTitleId.isBlank() || link.novelSourceId.isBlank() || link.novelTitleId.isBlank()) continue
-            val existing = dao.getCrossModeLink(link.mangaSourceId, link.mangaTitleId, link.novelSourceId, link.novelTitleId)
-            if (existing != null && existing.updatedAt > link.updatedAt) continue
-            dao.upsertCrossModeLink(link.toEntity())
+        if (payload.crossModeLinks.isNotEmpty()) {
+            val existingLinks = dao.allCrossModeLinks().associateBy {
+                listOf(it.mangaSourceId, it.mangaTitleId, it.novelSourceId, it.novelTitleId)
+            }
+            for (link in payload.crossModeLinks) {
+                if (link.mangaSourceId.isBlank() || link.mangaTitleId.isBlank() || link.novelSourceId.isBlank() || link.novelTitleId.isBlank()) continue
+                val existing = existingLinks[listOf(link.mangaSourceId, link.mangaTitleId, link.novelSourceId, link.novelTitleId)]
+                if (existing != null && existing.updatedAt > link.updatedAt) continue
+                dao.upsertCrossModeLink(link.toEntity())
+            }
         }
         for (l in payload.trackerLinks) {
             dao.upsertTrackerLink(

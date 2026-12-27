@@ -82,4 +82,46 @@ class HostFallbackTest {
         val request = Request.Builder().url("https://down.example.com/a").post(FormBody.Builder().build()).build()
         assertEquals(200, client(fallback).newCall(request).execute().code)
     }
+
+    @Test
+    fun exhaustedFallbacksAreNotReplayedByRetryInterceptor() {
+        val fallback = HostFallback().apply {
+            set(mapOf("down.example.com" to listOf("down2.example.com", "down3.example.com")))
+        }
+        val attempts = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(RetryInterceptor(maxRetries = 2, baseDelayMs = 1))
+            .addInterceptor(HostFallbackInterceptor(fallback))
+            .addInterceptor(
+                Interceptor { chain ->
+                    val host = chain.request().url.host
+                    attempts += host
+                    throw UnknownHostException(host)
+                },
+            )
+            .build()
+        val failed = runCatching { get(client, "https://down.example.com/a") }
+        assertTrue(failed.exceptionOrNull() is UnknownHostException)
+        assertEquals(listOf("down.example.com", "down2.example.com", "down3.example.com"), attempts)
+    }
+
+    @Test
+    fun rateLimiterAcceptsMixedCaseHostNames() {
+        val limiter = HostRateLimitInterceptor()
+        limiter.setLimit("API.Example.COM", 10.0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor(limiter)
+            .addInterceptor(
+                Interceptor { chain ->
+                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("ok".toResponseBody()).build()
+                },
+            )
+            .build()
+        val start = System.currentTimeMillis()
+        get(client, "https://api.example.com/1").close()
+        get(client, "https://api.example.com/2").close()
+        val elapsed = System.currentTimeMillis() - start
+        assertTrue("Expected rate-limit spacing (>=80ms), got ${elapsed}ms", elapsed >= 80L)
+    }
 }

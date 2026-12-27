@@ -56,7 +56,7 @@ class ContinueReading(
     @OptIn(FlowPreview::class)
     fun start() {
         scope.launch(Dispatchers.IO) {
-            combine(dao.observeHistory(), prefs.appLock, prefs.secureScreen) { rows, lock, secure ->
+            combine(dao.observeHistoryLimit(MAX_ENTRIES * 5), prefs.appLock, prefs.secureScreen) { rows, lock, secure ->
                 if (lock || secure) null else visibleEntries(rows)
             }
                 // Only when the titles, their chapters or their order change, not on every page.

@@ -155,6 +155,8 @@ class AppContainer(
             val active = prefs.activeMode.value
             if (installed.isNotEmpty() && active !in installed) prefs.setActiveMode(installed.first())
         }
+        // Apply stored DoH synchronously before any startup network calls (e.g. updates.checkOnStart()).
+        http.dns.use(com.lume.app.data.network.DohProvider.byId(prefs.dnsOverHttps.value))
         updates.checkOnStart()
         appScope.launch(Dispatchers.IO) {
             prefs.dnsOverHttps.collect { id -> http.dns.use(com.lume.app.data.network.DohProvider.byId(id)) }
@@ -166,12 +168,6 @@ class AppContainer(
             val recovered = downloads.recoverFromDisk()
             if (recovered > 0) {
                 android.util.Log.i("LumeApp", "Recovered $recovered download(s) from disk")
-            }
-            runCatching {
-                val enriched = downloads.enrichMetadata(sources, offlineCache)
-                if (enriched > 0) {
-                    android.util.Log.i("LumeApp", "Enriched $enriched download row(s)")
-                }
             }
             // After the v8 upgrade: know the chapters of every library title, so the first check
             // reports only chapters that are really new.
@@ -187,6 +183,17 @@ class AppContainer(
                 wifiOnly = prefs.libraryUpdateWifiOnly.value,
                 chargingOnly = prefs.libraryUpdateRules.value.chargingOnly,
             )
+            // Enrich metadata off the critical startup path so workers are never delayed by network calls.
+            if (recovered > 0) {
+                appScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        val enriched = downloads.enrichMetadata(sources, offlineCache)
+                        if (enriched > 0) {
+                            android.util.Log.i("LumeApp", "Enriched $enriched download row(s)")
+                        }
+                    }
+                }
+            }
         }
     }
 }

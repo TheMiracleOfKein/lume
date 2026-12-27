@@ -14,9 +14,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -60,8 +62,11 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
             // Rows queued while the last pass was finishing would otherwise wait for the next start.
             do {
                 queue.runAll()
-            } while (!app.prefs.downloadsPaused.value && queue.hasWaiting())
+            } while (!app.prefs.downloadsPaused.value && queue.isNetworkAllowed() && queue.hasWaiting())
             updates.cancel()
+        }
+        if (!app.prefs.downloadsPaused.value && !queue.isNetworkAllowed() && queue.hasWaiting()) {
+            scheduleWaitUnmetered(applicationContext)
         }
         val failed = queue.items.value.count { it.status == DownloadQueueEntity.STATUS_ERROR }
         if (failed > 0 && !app.prefs.downloadsPaused.value) notifyFailed(failed)
@@ -121,6 +126,7 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
 
     companion object {
         private const val WORK_NAME = "downloads"
+        private const val WORK_WAIT_UNMETERED = "downloads_wait_unmetered"
         private const val CHANNEL_ID = "downloads"
         private const val NOTIF_ID = 43
         private const val FAILED_NOTIF_ID = 44
@@ -128,10 +134,25 @@ class DownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         const val ACTION_PAUSE = "com.lume.app.downloads.PAUSE"
         const val ACTION_CANCEL_ALL = "com.lume.app.downloads.CANCEL_ALL"
 
-        fun start(context: Context) {
-            val request = OneTimeWorkRequestBuilder<DownloadWorker>().build()
+        fun start(context: Context, wifiOnly: Boolean = false) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .build()
+            val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+                .setConstraints(constraints)
+                .build()
             // A running job picks up new rows by itself; only start one when none runs.
             WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, request)
+        }
+
+        private fun scheduleWaitUnmetered(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .build()
+            val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_WAIT_UNMETERED, ExistingWorkPolicy.REPLACE, request)
         }
 
         private fun ensureChannel(context: Context) {

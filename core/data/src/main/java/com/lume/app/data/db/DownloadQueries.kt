@@ -62,6 +62,12 @@ interface DownloadQueries {
     @Query("SELECT * FROM download_queue ORDER BY createdAt ASC")
     fun observeDownloadQueue(): Flow<List<DownloadQueueEntity>>
 
+    @Query("SELECT * FROM download_queue ORDER BY createdAt ASC")
+    suspend fun allDownloadQueue(): List<DownloadQueueEntity>
+
+    @Query("SELECT * FROM download_queue WHERE status = 'error' ORDER BY createdAt ASC")
+    suspend fun failedDownloadQueue(): List<DownloadQueueEntity>
+
     @Query("SELECT * FROM download_queue WHERE status IN ('pending','running') ORDER BY createdAt ASC")
     suspend fun pendingDownloadQueue(): List<DownloadQueueEntity>
 
