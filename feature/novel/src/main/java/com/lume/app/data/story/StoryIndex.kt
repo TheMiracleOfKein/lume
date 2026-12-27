@@ -31,7 +31,7 @@ class StoryIndex(private val app: AppContainer) {
      * Returns how many were added. Does nothing while the index is off.
      */
     suspend fun backfillDownloaded(sourceId: String, titleId: String, chapterIds: Collection<String>): Int {
-        if (!app.prefs.storyIndex.value || chapterIds.isEmpty()) return 0
+        if (!app.prefs.storyIndex.value || app.prefs.incognito.value || chapterIds.isEmpty()) return 0
         val wanted = chapterIds.toSet()
         val indexed = dao.indexedChapterIds(sourceId, titleId).toSet()
         val todo = dao.downloadsForTitle(sourceId, titleId).map { it.chapterId }.filter { it in wanted && it !in indexed }

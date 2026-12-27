@@ -86,7 +86,11 @@ class ReaderTranslation(
             "en" -> listOf("ru")
             "ru" -> listOf("en")
             null -> emptyList()
-            else -> listOf("ru", "en")
+            else -> if (java.util.Locale.getDefault().language.equals("ru", ignoreCase = true)) {
+                listOf("ru", "en")
+            } else {
+                listOf("en", "ru")
+            }
         }
 
     /** The language chosen for this title, or null when it reads in the original. Same as [sourceLanguage] for AI polish. */
@@ -556,11 +560,26 @@ class ReaderTranslation(
         clearOriginalPeek(id)
         if (id == currentChapterId) shownSavedLang = null
         scope.launch {
+            val saved = app.aiTranslations.load(sourceId, titleId, id)
             app.aiTranslations.delete(sourceId, titleId, id)
             val lc = loaded().firstOrNull { it.chapter.id == id }
             if (lc != null) {
                 val original = lc.original ?: lc.blocks
-                route()?.let { translator.forget(original, it, entries) }
+                val forgot = route()?.let { translator.forget(original, it, entries); true } ?: false
+                if (!forgot && saved != null) {
+                    val isSameLang = saved.meta.fromLang.equals(saved.meta.toLang, ignoreCase = true)
+                    llmConfig(app)?.let { config ->
+                        val provider = LlmProvider(
+                            client = AiServices.client(app, config),
+                            glossary = prioritizedGlossary.ifEmpty { glossary },
+                            knownSources = knownSources,
+                            style = style,
+                            extractTerms = false,
+                            mode = if (isSameLang) LlmTaskMode.Polish else LlmTaskMode.Translate,
+                        )
+                        translator.forget(original, TranslationRoute(provider, saved.meta.fromLang, saved.meta.toLang), entries)
+                    }
+                }
                 if (lc.original != null) replace(id, original, null, null)
             }
             if (id == currentChapterId) refreshCurrentDisplayState()

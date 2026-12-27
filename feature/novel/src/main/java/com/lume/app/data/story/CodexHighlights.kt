@@ -26,6 +26,7 @@ class CodexMatcher(
     glossary: List<GlossaryTermEntity> = emptyList(),
 ) {
     private val exactToCanonical: Map<String, String>
+    private val bucketedMatchers: Map<String, List<Pair<Regex, String>>>
     private val termMatchers: List<Pair<Regex, String>>
     private val regex: Regex?
 
@@ -65,11 +66,13 @@ class CodexMatcher(
 
         if (sortedSpellings.isEmpty()) {
             regex = null
+            bucketedMatchers = emptyMap()
             termMatchers = emptyList()
         } else {
             val cjkTerms = mutableListOf<String>()
             val wordTerms = mutableListOf<String>()
             val fallbacks = mutableListOf<Pair<Regex, String>>()
+            val buckets = HashMap<String, MutableList<Pair<Regex, String>>>()
             for (s in sortedSpellings) {
                 val canonical = pairs.getValue(s)
                 if (s.any(::isCjkChar)) {
@@ -77,7 +80,9 @@ class CodexMatcher(
                 } else {
                     val pattern = buildNonCjkPattern(s)
                     wordTerms += pattern
-                    fallbacks += Regex("(?iu)^(?:$pattern)$") to canonical
+                    val matcher = Regex("(?iu)^(?:$pattern)$") to canonical
+                    fallbacks += matcher
+                    buckets.getOrPut(prefixBucket(s)) { mutableListOf() } += matcher
                 }
             }
             val parts = buildList {
@@ -89,6 +94,7 @@ class CodexMatcher(
                 }
             }
             regex = Regex("(?iu)" + parts.joinToString("|"))
+            bucketedMatchers = buckets
             termMatchers = fallbacks
         }
     }
@@ -112,11 +118,14 @@ class CodexMatcher(
     }
 
     private fun resolveCanonical(matched: String): String? {
-        exactToCanonical[normalizeSpellingKey(matched)]?.let { return it }
+        val norm = normalizeSpellingKey(matched)
+        exactToCanonical[norm]?.let { return it }
+        bucketedMatchers[prefixBucket(norm)]?.firstOrNull { (r, _) -> r.matches(matched) }?.let { return it.second }
         return termMatchers.firstOrNull { (r, _) -> r.matches(matched) }?.second
     }
 
     private companion object {
+        fun prefixBucket(normalized: String): String = normalized.take(2)
         const val INFLECT_MIN_LEN = 4
         val TOKEN_SPLIT = Regex("""[\s\u00A0\u200B\-–—]+""")
         const val TOKEN_JOIN_PATTERN = """(?:[\s\u00A0\u200B]+|[-–—])"""

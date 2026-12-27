@@ -774,7 +774,8 @@ private fun NovelReaderContent(
             settings = vm.settings,
             palette = palette,
             listState = listState,
-            contentPadding = PaddingValues(top = topPad + 16.dp, bottom = bottomPad + 48.dp),
+            // Clear the visible top bar (height ~64dp above status bar) at scroll 0% without shifting on chrome toggle.
+            contentPadding = PaddingValues(top = topPad + 64.dp, bottom = bottomPad + 48.dp),
             spoken = vm.spoken,
             codexMatcher = codexMatcher,
             layouts = layouts,

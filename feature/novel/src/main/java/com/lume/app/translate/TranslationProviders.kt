@@ -198,8 +198,15 @@ internal fun deeplUrl(key: String): String =
 internal fun deeplBody(from: String, to: String, texts: List<String>): String = buildJsonObject {
     putJsonArray("text") { texts.forEach { add(JsonPrimitive(it)) } }
     put("source_lang", from.uppercase())
-    // DeepL wants a variant for English targets.
-    put("target_lang", if (to.equals("en", ignoreCase = true)) "EN-US" else to.uppercase())
+    // DeepL wants a variant for English and Portuguese targets.
+    put(
+        "target_lang",
+        when {
+            to.equals("en", ignoreCase = true) -> "EN-US"
+            to.equals("pt", ignoreCase = true) -> "PT-BR"
+            else -> to.uppercase()
+        },
+    )
     put("tag_handling", "html")
 }.toString()
 

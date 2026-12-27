@@ -47,8 +47,12 @@ class EpubBook private constructor(
                 if (!target.isFile || target.length() == 0L) {
                     dir.mkdirs()
                     val partial = File(dir, target.name + ".part")
-                    zip.getInputStream(imageEntry).use { input -> partial.outputStream().use { input.copyTo(it) } }
-                    if (!partial.renameTo(target)) partial.delete()
+                    try {
+                        zip.getInputStream(imageEntry).use { input -> partial.outputStream().use { input.copyTo(it) } }
+                        partial.renameTo(target)
+                    } finally {
+                        if (partial.exists()) partial.delete()
+                    }
                 }
                 if (target.isFile) img.attr(key, fileUri(target))
             }

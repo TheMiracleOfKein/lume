@@ -136,10 +136,12 @@ class LlmProvider(
         )
         if (answer.truncated) {
             // Recover completed blocks before the cut-off point instead of throwing away the whole chunk.
-            val partial = parseDelimitedBlocks(answer.content, dropLastBlock = true)
+            val idSet = ids.toSet()
+            val partial = parseDelimitedBlocks(answer.content, dropLastBlock = true, allowedIds = idSet)
             for ((id, text) in partial.paragraphs) {
-                if (id in ids && text.isNotBlank()) out[id] = text
+                if (id in idSet && text.isNotBlank()) out[id] = text
             }
+            if (effectiveExtractTerms && partial.terms.isNotEmpty()) intake(partial.terms, plainText)
             val remaining = ids.filter { out[it] == null }
             if (remaining.size < ids.size && remaining.isNotEmpty()) {
                 request(from, to, remaining, html, out, retried)
@@ -150,8 +152,9 @@ class LlmProvider(
             request(from, to, ids.drop(ids.size / 2), html, out, retried)
             return
         }
-        val parsed = parseLlmTranslation(answer.content)
-        for ((id, text) in parsed.paragraphs) if (id in ids && text.isNotBlank()) out[id] = text
+        val idSet = ids.toSet()
+        val parsed = parseLlmTranslation(answer.content, allowedIds = idSet)
+        for ((id, text) in parsed.paragraphs) if (id in idSet && text.isNotBlank()) out[id] = text
         if (effectiveExtractTerms) intake(parsed.terms, plainText)
         val missing = ids.filter { out[it] == null }
         if (missing.isEmpty()) return
@@ -362,18 +365,18 @@ private val BLOCK_HEADER = Regex("""^\[(\d+)]\s*(.*)$""")
 private val TERMS_HEADER = Regex("""^\[TERMS]\s*$""", RegexOption.IGNORE_CASE)
 private val TERM_SPLITTERS = listOf(" = ", "=", " → ", "→", " -> ", "->")
 
-internal fun parseLlmTranslation(text: String): LlmTranslation {
+internal fun parseLlmTranslation(text: String, allowedIds: Set<Int>? = null): LlmTranslation {
     val trimmed = stripCodeFence(text)
     // Support JSON responses if a model fell back to JSON.
     if (trimmed.startsWith("{")) {
         runCatching { return parseJsonTranslation(trimmed) }
     }
-    val parsed = parseDelimitedBlocks(trimmed, dropLastBlock = false)
+    val parsed = parseDelimitedBlocks(trimmed, dropLastBlock = false, allowedIds = allowedIds)
     if (parsed.paragraphs.isEmpty()) throw IOException("The AI answer had no paragraphs")
     return parsed
 }
 
-internal fun parseDelimitedBlocks(text: String, dropLastBlock: Boolean): LlmTranslation {
+internal fun parseDelimitedBlocks(text: String, dropLastBlock: Boolean, allowedIds: Set<Int>? = null): LlmTranslation {
     val cleaned = stripCodeFence(text)
     val paragraphs = LinkedHashMap<Int, String>()
     val terms = mutableListOf<SuggestedTerm>()
@@ -401,10 +404,13 @@ internal fun parseDelimitedBlocks(text: String, dropLastBlock: Boolean): LlmTran
             continue
         }
         val match = BLOCK_HEADER.matchEntire(line.trimStart())
-        if (match != null) {
+        val parsedId = match?.groupValues?.get(1)?.toIntOrNull()
+        val isExpectedHeader = match != null && parsedId != null &&
+            (allowedIds == null || (parsedId in allowedIds && parsedId !in paragraphs && parsedId != currentId))
+        if (isExpectedHeader) {
             flushBlock()
-            currentId = match.groupValues[1].toIntOrNull()
-            currentBuf.append(match.groupValues[2])
+            currentId = parsedId
+            currentBuf.append(match!!.groupValues[2])
         } else if (currentId != null) {
             if (currentBuf.isNotEmpty()) currentBuf.append('\n')
             currentBuf.append(line)
