@@ -82,7 +82,7 @@ class RemangaEngine(
 
     /** Catalogue parameters for [filters]: repeated `genres=`, `exclude_genres=` and so on. */
     internal fun catalogQuery(filters: FilterList): String = buildString {
-        fun add(name: String, ids: List<String>) = ids.forEach { append("&$name=${it.substringAfter(':')}") }
+        fun add(name: String, ids: List<String>) = ids.forEach { append("&$name=${urlEncode(it.substringAfter(':'))}") }
         add("genres", filters.included("genres"))
         add("exclude_genres", filters.excluded("genres"))
         add("categories", filters.included("categories"))
@@ -211,7 +211,7 @@ class RemangaEngine(
         while (page <= 50) {
             val uri = URI("$apiV2/titles/chapters/?branch_id=$branchId&page=$page&count=100&ordering=-index")
             val response = http.get(uri, source = manifest, headers = headers, checkCloudflare = false)
-            val parsed = parseChapterPage(response.body, branchId)
+            val parsed = parseChapterPage(response.body, branchId, page)
             if (parsed.size == 0) break
             out += parsed.chapters
             // v2 caps a page below the requested count and says whether more follow in `next`.
@@ -227,16 +227,16 @@ class RemangaEngine(
         val data = asObject(root["content"] ?: root)
         val branches = data["branches"] as? JsonArray ?: JsonArray(emptyList())
         return (branches.firstOrNull() as? JsonObject)?.let { stringOrNull(it["id"]) }
-            ?: throw SourceFetchException("ReManga: нет веток перевода")
+            ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
     }
 
     /** One page of the chapter list (free chapters only). */
-    internal fun parseChapters(body: String, branchId: String): List<Chapter> = parseChapterPage(body, branchId).chapters
+    internal fun parseChapters(body: String, branchId: String): List<Chapter> = parseChapterPage(body, branchId, page = 1).chapters
 
     /** [size] is the raw item count of the page (0 when there is no list at all). */
     private class ChapterPage(val chapters: List<Chapter>, val size: Int, val hasNext: Boolean)
 
-    private fun parseChapterPage(body: String, branchId: String): ChapterPage {
+    private fun parseChapterPage(body: String, branchId: String, page: Int): ChapterPage {
         val chRoot = asObject(json.parseToJsonElement(body))
         val list = resultList(chRoot) ?: return ChapterPage(emptyList(), 0, false)
         val out = ArrayList<Chapter>()
@@ -251,8 +251,15 @@ class RemangaEngine(
             out += Chapter(
                 id = id,
                 title = buildString {
-                    if (tome.isNotBlank()) append("Том $tome ")
-                    append("Глава $number")
+                    if (tome.isNotBlank()) {
+                        append(appString(R.string.chapter_volume, tome))
+                        append(' ')
+                    }
+                    if (number.isNotBlank()) {
+                        append(appString(R.string.chapter_number, number))
+                    } else {
+                        append(appString(R.string.chapter_generic))
+                    }
                     if (name.isNotBlank()) append(" — $name")
                 }.trim(),
                 url = id,
@@ -262,7 +269,7 @@ class RemangaEngine(
                 dateLabel = stringOrNull(item["upload_date"])?.take(10),
             )
         }
-        return ChapterPage(out, list.size, hasNextPage(chRoot, list.size, 100))
+        return ChapterPage(out, list.size, hasNextPage(chRoot, list.size, 100, page))
     }
 
     override suspend fun getPages(chapter: Chapter): List<ComicPage> {
@@ -275,7 +282,7 @@ class RemangaEngine(
     internal fun parsePages(body: String): List<ComicPage> {
         val root = asObject(json.parseToJsonElement(body))
         val data = asObject(root["content"] ?: root)
-        val pagesEl = data["pages"] ?: throw SourceFetchException("ReManga: нет страниц")
+        val pagesEl = data["pages"] ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         val urls = mutableListOf<String>()
         when (pagesEl) {
             is JsonArray -> {
@@ -288,14 +295,19 @@ class RemangaEngine(
             }
             else -> Unit
         }
-        if (urls.isEmpty()) throw SourceFetchException("ReManga: пустые страницы")
+        if (urls.isEmpty()) throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         return urls.mapIndexed { i, u -> ComicPage(index = i, imageUrl = u) }
     }
 
     private fun collectPageUrl(el: JsonElement, out: MutableList<String>) {
         val obj = el as? JsonObject ?: return
-        val link = stringOrNull(obj["link"]) ?: stringOrNull(obj["url"]) ?: return
-        out += if (link.startsWith("http")) link else "$siteBase$link"
+        val link = (stringOrNull(obj["link"]) ?: stringOrNull(obj["url"]))?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        out += when {
+            link.startsWith("http://") || link.startsWith("https://") -> link
+            link.startsWith("//") -> "https:$link"
+            link.startsWith("/") -> "$siteBase$link"
+            else -> "$siteBase/$link"
+        }
     }
 
     /** The item list: `results` on v2, `content` on the old API. */

@@ -119,4 +119,53 @@ class SourceFilterQueryTest {
         assertNull(d.score)
         assertEquals(emptyList<String>(), d.otherNames)
     }
+
+    @Test
+    fun remangaUrlEncodesFilterValues() {
+        val engine = RemangaEngine(manifest("remanga", "https://remanga.org"), http)
+        val filters = FilterList(listOf(tri("genres", "a b&c"))).include("genres:a b&c")
+        assertEquals("&genres=a+b%26c", engine.catalogQuery(filters))
+    }
+
+    @Test
+    fun remangaNormalizesRelativeAndProtocolRelativePageUrls() {
+        val engine = RemangaEngine(manifest("remanga", "https://remanga.org"), http)
+        val body = """
+            {
+              "content": {
+                "pages": [
+                  {"link": "https://cdn.example/1.jpg"},
+                  {"link": "//cdn.example/2.jpg"},
+                  {"link": "/media/3.jpg"},
+                  {"link": "uploads/4.jpg"}
+                ]
+              }
+            }
+        """.trimIndent()
+        val urls = engine.parsePages(body).map { it.imageUrl }
+        assertEquals(
+            listOf(
+                "https://cdn.example/1.jpg",
+                "https://cdn.example/2.jpg",
+                "https://remanga.org/media/3.jpg",
+                "https://remanga.org/uploads/4.jpg",
+            ),
+            urls,
+        )
+    }
+
+    @Test(expected = com.lume.app.domain.SourceFetchException::class)
+    fun mangaDexRejectsBlankHash() {
+        val engine = MangaDexEngine(manifest("mangadex", "https://mangadex.org"), http)
+        val body = """
+            {
+              "baseUrl": "https://uploads.mangadex.org",
+              "chapter": {
+                "hash": "",
+                "data": ["1.jpg"]
+              }
+            }
+        """.trimIndent()
+        engine.parsePages(body)
+    }
 }

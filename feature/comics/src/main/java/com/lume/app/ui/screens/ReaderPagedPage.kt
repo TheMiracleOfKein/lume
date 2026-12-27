@@ -191,13 +191,15 @@ internal fun PagedPageImage(
         } else {
             // No zoom: a plain image, and single taps fire at once (no wait for a double tap).
             val currentTap by rememberUpdatedState(onTap)
+            val currentShift by rememberUpdatedState(shift)
+            val currentViewportW by rememberUpdatedState(viewportW)
             AsyncImage(
                 model = request,
                 contentDescription = null,
                 modifier = Modifier
                     .placedAt(placement)
                     .pointerInput(Unit) {
-                        detectTapGestures(onTap = { o -> currentTap(o.x + shift, viewportW.roundToInt()) })
+                        detectTapGestures(onTap = { o -> currentTap(o.x + currentShift, currentViewportW.roundToInt()) })
                     },
                 contentScale = scale,
                 colorFilter = colorFilter,

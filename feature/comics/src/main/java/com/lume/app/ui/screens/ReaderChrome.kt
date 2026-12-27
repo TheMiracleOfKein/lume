@@ -134,7 +134,10 @@ internal fun ReaderBackBar(titleName: String, chapterTitle: String, onBack: () -
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BackButton(onClick = onBack, tint = main)
-            Column(modifier = Modifier.weight(1f).padding(end = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 4.dp, end = 16.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
                 if (titleName.isNotEmpty()) {
                     Text(
                         text = titleName,
@@ -143,7 +146,7 @@ internal fun ReaderBackBar(titleName: String, chapterTitle: String, onBack: () -
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                        textAlign = TextAlign.Start,
                     )
                 }
                 if (chapterTitle.isNotEmpty()) {
@@ -153,7 +156,7 @@ internal fun ReaderBackBar(titleName: String, chapterTitle: String, onBack: () -
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                        textAlign = TextAlign.Start,
                     )
                 }
             }
@@ -199,12 +202,12 @@ internal fun ReaderTopBar(
         ) {
             BackButton(onClick = onBack, tint = Color.White)
             Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp),
+                horizontalAlignment = Alignment.Start,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenTitle),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    horizontalAlignment = Alignment.Start,
                 ) {
                     Text(
                         text = titleName,
@@ -213,7 +216,7 @@ internal fun ReaderTopBar(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                        textAlign = TextAlign.Start,
                     )
                     Text(
                         text = chapterTitle,
@@ -221,7 +224,7 @@ internal fun ReaderTopBar(
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                        textAlign = TextAlign.Start,
                     )
                 }
                 if (translation != null) {
@@ -230,7 +233,7 @@ internal fun ReaderTopBar(
                         modifier = Modifier
                             .clickable(role = Role.Button, onClick = onTranslation)
                             .semantics(mergeDescendants = true) { contentDescription = label }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -287,6 +290,7 @@ internal fun ReaderTopBar(
                     )
                 }
             }
+            androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
             IconButton(onClick = onSettings) {
                 Icon(Icons.Outlined.Tune, stringResource(R.string.cd_settings), tint = Color.White)
             }

@@ -193,7 +193,7 @@ class MadaraParser {
         val parsed = runCatching { URI(url) }.getOrNull() ?: return url
         if (parsed.scheme != null) return url
         if (baseUrl.isNullOrBlank()) return url
-        return URI(baseUrl).resolve(url).toString()
+        return runCatching { URI(baseUrl).resolve(url).toString() }.getOrElse { url }
     }
 
     private fun imageUrl(img: Element?): String? {
@@ -245,7 +245,13 @@ class MadaraEngine(
 
     private suspend fun browse(page: Int, orderBy: String, ajaxMetaKey: String): PagedResult<TitleSummary> {
         if (useAjax) {
-            runCatching { return ajaxList(page, ajaxMetaKey) }
+            try {
+                return ajaxList(page, ajaxMetaKey)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Fall back to the HTML listing when AJAX fails.
+            }
         }
         val path = if (page > 1) "$mangaPath/page/$page/" else "$mangaPath/"
         val uri = URI(

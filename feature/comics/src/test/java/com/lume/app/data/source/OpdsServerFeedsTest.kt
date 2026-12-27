@@ -95,4 +95,53 @@ class OpdsServerFeedsTest {
         assertTrue(chapters.last().url.endsWith("pageNumber={pageNumber}#pse=4"))
         assertFalse(chapters.last().url.contains("download"))
     }
+
+    @Test
+    fun collectBooksIgnoresCircularNavigationLinks() = runBlocking {
+        val rootUrl = "http://localhost/opds/series"
+        val childUrl = "http://localhost/opds/series/sub"
+        val rootXml = """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <title>Series</title>
+              <entry>
+                <id>sub</id>
+                <title>Sub</title>
+                <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="$childUrl"/>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val childXml = """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <title>Sub</title>
+              <entry>
+                <id>back</id>
+                <title>Back</title>
+                <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="$rootUrl"/>
+              </entry>
+              <entry>
+                <id>book-1</id>
+                <title>Chapter 1</title>
+                <link rel="http://opds-spec.org/acquisition" type="application/vnd.comicbook+zip" href="http://localhost/book1.cbz"/>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val calls = HashMap<String, Int>()
+        val e = OpdsEngine(
+            SourceManifest(id = "cycle-test", name = "OPDS", engine = "opds", baseUrl = rootUrl),
+            AppHttp(CookieJar.NO_COOKIES),
+        ).also { eng ->
+            eng.fetcher = { url ->
+                calls[url] = (calls[url] ?: 0) + 1
+                when (url) {
+                    rootUrl -> rootXml
+                    childUrl -> childXml
+                    else -> error("Unexpected request: $url")
+                }
+            }
+        }
+        val chapters = e.getChapters(rootUrl)
+        assertEquals(1, chapters.size)
+        assertEquals(1, calls[rootUrl])
+        assertEquals(1, calls[childUrl])
+    }
 }

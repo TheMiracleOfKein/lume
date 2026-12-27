@@ -143,11 +143,12 @@ class WeebCentralEngine(
         val items = doc.select("article > section > a").mapNotNull { a ->
             val href = a.attr("abs:href")
             if (!href.contains("/series/")) return@mapNotNull null
-            val path = URI(href).path.orEmpty()
+            val path = runCatching { URI(href).path }.getOrNull().orEmpty()
+            if (path.isEmpty()) return@mapNotNull null
             val title = a.selectFirst("div:not([class]):last-child")?.text()?.trim()
                 ?: a.text().trim()
             if (title.isEmpty()) return@mapNotNull null
-            val cover = a.selectFirst("source")?.attr("srcset")?.replace("small", "normal")
+            val cover = coverFromSrcset(a.selectFirst("source")?.attr("srcset"))
                 ?: a.selectFirst("img")?.attr("abs:src")
             TitleSummary(id = path, title = title, coverUrl = cover)
         }
@@ -167,7 +168,7 @@ class WeebCentralEngine(
         val body = sections.getOrNull(1)
         val title = body?.selectFirst("h1")?.text()?.trim()
             ?: doc.selectFirst("h1")?.text()?.trim().orEmpty()
-        val cover = meta?.selectFirst("source")?.attr("srcset")?.replace("small", "normal")
+        val cover = coverFromSrcset(meta?.selectFirst("source")?.attr("srcset"))
             ?: meta?.selectFirst("img")?.attr("abs:src")
             ?: doc.selectFirst("meta[property=og:image]")?.attr("content")
         val description = body?.selectFirst("li:has(strong:contains(Description)) > p")?.text()?.trim()
@@ -189,7 +190,7 @@ class WeebCentralEngine(
 
     override suspend fun getChapters(titleId: String): List<Chapter> {
         val seriesId = titleId.trim('/').split('/').getOrNull(1)
-            ?: throw SourceFetchException("WeebCentral: нет series id")
+            ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         val response = http.get(
             manifest.baseUri.resolve("/series/$seriesId/full-chapter-list"),
             source = manifest,
@@ -205,7 +206,8 @@ class WeebCentralEngine(
                 if (rel.startsWith("/")) manifest.baseUri.resolve(rel).toString() else return@mapNotNull null
             }
             if (!href.contains("/chapters/")) return@mapNotNull null
-            val path = URI(href).path.orEmpty()
+            val path = runCatching { URI(href).path }.getOrNull().orEmpty()
+            if (path.isEmpty()) return@mapNotNull null
             val name = a.selectFirst("span.flex > span")?.text()?.trim()
                 ?: a.text().replace(Regex("\\s+"), " ").trim()
             Chapter(
@@ -233,8 +235,21 @@ class WeebCentralEngine(
             val url = img.attr("abs:src").ifBlank { img.attr("src") }
             url.takeIf { it.startsWith("http") }
         }.distinct().mapIndexed { index, url -> ComicPage(index = index, imageUrl = url) }
-        if (pages.isEmpty()) throw SourceFetchException("WeebCentral: пустые страницы")
+        if (pages.isEmpty()) throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         return pages
+    }
+
+    private fun coverFromSrcset(srcset: String?): String? {
+        if (srcset.isNullOrBlank()) return null
+        val url = srcset.split(',').lastOrNull()?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotEmpty() }
+            ?: return null
+        // Upgrade WeebCentral thumbnail path segment only, without mutating domain/other segments.
+        val resolved = runCatching {
+            val u = URI(url)
+            val path = u.path?.replace(Regex("/small(?=/|\\.)"), "/normal")
+            if (path != null && path != u.path) URI(u.scheme, u.authority, path, u.query, u.fragment).toString() else url
+        }.getOrElse { url }
+        return resolved.takeIf { it.startsWith("http") } ?: manifest.baseUri.resolve(resolved).toString()
     }
 
     private fun abs(pathOrUrl: String): URI {

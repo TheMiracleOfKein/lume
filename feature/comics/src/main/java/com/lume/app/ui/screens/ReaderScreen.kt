@@ -193,7 +193,7 @@ fun ReaderScreen(
     // Leaving (Back, or a back gesture in progress): bars come back before the next screen shows,
     // and since the shell no longer pads for them, nothing resizes either way.
     val exiting = LocalNavExiting.current
-    val hideSystemBars = settings.immersive && !chromeVisible && !settingsOpen && !bookmarksOpen && !translationsOpen && !exiting
+    val hideSystemBars = settings.immersive && !chromeVisible && !settingsOpen && !bookmarksOpen && !translationsOpen && noteFor == null && !exiting
     LaunchedEffect(insetsController, hideSystemBars) {
         insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (hideSystemBars) {

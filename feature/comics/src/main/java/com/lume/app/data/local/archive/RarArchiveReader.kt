@@ -24,16 +24,23 @@ class RarArchiveReader(file: File) : ArchiveReader {
         throw IOException(e.message ?: "Can't read this RAR archive", e)
     }
 
-    private val headers: Map<String, FileHeader> = archive.fileHeaders
-        .filter { !it.isDirectory }
-        .associateBy { it.fileName.replace('\\', '/') }
+    private val headers: Map<String, FileHeader> = try {
+        archive.fileHeaders
+            .filter { !it.isDirectory }
+            .associateBy { it.fileName.replace('\\', '/') }
+    } catch (e: Throwable) {
+        runCatching { archive.close() }
+        throw e
+    }
 
     override fun entries(): List<String> = headers.keys.toList()
 
+    @Synchronized
     override fun open(name: String): InputStream {
         val header = headers[name] ?: throw FileNotFoundException(name)
         return archive.getInputStream(header)
     }
 
+    @Synchronized
     override fun close() = archive.close()
 }

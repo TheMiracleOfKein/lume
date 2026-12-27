@@ -18,7 +18,6 @@ import com.lume.app.domain.TitleDetails
 import com.lume.app.domain.TitleSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runBlocking
 import com.lume.app.domain.ComicInfo
 import com.lume.app.domain.ImageBytes
 import com.lume.app.domain.NaturalOrder
@@ -77,7 +76,7 @@ class LocalEngine(
     private fun isImage(name: String): Boolean = ImageBytes.isImageName(name)
 
     /** `cover.*` in the series folder, else the first page of the first chapter (folder or archive). */
-    private fun coverFor(series: File): String? {
+    private suspend fun coverFor(series: File): String? {
         series.listFiles()
             ?.firstOrNull { it.isFile && it.nameWithoutExtension.equals("cover", ignoreCase = true) && isImage(it.name) }
             ?.let { return it.absolutePath }
@@ -92,15 +91,23 @@ class LocalEngine(
     }
 
     /** The first page of an archive or PDF, unpacked into the cache once. */
-    private fun firstImageOf(archive: File): File? = runCatching {
+    private suspend fun firstImageOf(archive: File): File? = runCatching {
         val out = File(context.cacheDir, "local_covers/${archive.absolutePath.hashCode().toUInt()}_${archive.lastModified()}")
         out.listFiles()?.firstOrNull { !it.name.endsWith(".part") }?.let { return@runCatching it }
         if (isPdf(archive)) {
             out.mkdirs()
             val dest = File(out, "cover.jpg")
-            val bitmap = runBlocking { PdfRendererPool.render(archive.absolutePath, 0, COVER_PDF_WIDTH) }
+            val part = File(out, "cover.jpg.part")
+            val bitmap = PdfRendererPool.render(archive.absolutePath, 0, COVER_PDF_WIDTH)
             try {
-                dest.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                if (!part.renameTo(dest)) {
+                    part.copyTo(dest, overwrite = true)
+                    part.delete()
+                }
+            } catch (e: Throwable) {
+                part.delete()
+                throw e
             } finally {
                 bitmap.recycle()
             }
@@ -110,7 +117,17 @@ class LocalEngine(
             val entry = ArchiveReaders.imageEntries(reader).firstOrNull() ?: return@runCatching null
             out.mkdirs()
             val dest = File(out, "cover." + entry.substringAfterLast('.'))
-            reader.open(entry).use { input -> dest.outputStream().use { ArchiveReaders.copyLimited(input, it) } }
+            val part = File(out, dest.name + ".part")
+            try {
+                reader.open(entry).use { input -> part.outputStream().use { ArchiveReaders.copyLimited(input, it) } }
+                if (!part.renameTo(dest)) {
+                    part.copyTo(dest, overwrite = true)
+                    part.delete()
+                }
+            } catch (e: Throwable) {
+                part.delete()
+                throw e
+            }
             dest
         }
     }.getOrNull()
@@ -160,7 +177,7 @@ class LocalEngine(
         }.getOrNull()
     }
 
-    private fun toSummary(series: File): TitleSummary {
+    private suspend fun toSummary(series: File): TitleSummary {
         val chapters = chapterEntries(series)
         return TitleSummary(
             id = series.name,
