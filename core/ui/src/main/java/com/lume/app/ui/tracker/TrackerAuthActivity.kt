@@ -52,12 +52,14 @@ import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.LumeTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * In-app WebView OAuth so redirect URLs (including #access_token) are captured reliably.
  */
 class TrackerAuthActivity : ComponentActivity() {
     private val container get() = (application as ContainerOwner).container
+    private val redirectHandled = AtomicBoolean(false)
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -175,6 +177,9 @@ class TrackerAuthActivity : ComponentActivity() {
                     }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     webViewClient = object : GuardedWebViewClient(container.http.servers) {
                         override fun shouldOverrideUrlLoading(
                             view: WebView?,
@@ -201,10 +206,8 @@ class TrackerAuthActivity : ComponentActivity() {
     }
 
     private fun handleRedirect(url: String, trackerId: String, onHandled: (Boolean) -> Unit): Boolean {
-        val isOurs = url.startsWith("lume://oauth/") ||
-            url.contains("access_token=") ||
-            (url.startsWith("lume://") && url.contains("code="))
-        if (!isOurs && !url.startsWith("lume://")) return false
+        if (!url.startsWith("lume://")) return false
+        if (!redirectHandled.compareAndSet(false, true)) return true
 
         lifecycleScope.launch {
             val ok = when (trackerId) {

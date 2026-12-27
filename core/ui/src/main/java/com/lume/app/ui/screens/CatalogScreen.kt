@@ -40,11 +40,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Tune
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.lume.app.ui.components.LumeBottomSheet
+import com.lume.app.ui.components.LumeEmptyState
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.semantics
@@ -84,7 +86,10 @@ fun CatalogScreen(nav: NavHostController, browseSourceId: String? = null, genre:
     val browseName = remember(browseSourceId) {
         browseSourceId?.let { id -> container.sources.sourceById(id)?.manifest?.name ?: id }
     }
-    val bookmarks by container.dao.observeBookmarks().collectAsState(initial = emptyList())
+    val activeMode by container.prefs.activeMode.collectAsState()
+    val bookmarks by remember(activeMode) {
+        container.dao.observeBookmarksOfKind(activeMode.id)
+    }.collectAsState(initial = emptyList())
     // One list state per tab and section: switching keeps each list's scroll position.
     val popularList = rememberLazyListState()
     val latestList = rememberLazyListState()
@@ -233,12 +238,13 @@ fun CatalogScreen(nav: NavHostController, browseSourceId: String? = null, genre:
                 }
                 else -> {
                     if (bookmarks.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(stringResource(R.string.catalog_library_empty), color = AppColors.textSecondary)
-                        }
+                        LumeEmptyState(
+                            icon = Icons.Outlined.Bookmarks,
+                            title = stringResource(R.string.catalog_library_empty),
+                        )
                     } else {
                         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = listBottomPadding())) {
-                            items(bookmarks, key = { "${it.sourceId}:${it.titleId}" }) { item ->
+                            items(bookmarks, key = { "${it.sourceId}:${it.titleId}" }, contentType = { "bookmark" }) { item ->
                                 TitleListRow(
                                     modifier = animatedItem(),
                                     title = item.titleName,
@@ -332,7 +338,7 @@ private fun CatalogFeedList(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = listBottomPadding()),
             ) {
-                items(feed.items, key = { it.id }) { item ->
+                items(feed.items, key = { it.id }, contentType = { "catalog-item" }) { item ->
                     TitleListRow(
                         modifier = animatedItem(),
                         title = item.title,

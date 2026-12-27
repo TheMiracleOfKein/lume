@@ -482,6 +482,9 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                                 SimilarTitlesRow(result, lookingUp = vm.similarLookup, onOpen = vm::openSimilar)
                             }
                         }
+                        if (similar == null || similar.items.isEmpty()) {
+                            Spacer(Modifier.height(16.dp))
+                        }
                     }
                 }
             }
@@ -627,9 +630,13 @@ internal fun TitleHeader(
                                         modifier = Modifier.padding(top = 4.dp),
                                     )
                                 }
-                                d.status?.let {
+                                d.status?.let { raw ->
+                                    val locale = LocalConfiguration.current.locales[0]
+                                    val display = raw.replaceFirstChar { ch ->
+                                        if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
+                                    }
                                     Text(
-                                        stringResource(R.string.title_status, it),
+                                        stringResource(R.string.title_status, display),
                                         color = AppColors.textSecondary,
                                         fontSize = 13.sp,
                                         modifier = Modifier.padding(top = 8.dp),
@@ -681,35 +688,42 @@ internal fun TitleReadBar(
     onRead: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(AppColors.background)
-            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+            .background(AppColors.background),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Button(
-            onClick = onRead,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AppColors.accent,
-                contentColor = AppColors.onAccent,
-            ),
-            enabled = canRead,
+        androidx.compose.material3.HorizontalDivider(color = AppColors.divider, thickness = 1.dp)
+        Box(
             modifier = Modifier
-                .widthIn(max = 840.dp)
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
+                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                if (hasProgress) {
-                    stringResource(R.string.action_continue)
-                } else {
-                    stringResource(R.string.action_read)
-                },
-                fontWeight = FontWeight.SemiBold,
-            )
+            Button(
+                onClick = onRead,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AppColors.accent,
+                    contentColor = AppColors.onAccent,
+                ),
+                enabled = canRead,
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(
+                    if (hasProgress) {
+                        stringResource(R.string.action_continue)
+                    } else {
+                        stringResource(R.string.action_read)
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

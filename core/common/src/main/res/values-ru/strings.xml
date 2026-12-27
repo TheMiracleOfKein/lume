@@ -141,7 +141,7 @@
 
     <string name="reader_mode">Режим читалки</string>
     <string name="reader_theme">Тема читалки</string>
-    <string name="reader_gap">Отступ между изображениями %ddp</string>
+    <string name="reader_gap">Отступ между изображениями %d dp</string>
     <string name="reader_double_tap_zoom">Увеличение двойным нажатием</string>
     <string name="reader_hide_page_number">Скрыть номер страниц</string>
     <string name="reader_seamless">Бесшовное чтение глав</string>
@@ -1872,7 +1872,8 @@
     <string name="codex_hub_title">Глоссарий и Кодекс</string>
     <string name="codex_tab_characters">Персонажи</string>
     <string name="codex_tab_items">Предметы</string>
-    <string name="codex_tab_orgs">Организации</string>
+    <string name="codex_tab_orgs">Группы</string>
+    <string name="codex_spoiler_guard_unavailable">Список глав ещё не загружен — фильтр спойлеров отключён</string>
     <string name="codex_tab_terms">Термины</string>
     <string name="codex_sort_cycle">Сменить сортировку</string>
     <string name="codex_show_minor">Показать второстепенных</string>

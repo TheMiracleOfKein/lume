@@ -392,7 +392,7 @@ fun ChaptersScreen(
                                 )
                             }
                         }
-                        items(entries, key = { it.key }) { entry ->
+                        items(entries, key = { it.key }, contentType = { it::class.simpleName }) { entry ->
                             when (entry) {
                                 is ChapterListEntry.VolumeHeader -> VolumeSectionHeader(
                                     volume = entry.volume,

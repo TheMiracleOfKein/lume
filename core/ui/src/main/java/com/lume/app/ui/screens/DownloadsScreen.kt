@@ -40,6 +40,8 @@ import androidx.compose.material.icons.outlined.SendToMobile
 import androidx.compose.material.icons.outlined.VerticalAlignTop
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -89,7 +91,7 @@ fun DownloadsScreen(nav: NavHostController) {
     val expanded = vm.expanded
     val context = LocalContext.current
     val (usageByTitle, usageTotal) = vm.usage
-    var pending by remember { mutableStateOf<PendingDelete?>(null) }
+    var pending by rememberSaveable(stateSaver = PendingDeleteSaver) { mutableStateOf(null) }
 
     pending?.let { p ->
         ConfirmDialog(
@@ -184,7 +186,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                 }
                             }
                         }
-                        items(activeQueue, key = { "q-${it.id}" }) { item ->
+                        items(activeQueue, key = { "q-${it.id}" }, contentType = { "queue" }) { item ->
                             Row(
                                 modifier = fadingItem()
                                     .fillMaxWidth()
@@ -245,7 +247,7 @@ fun DownloadsScreen(nav: NavHostController) {
                                 }
                             }
                         }
-                        items(failedQueue, key = { "f-${it.id}" }) { item ->
+                        items(failedQueue, key = { "f-${it.id}" }, contentType = { "failed" }) { item ->
                             Row(
                                 modifier = fadingItem()
                                     .fillMaxWidth()
@@ -273,7 +275,7 @@ fun DownloadsScreen(nav: NavHostController) {
                             }
                         }
                     }
-                    items(groups, key = { "${it.sourceId}:${it.titleId}" }) { group ->
+                    items(groups, key = { "${it.sourceId}:${it.titleId}" }, contentType = { "group" }) { group ->
                         val key = "${group.sourceId}|${group.titleId}"
                         val isOpen = key in expanded
                         Column(
@@ -392,6 +394,13 @@ fun DownloadsScreen(nav: NavHostController) {
 
 /** A delete waiting for confirmation: a whole title (chapterId null) or one chapter. */
 private data class PendingDelete(val sourceId: String, val titleId: String, val chapterId: String?, val name: String)
+
+private val PendingDeleteSaver = listSaver<PendingDelete?, String>(
+    save = { p -> if (p == null) emptyList() else listOf(p.sourceId, p.titleId, p.chapterId.orEmpty(), p.name) },
+    restore = { list ->
+        if (list.size == 4) PendingDelete(list[0], list[1], list[2].ifEmpty { null }, list[3]) else null
+    },
+)
 
 /** Move a waiting download: first, up or down. */
 @Composable

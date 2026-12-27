@@ -56,6 +56,7 @@ import com.lume.app.R
 import com.lume.app.data.source.ContentModule
 import com.lume.app.domain.MediaKind
 import com.lume.app.ui.components.LocalShellBottomPadding
+import com.lume.app.ui.components.LumeBadge
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.Motion
@@ -186,13 +187,10 @@ private fun ModeRow(module: ContentModule, selected: Boolean, onClick: () -> Uni
         Text(stringResource(module.labelRes), color = AppColors.textPrimary, fontSize = 15.sp)
         if (module.preview) {
             Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.mode_preview),
-                color = AppColors.textSecondary,
-                fontSize = 11.sp,
-                modifier = Modifier
-                    .border(1.dp, AppColors.divider, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            LumeBadge(
+                text = stringResource(R.string.mode_preview),
+                containerColor = AppColors.surface,
+                contentColor = AppColors.textSecondary,
             )
         }
         Spacer(Modifier.weight(1f))

@@ -187,15 +187,14 @@ fun LibraryScreen(nav: NavHostController) {
                 FilterChipRow(settings = settings, onCycle = { filter -> vm.updateSettings { it.cycled(filter) } })
             }
             // Swipe left / right moves between categories ("All" first), like tapping their chips.
-            val base by vm.base.collectAsState()
             val selectedPage = categories.indexOfFirst { it.id == vm.categoryId } + 1
             // Each page works out its own list, so a neighbour shown mid-swipe has the right titles.
             // With no categories the VM's list is the page.
-            val page: @Composable (Long?, Boolean) -> Unit = { category, single ->
-                val pageItems = if (single) {
+            val page: @Composable (Long?, List<LibraryItem>?) -> Unit = { category, baseList ->
+                val pageItems = if (baseList == null) {
                     items
                 } else {
-                    remember(base, settings, category, vm.search, shuffleSeed) { vm.visibleIn(base, settings, category) }
+                    remember(baseList, settings, category, vm.search, shuffleSeed) { vm.visibleIn(baseList, settings, category) }
                 }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
@@ -207,6 +206,8 @@ fun LibraryScreen(nav: NavHostController) {
                                 title = stringResource(
                                     if (filtered) R.string.library_no_results else R.string.library_empty,
                                 ),
+                                actionLabel = if (!filtered) stringResource(R.string.nav_catalog) else null,
+                                onAction = if (!filtered) { { nav.navigate(Routes.Catalog) } } else null,
                             )
                         }
                         else -> LibraryContent(
@@ -228,8 +229,9 @@ fun LibraryScreen(nav: NavHostController) {
                 }
             }
             if (categories.isEmpty()) {
-                page(null, true)
+                page(null, null)
             } else {
+                val base by vm.base.collectAsState()
                 SwipeTabPager(
                     selected = selectedPage,
                     pageCount = categories.size + 1,
@@ -238,7 +240,7 @@ fun LibraryScreen(nav: NavHostController) {
                     // While titles are being picked a swipe would change what "all" selects.
                     userScrollEnabled = !vm.selecting,
                 ) { index ->
-                    page(if (index == 0) null else categories.getOrNull(index - 1)?.id, false)
+                    page(if (index == 0) null else categories.getOrNull(index - 1)?.id, base)
                 }
             }
         }

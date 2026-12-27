@@ -78,6 +78,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,12 +142,13 @@ private val MainTabRoutes = setOf(
 @Composable
 fun LumeRoot(contentScreens: List<ContentScreens> = emptyList()) {
     val nav = rememberNavController()
-    var challengeUri by remember { mutableStateOf<URI?>(null) }
+    var challengeUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val challengeUri = remember(challengeUrl) { challengeUrl?.let { runCatching { URI(it) }.getOrNull() } }
     val http = LocalAppContainer.current.http
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        http.challengeRequests.collect { challengeUri = it }
+        http.challengeRequests.collect { challengeUrl = it.toString() }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -155,9 +157,9 @@ fun LumeRoot(contentScreens: List<ContentScreens> = emptyList()) {
         challengeUri?.let { uri ->
             CloudflareChallengeOverlay(
                 uri = uri,
-                onDismiss = { challengeUri = null },
+                onDismiss = { challengeUrl = null },
                 onSolved = {
-                    challengeUri = null
+                    challengeUrl = null
                     // Reload the catalogue only after the overlay (and its WebView) left composition.
                     scope.launch {
                         withFrameNanos { }
@@ -182,8 +184,10 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
     val switchMode: (MediaKind) -> Unit = { kind ->
         modesOpen = false
         if (kind != activeMode) {
-            scope.launch { container.prefs.setActiveMode(kind) }
-            nav.resetToHome()
+            scope.launch {
+                container.prefs.setActiveMode(kind)
+                nav.resetToHome()
+            }
         }
     }
     val backStack by nav.currentBackStackEntryAsState()
@@ -551,12 +555,12 @@ private fun NavRail(currentRoute: String?, onSelect: (String?) -> Unit, onHomeLo
             contentAlignment = Alignment.Center,
         ) {
             // Short landscape screens: smaller slots, and the column scrolls if it still doesn't fit.
-            val slotHeight = if (maxHeight < 480.dp) 56.dp else 72.dp
+            val slotHeight = if (maxHeight < 480.dp) 58.dp else 72.dp
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val slot = Modifier.fillMaxWidth().height(slotHeight)
+                val slot = Modifier.fillMaxWidth().heightIn(min = slotHeight)
                 HomeSlot(currentRoute == Routes.Home, { onSelect(Routes.Home) }, slot, onHomeLongClick)
                 NavSlot(currentRoute == Routes.Library, stringResource(R.string.nav_library), Icons.Outlined.Bookmark, { onSelect(Routes.Library) }, slot)
                 NavSlot(currentRoute == Routes.Catalog, stringResource(R.string.nav_catalog), Icons.Outlined.GridView, { onSelect(Routes.Catalog) }, slot)

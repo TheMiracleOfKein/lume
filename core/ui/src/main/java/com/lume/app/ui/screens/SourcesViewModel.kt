@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -59,6 +62,19 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
     val messages: Flow<String> = _messages.receiveAsFlow()
 
     private val tokens = HashMap<String, Flow<LibAuthToken?>>()
+
+    /** Source ids of Lib sources that currently have a saved login token. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val loggedInIds: StateFlow<Set<String>> = sources.flatMapLatest { list ->
+        val libIds = list.map { it.manifest }.filter { SourceEngines.isLib(it.engine) }.map { it.id }
+        if (libIds.isEmpty()) {
+            flowOf(emptySet())
+        } else {
+            combine(libIds.map { id -> loginToken(id).map { token -> if (token != null) id else null } }) { values ->
+                values.filterNotNull().toSet()
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun isRemovable(id: String): Boolean = !app.sources.isBundled(id)
 

@@ -123,9 +123,10 @@ fun LumeTheme(
             else -> LightLumeColors
         }
     }
+    val colorScheme = remember(colors, darkTheme) { schemeOf(colors, darkTheme) }
     CompositionLocalProvider(LocalLumeColors provides colors) {
         MaterialTheme(
-            colorScheme = schemeOf(colors, darkTheme),
+            colorScheme = colorScheme,
             typography = LumeTypography,
             content = content,
         )
