@@ -179,7 +179,12 @@ internal fun NovelPagedText(
 
         val rows = remember(items, settings, palette) { items.map { pagedRow(it, settings, palette, body) } }
         // Measuring is the slow part: a chapter appended keeps the rows measured before it.
-        val cache = remember(settings, textWidth, density) { HashMap<String, PageMeasure>() }
+        // Bounded LRU so translated/unloaded chapters don't grow the cache without limit.
+        val cache = remember(settings, textWidth, density) {
+            object : LinkedHashMap<String, PageMeasure>(256, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PageMeasure>?) = size > 1_200
+            }
+        }
         val measures = remember(rows, textWidth, density) {
             rows.mapIndexed { i, row ->
                 val breakBefore = startsChapter(items, i)
@@ -342,13 +347,15 @@ internal fun NovelPagedText(
                         is PagedRow.Text -> {
                             val lines = measure as? PageMeasure.Lines ?: continue
                             // The highlight only adds a background/tint, so the measured lines still fit.
-                            val text = (items.getOrNull(slice.item) as? NovelItem.Block)
-                                ?.let {
-                                    row.text
-                                        .withCodexHighlights(codexMatcher, palette)
-                                        .withSpoken(spoken, it.chapterId, it.index, spokenColor)
+                            val item = items.getOrNull(slice.item) as? NovelItem.Block
+                            val text = if (item != null) {
+                                val codexAnnotated = remember(item.key, row.text, codexMatcher, palette) {
+                                    row.text.withCodexHighlights(codexMatcher, palette)
                                 }
-                                ?: row.text
+                                codexAnnotated.withSpoken(spoken, item.chapterId, item.index, spokenColor)
+                            } else {
+                                row.text
+                            }
                             TextSlice(row, text, lines, slice, settings.sideMargin.dp)
                         }
                     }

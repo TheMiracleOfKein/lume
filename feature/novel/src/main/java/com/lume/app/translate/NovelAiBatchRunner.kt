@@ -245,7 +245,7 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
         chapters: List<Chapter>,
         allChapters: List<Chapter>,
     ) {
-        if (chapters.isEmpty()) return
+        if (chapters.isEmpty() || app.prefs.incognito.value) return
         val utilityConfig = AiServices.utilityConfig(app)
         if (utilityConfig == null) {
             _state.value = NovelAiBatchState(

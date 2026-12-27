@@ -601,6 +601,28 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate29To30AddsLibraryChapterDedupeIndex() {
+        helper.createDatabase(dbName, 29).use { db ->
+            db.execSQL(
+                "INSERT INTO library_chapters (sourceId, titleId, chapterId, dedupeKey, name, sourceOrder, discoveredAt) " +
+                    "VALUES ('s', 't', 'c1', 'v1#c1', 'Ch 1', 0, 100)",
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(dbName, 30, true, LumeDatabase.MIGRATION_29_30)
+
+        db.query("SELECT dedupeKey FROM library_chapters WHERE sourceId = 's' AND titleId = 't' AND chapterId = 'c1'").use {
+            it.moveToFirst()
+            assertEquals("v1#c1", it.getString(0))
+        }
+        val indices = mutableListOf<String>()
+        db.query("PRAGMA index_list('library_chapters')").use { c ->
+            while (c.moveToNext()) indices += c.getString(1)
+        }
+        assertTrue(indices.contains("index_library_chapters_sourceId_titleId_dedupeKey"))
+    }
+
+    @Test
     fun freshDatabaseOpensWithAllMigrations() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         helper.createDatabase(dbName, 7).close()

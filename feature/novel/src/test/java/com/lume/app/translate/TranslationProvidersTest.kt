@@ -44,6 +44,8 @@ class TranslationProvidersTest {
         assertEquals(2, body["text"]!!.jsonArray.size)
         val toEnglish = Json.parseToJsonElement(deeplBody("ru", "en", listOf("x"))).jsonObject
         assertEquals("EN-US", toEnglish["target_lang"]!!.jsonPrimitive.content)
+        val toPortuguese = Json.parseToJsonElement(deeplBody("en", "pt", listOf("x"))).jsonObject
+        assertEquals("PT-BR", toPortuguese["target_lang"]!!.jsonPrimitive.content)
     }
 
     @Test

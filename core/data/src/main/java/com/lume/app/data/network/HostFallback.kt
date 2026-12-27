@@ -72,6 +72,7 @@ class HostFallbackInterceptor(private val fallback: HostFallback) : Interceptor 
                 }
             }
             first.addSuppressed(last)
+            first.addSuppressed(FallbackExhausted)
             throw first
         }
     }
@@ -82,4 +83,9 @@ class HostFallbackInterceptor(private val fallback: HostFallback) : Interceptor 
         is SocketTimeoutException -> method == "GET" || method == "HEAD"
         else -> false
     }
+}
+
+/** Marker suppressed exception so RetryInterceptor does not replay all fallback hosts again. */
+internal object FallbackExhausted : IOException("All fallback hosts failed") {
+    private fun readResolve(): Any = FallbackExhausted
 }

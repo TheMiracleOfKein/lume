@@ -169,7 +169,7 @@ class KomgaEngine(
             TitleSummary(
                 id = id,
                 title = meta.str("title") ?: s.str("name") ?: id,
-                coverUrl = "$api/series/$id/thumbnail",
+                coverUrl = "$api/series/${pathSegment(id)}/thumbnail",
                 subtitle = count?.let { appString(R.string.server_books_count, it) },
             )
         }
@@ -189,7 +189,7 @@ class KomgaEngine(
             id = id,
             title = meta.str("title") ?: s.str("name") ?: id,
             altTitle = meta?.get("alternateTitles").arr().orEmpty().firstNotNullOfOrNull { it.obj().str("title") },
-            coverUrl = "$api/series/$id/thumbnail",
+            coverUrl = "$api/series/${pathSegment(id)}/thumbnail",
             description = meta.str("summary") ?: agg.str("summary"),
             status = when (meta.str("status")) {
                 "ONGOING" -> "Ongoing"

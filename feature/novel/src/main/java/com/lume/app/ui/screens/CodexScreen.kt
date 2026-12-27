@@ -451,16 +451,23 @@ fun CodexScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { if (activeTab == CodexTab.Terms) addingTerm = true else addingCodex = true },
-                containerColor = AppColors.accent,
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Icon(
-                    Icons.Outlined.Add,
-                    stringResource(if (activeTab == CodexTab.Terms) R.string.translate_glossary_add else R.string.codex_add),
-                    tint = AppColors.onAccent,
-                )
+            val showFab = if (activeTab == CodexTab.Terms) {
+                terms.isNotEmpty()
+            } else {
+                tabRanked.isNotEmpty()
+            }
+            if (showFab) {
+                FloatingActionButton(
+                    onClick = { if (activeTab == CodexTab.Terms) addingTerm = true else addingCodex = true },
+                    containerColor = AppColors.accent,
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Add,
+                        stringResource(if (activeTab == CodexTab.Terms) R.string.translate_glossary_add else R.string.codex_add),
+                        tint = AppColors.onAccent,
+                    )
+                }
             }
         },
     ) { padding ->
@@ -529,7 +536,8 @@ fun CodexScreen(
                             ),
                         )
                         if (activeTab != CodexTab.Terms) {
-                            horizon?.let { h ->
+                            val h = horizon
+                            if (h != null) {
                                 val bannerShape = RoundedCornerShape(14.dp)
                                 Row(
                                     modifier = Modifier
@@ -569,6 +577,33 @@ fun CodexScreen(
                                         color = if (showSpoilers) AppColors.danger else AppColors.accentText,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            } else if (horizonLoaded && allEntries.isNotEmpty()) {
+                                val bannerShape = RoundedCornerShape(14.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(bannerShape)
+                                        .background(AppColors.surface)
+                                        .border(1.dp, AppColors.divider, bannerShape)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Visibility,
+                                        contentDescription = null,
+                                        tint = AppColors.textSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.codex_spoiler_guard_unavailable),
+                                        color = AppColors.textSecondary,
+                                        fontSize = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                             }

@@ -234,7 +234,10 @@ const val GLOSSARY_REJECTED = "rejected"
 @Entity(
     tableName = "library_chapters",
     primaryKeys = ["sourceId", "titleId", "chapterId"],
-    indices = [Index("discoveredAt")],
+    indices = [
+        Index("discoveredAt"),
+        Index("sourceId", "titleId", "dedupeKey"),
+    ],
 )
 data class LibraryChapterEntity(
     val sourceId: String,

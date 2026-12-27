@@ -532,4 +532,19 @@ class LlmTranslationTest {
         assertTrue(sys.contains("Кирито: Парень, мечник"))
         assertTrue(sys.contains("Keep the text in Russian"))
     }
+
+    @Test
+    fun bracketedNumbersInsideParagraphDoNotSplitWhenAllowedIdsSet() {
+        val raw = """
+            [0] Система показала сообщение:
+            [100] Золотых монет получено.
+            [0] Продолжение первого абзаца.
+            [1] Второй абзац.
+        """.trimIndent()
+        val parsed = parseLlmTranslation(raw, allowedIds = setOf(0, 1))
+        assertEquals(2, parsed.paragraphs.size)
+        assertTrue(parsed.paragraphs[0]!!.contains("[100] Золотых монет получено."))
+        assertTrue(parsed.paragraphs[0]!!.contains("[0] Продолжение первого абзаца."))
+        assertEquals("Второй абзац.", parsed.paragraphs[1])
+    }
 }

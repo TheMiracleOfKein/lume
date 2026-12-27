@@ -17,10 +17,10 @@ import com.lume.app.ui.theme.AppColors
 /** The colour bar for a library title of this status. */
 @Composable
 fun libraryStatusColor(status: LibraryStatus): Color = when (status) {
-    LibraryStatus.Reading -> Color(0xFF43A047)
-    LibraryStatus.Planned -> Color(0xFF1E88E5)
-    LibraryStatus.Dropped -> Color(0xFFE53935)
-    LibraryStatus.Completed -> Color(0xFF8E24AA)
+    LibraryStatus.Reading -> AppColors.statusReading
+    LibraryStatus.Planned -> AppColors.statusPlanned
+    LibraryStatus.Dropped -> AppColors.statusDropped
+    LibraryStatus.Completed -> AppColors.statusCompleted
     LibraryStatus.Other -> AppColors.accent
 }
 

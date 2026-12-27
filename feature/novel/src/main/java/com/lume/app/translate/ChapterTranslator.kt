@@ -181,12 +181,19 @@ class ChapterTranslator(private val context: Context) {
             if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) stored else stored.map { it?.let { h -> TranslationMarkup.sourcesToMarks(h, glossary) } }
         }
 
-    /** Saves engine output [raw] to [file]; engines that don't key the cache by the glossary store sources, not mark numbers. */
+    /** Saves engine output [raw] to [file] atomically via a `.tmp` file + rename. */
     private suspend fun writeStored(file: File, raw: Array<String?>, route: TranslationRoute, glossary: List<GlossaryEntry>) {
         withContext(Dispatchers.IO) {
+            val tmp = File(file.parentFile, file.name + ".tmp")
             runCatching {
                 val stored = if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) raw.toList() else raw.map { it?.let { h -> TranslationMarkup.marksToSources(h, glossary) } }
-                file.writeText(json.encodeToString(listSerializer, stored))
+                tmp.writeText(json.encodeToString(listSerializer, stored))
+                if (!tmp.renameTo(file)) {
+                    file.delete()
+                    if (!tmp.renameTo(file)) tmp.copyTo(file, overwrite = true)
+                }
+            }.also {
+                if (tmp.exists()) tmp.delete()
             }
         }
     }

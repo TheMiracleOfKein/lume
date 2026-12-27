@@ -16,12 +16,23 @@ import kotlinx.coroutines.sync.withPermit
 object AiQueue {
     private const val MAX_RUNNING = 2
 
+    private class Entry(val mutex: Mutex = Mutex(), var waiters: Int = 0)
+
     private val permits = Semaphore(MAX_RUNNING)
-    private val locks = HashMap<String, Mutex>()
+    private val locks = HashMap<String, Entry>()
 
     /** Runs [block] after any other job with [key] has finished. */
     suspend fun <T> serial(key: String, block: suspend () -> T): T {
-        val lock = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
-        return lock.withLock { permits.withPermit { block() } }
+        val entry = synchronized(locks) {
+            locks.getOrPut(key) { Entry() }.also { it.waiters++ }
+        }
+        return try {
+            entry.mutex.withLock { permits.withPermit { block() } }
+        } finally {
+            synchronized(locks) {
+                entry.waiters--
+                if (entry.waiters <= 0 && locks[key] === entry) locks.remove(key)
+            }
+        }
     }
 }

@@ -25,6 +25,7 @@ class RetryInterceptor(
             } catch (e: IOException) {
                 // Timeouts on a cancelled call surface as InterruptedIOException — never retry those.
                 if (!idempotent || attempt >= maxRetries || e is CleartextBlockedException ||
+                    e.suppressed.any { it === FallbackExhausted } ||
                     e is InterruptedIOException && chain.call().isCanceled()
                 ) {
                     throw e
@@ -92,7 +93,8 @@ class HostRateLimitInterceptor : Interceptor {
     private val nextSlot = ConcurrentHashMap<String, Long>()
 
     fun setLimit(host: String, permitsPerSecond: Double) {
-        if (permitsPerSecond <= 0) intervals.remove(host) else intervals[host] = (1000 / permitsPerSecond).toLong()
+        val key = host.lowercase()
+        if (permitsPerSecond <= 0) intervals.remove(key) else intervals[key] = (1000 / permitsPerSecond).toLong()
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {

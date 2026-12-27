@@ -209,33 +209,36 @@ fun SearchScreen(nav: NavHostController, globalQuery: String? = null) {
             }
             val showHistory = vm.query.isBlank() && history.isNotEmpty() &&
                 !(vm.searched && vm.mode == Mode.Current && vm.filtersActive)
-            if (showHistory) {
-                SearchHistory(
-                    items = history,
-                    onPick = { q ->
-                        keyboard?.hide()
-                        focusManager.clearFocus()
-                        vm.searchFromHistory(q)
-                    },
-                    onRemove = vm::forget,
-                    onClear = vm::clearHistory,
-                )
-                return@Column
-            }
-            SwipeTabPager(
-                selected = modePage,
-                state = pagerState,
-                onSelect = { page -> selectMode(if (page == 0) Mode.Current else Mode.Global) },
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                if (page == 0) {
-                    CurrentSourceResults(vm, nav, onChallenge = { uri ->
-                        scope.launch { container.http.requestChallenge(uri) }
-                    })
-                } else {
-                    GlobalResults(vm, nav, onChallenge = { uri ->
-                        scope.launch { container.http.requestChallenge(uri) }
-                    })
+            Box(Modifier.fillMaxSize()) {
+                SwipeTabPager(
+                    selected = modePage,
+                    state = pagerState,
+                    onSelect = { page -> selectMode(if (page == 0) Mode.Current else Mode.Global) },
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    if (page == 0) {
+                        CurrentSourceResults(vm, nav, onChallenge = { uri ->
+                            scope.launch { container.http.requestChallenge(uri) }
+                        })
+                    } else {
+                        GlobalResults(vm, nav, onChallenge = { uri ->
+                            scope.launch { container.http.requestChallenge(uri) }
+                        })
+                    }
+                }
+                if (showHistory) {
+                    Box(Modifier.fillMaxSize().background(AppColors.background)) {
+                        SearchHistory(
+                            items = history,
+                            onPick = { q ->
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                                vm.searchFromHistory(q)
+                            },
+                            onRemove = vm::forget,
+                            onClear = vm::clearHistory,
+                        )
+                    }
                 }
             }
         }

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -92,6 +94,8 @@ internal fun PanelShareDialog(
     var crop by rememberSaveable(page, stateSaver = PageRectSaver) { mutableStateOf(PageRect.Full) }
     var working by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val cropFailedMsg = stringResource(R.string.reader_page_failed)
 
     fun cropThen(block: (ByteArray, String) -> Unit) {
         if (working) return
@@ -99,7 +103,11 @@ internal fun PanelShareDialog(
         scope.launch {
             val out = withContext(Dispatchers.Default) { runCatching { cropPage(page.bytes, page.ext, crop) }.getOrNull() }
             working = false
-            if (out != null) block(out.first, out.second)
+            if (out != null) {
+                block(out.first, out.second)
+            } else {
+                Toast.makeText(context, cropFailedMsg, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -242,6 +250,7 @@ private fun decodePreview(bytes: ByteArray): Pair<ImageBitmap, Float>? {
 private fun cropPage(bytes: ByteArray, ext: String, crop: PageRect): Pair<ByteArray, String> {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("can't decode the page")
     val box = PanelCrop.pixels(crop, bounds.outWidth, bounds.outHeight)
     // Very large crops (whole webtoon strips) are scaled down so they fit in memory and messengers.
     var sample = 1
@@ -263,17 +272,23 @@ private fun cropPage(bytes: ByteArray, ext: String, crop: PageRect): Pair<ByteAr
         // Formats the region decoder can't read (GIF, some AVIF): decode it all, then cut.
         val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: error("can't decode the page")
         val s = full.width.toFloat() / bounds.outWidth
-        Bitmap.createBitmap(
+        val cropped = Bitmap.createBitmap(
             full,
             (box.left * s).toInt().coerceIn(0, full.width - 1),
             (box.top * s).toInt().coerceIn(0, full.height - 1),
             max(1, (box.width * s).toInt()).coerceAtMost(full.width - (box.left * s).toInt().coerceIn(0, full.width - 1)),
             max(1, (box.height * s).toInt()).coerceAtMost(full.height - (box.top * s).toInt().coerceIn(0, full.height - 1)),
         )
+        if (cropped !== full) full.recycle()
+        cropped
     }
     val png = ext.equals("png", ignoreCase = true)
     val out = ByteArrayOutputStream()
-    bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 92, out)
+    try {
+        bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 92, out)
+    } finally {
+        bitmap.recycle()
+    }
     return out.toByteArray() to if (png) "png" else "jpg"
 }
 

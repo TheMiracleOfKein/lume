@@ -53,7 +53,6 @@ object PageEnhancer {
     private const val CACHE_BYTES = 300L * 1024 * 1024
     private const val JPEG_QUALITY = 94
     private const val TILE = 256
-    private const val PAUSE_POLL_MS = 50L
 
     private val dispatcher = Executors.newSingleThreadExecutor { r ->
         Thread(r, "lume-enhance").apply { priority = Thread.NORM_PRIORITY - 1 }
@@ -80,6 +79,7 @@ object PageEnhancer {
     private val _progress = MutableStateFlow<Progress?>(null)
     val progress: StateFlow<Progress?> = _progress.asStateFlow()
 
+    private val pauseLock = Object()
     private val pauses = AtomicInteger(0)
 
     /** Pages checked once and left as they are (too big, unreadable). */
@@ -146,6 +146,7 @@ object PageEnhancer {
         }
         dropped.forEach { it.result.complete(null) }
         pauses.set(0)
+        synchronized(pauseLock) { pauseLock.notifyAll() }
     }
 
     /** Holds the GPU work (between two small pieces) until [resume]; calls nest. */
@@ -154,7 +155,9 @@ object PageEnhancer {
     }
 
     fun resume() {
-        pauses.updateAndGet { maxOf(0, it - 1) }
+        if (pauses.updateAndGet { maxOf(0, it - 1) } == 0) {
+            synchronized(pauseLock) { pauseLock.notifyAll() }
+        }
     }
 
     /** Frees the GPU context and the model; the next page builds them again. */
@@ -226,7 +229,13 @@ object PageEnhancer {
                     shownPercent = percent
                     _progress.value = Progress(imageUrl, percent / 100f, waiting())
                 }
-                while (pauses.get() > 0 && !request.cancelled) Thread.sleep(PAUSE_POLL_MS)
+                if (pauses.get() > 0 && !request.cancelled) {
+                    synchronized(pauseLock) {
+                        while (pauses.get() > 0 && !request.cancelled) {
+                            runCatching { pauseLock.wait() }
+                        }
+                    }
+                }
                 !shouldStop(request)
             }
         } catch (e: Throwable) {
@@ -241,11 +250,13 @@ object PageEnhancer {
         Log.i(TAG, "${srcW}x${srcH} in ${SystemClock.elapsedRealtime() - start} ms")
 
         val target = fileFor(context, imageUrl)
+        val tmp = File(target.parentFile, target.name + ".tmp")
         val written = runCatching {
             target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, target.name + ".tmp")
             tmp.outputStream().buffered().use { out.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
             check(tmp.renameTo(target))
+        }.onFailure {
+            tmp.delete()
         }.isSuccess
         out.recycle()
         if (!written) return null
@@ -269,8 +280,10 @@ object PageEnhancer {
         return File(File(context.cacheDir, DIR), "$name.jpg")
     }
 
-    /** Oldest pages go first once the folder is over [CACHE_BYTES]. */
+    /** Oldest pages go first once the folder is over [CACHE_BYTES]. Stale `.tmp` files are always pruned. */
     private fun trimCache(dir: File?) {
+        val now = System.currentTimeMillis()
+        dir?.listFiles { f -> f.name.endsWith(".tmp") && now - f.lastModified() > 60_000L }?.forEach { it.delete() }
         val files = dir?.listFiles { f -> f.name.endsWith(".jpg") }?.sortedBy { it.lastModified() } ?: return
         var total = files.sumOf { it.length() }
         if (total <= CACHE_BYTES) return

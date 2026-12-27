@@ -27,6 +27,17 @@ data class LumeColors(
     val selection: Color,
     /** Text and icons drawn on [accent]. */
     val onAccent: Color = Color.Black,
+    /** Neutral badge background (e.g. caught-up / downloaded counts on covers). */
+    val badgeNeutral: Color = Color(0xFF3A3F47),
+    /** Multi-source badge background on covers. */
+    val badgeSources: Color = Color(0xFF2F5A86),
+    /** Foreground text/icons drawn on [badgeNeutral] / [badgeSources]. */
+    val badgeOnColor: Color = Color.White,
+    /** Library status accent bars. */
+    val statusReading: Color = Color(0xFF43A047),
+    val statusPlanned: Color = Color(0xFF1E88E5),
+    val statusDropped: Color = Color(0xFFE53935),
+    val statusCompleted: Color = Color(0xFF8E24AA),
 )
 
 val DarkLumeColors = LumeColors(
@@ -120,4 +131,18 @@ object AppColors {
         @Composable @ReadOnlyComposable get() = LocalLumeColors.current.accentText
     val selection: Color
         @Composable @ReadOnlyComposable get() = LocalLumeColors.current.selection
+    val badgeNeutral: Color
+        @Composable @ReadOnlyComposable get() = LocalLumeColors.current.badgeNeutral
+    val badgeSources: Color
+        @Composable @ReadOnlyComposable get() = LocalLumeColors.current.badgeSources
+    val badgeOnColor: Color
+        @Composable @ReadOnlyComposable get() = LocalLumeColors.current.badgeOnColor
+    val statusReading: Color
+        @Composable @ReadOnlyComposable get() = LocalLumeColors.current.statusReading
+    val statusPlanned: Color
+        @Composable @ReadOnlyComposable get() = LocalLumeColors.current.statusPlanned
+    val statusDropped: Color
+        @Composable @ReadOnlyComposable get() = LocalLumeColors.current.statusDropped
+    val statusCompleted: Color
+        @Composable @ReadOnlyComposable get() = LocalLumeColors.current.statusCompleted
 }

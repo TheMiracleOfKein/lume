@@ -31,7 +31,16 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
             val lines = ArrayList<String>()
             var charsRead = 0L
             file.inputStream().buffered().use { stream ->
-                if (bomBytes > 0) stream.skip(bomBytes.toLong())
+                var remaining = bomBytes.toLong()
+                while (remaining > 0) {
+                    val skipped = stream.skip(remaining)
+                    if (skipped <= 0) {
+                        if (stream.read() < 0) break
+                        remaining--
+                    } else {
+                        remaining -= skipped
+                    }
+                }
                 stream.bufferedReader(charset).useLines { seq ->
                     for (line in seq) {
                         lines += line
@@ -49,16 +58,32 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
 
         private fun detectCharset(file: File): Pair<Charset, Int> {
             val sample = ByteArray(SAMPLE_BYTES)
-            val read = file.inputStream().use { it.read(sample) }.coerceAtLeast(0)
-            val bytes = if (read == sample.size) sample else sample.copyOf(read)
-            if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
-                return Charsets.UTF_8 to 3
-            }
-            if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
-                return Charsets.UTF_16LE to 2
-            }
-            if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
-                return Charsets.UTF_16BE to 2
+            val bytes = file.inputStream().use { input ->
+                val read = input.read(sample).coerceAtLeast(0)
+                val first = if (read == sample.size) sample else sample.copyOf(read)
+                if (first.size >= 3 && first[0] == 0xEF.toByte() && first[1] == 0xBB.toByte() && first[2] == 0xBF.toByte()) {
+                    return Charsets.UTF_8 to 3
+                }
+                if (first.size >= 2 && first[0] == 0xFF.toByte() && first[1] == 0xFE.toByte()) {
+                    return Charsets.UTF_16LE to 2
+                }
+                if (first.size >= 2 && first[0] == 0xFE.toByte() && first[1] == 0xFF.toByte()) {
+                    return Charsets.UTF_16BE to 2
+                }
+                // If the initial 64KB is pure ASCII, scan ahead for the first chunk containing non-ASCII bytes.
+                if (read == sample.size && first.all { it >= 0 }) {
+                    val next = ByteArray(SAMPLE_BYTES)
+                    var scanned = read.toLong()
+                    while (scanned < MAX_CHARSET_SCAN_BYTES) {
+                        val n = input.read(next)
+                        if (n <= 0) break
+                        scanned += n
+                        if ((0 until n).any { next[it] < 0 }) {
+                            return@use if (n == next.size) next else next.copyOf(n)
+                        }
+                    }
+                }
+                first
             }
             if (strictPrefix(bytes, Charsets.UTF_8)) return Charsets.UTF_8 to 0
             val cp1251 = Charset.forName("windows-1251")
@@ -68,6 +93,8 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
             }
             return Charsets.ISO_8859_1 to 0
         }
+
+        private const val MAX_CHARSET_SCAN_BYTES = 1L * 1024 * 1024
 
         /** Checks UTF-8 validity ignoring up to 3 trailing bytes that may be a split multi-byte char. */
         private fun strictPrefix(bytes: ByteArray, charset: Charset): Boolean {

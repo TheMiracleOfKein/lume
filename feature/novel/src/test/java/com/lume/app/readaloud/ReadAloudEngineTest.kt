@@ -223,4 +223,46 @@ class ReadAloudEngineTest {
         assertNull(state)
         assertTrue(speaker.released)
     }
+
+    @Test
+    fun previousParagraphClearsPendingNextSoResumeStaysInChapter() {
+        start()
+        speaker.ready()
+        // Advance to last paragraph, pause, request next (sets pendingNext = true), then jump back.
+        engine.nextParagraph()
+        engine.nextParagraph()
+        engine.pause()
+        engine.nextParagraph()
+        engine.previousParagraph()
+        engine.resume()
+        assertEquals("c1", state?.chapterId)
+        assertEquals(ReadAloudStatus.Playing, state?.status)
+    }
+
+    @Test
+    fun quietStopDoesNotPublishNullState() {
+        start()
+        speaker.ready()
+        var sawNull = false
+        val quietEngine = ReadAloudEngine(
+            store = store,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            speakerFactory = { speaker },
+            publish = { s -> if (s == null) sawNull = true },
+        )
+        quietEngine.start(
+            ReadAloudEngine.Start(
+                sourceId = "s",
+                titleId = "t",
+                titleName = "Title",
+                coverUrl = null,
+                chapters = listOf(c1, c2),
+                chapter = LoadedNovelChapter(c1, blocks1),
+                anchor = NovelAnchor("c1", 0, 0f),
+                settings = ReadAloudSettings(),
+            ),
+        )
+        quietEngine.stop(publishStop = false)
+        assertTrue(!sawNull)
+    }
 }

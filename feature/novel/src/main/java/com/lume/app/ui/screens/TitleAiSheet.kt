@@ -174,7 +174,9 @@ internal fun TitleAiSheet(
             if (onOpenTranslate != null) {
                 TextButton(onClick = onOpenTranslate) { Text(stringResource(R.string.translate_title)) }
             }
-            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ai_open_settings)) }
+            if (utilityReady) {
+                TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ai_open_settings)) }
+            }
         }
     }
 }

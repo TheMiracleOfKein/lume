@@ -128,6 +128,7 @@ fun SourcesScreen(nav: NavHostController) {
     val pinned by vm.pinned.collectAsState()
     val importStatus by vm.importStatus.collectAsState()
     val problems by vm.problems.collectAsState()
+    val loggedInIds by vm.loggedInIds.collectAsState()
     val snack = remember { SnackbarHostState() }
     var settingsForId by rememberSaveable { mutableStateOf<String?>(null) }
     val settingsFor = sources.firstOrNull { it.manifest.id == settingsForId }
@@ -200,10 +201,10 @@ fun SourcesScreen(nav: NavHostController) {
                         if (langKey == PINNED_GROUP) stringResource(R.string.source_pinned) else languageGroupLabel(langKey),
                     )
                 }
-                items(list, key = { "$langKey-${it.manifest.id}" }) { source ->
+                items(list, key = { "$langKey-${it.manifest.id}" }, contentType = { "source" }) { source ->
                     val id = source.manifest.id
                     val isLib = SourceEngines.isLib(source.manifest.engine)
-                    val token by vm.loginToken(id).collectAsState(initial = null)
+                    val loggedIn = isLib && id in loggedInIds
                     CatalogSourceRow(
                         source = source,
                         selected = id == activeId,
@@ -212,7 +213,7 @@ fun SourcesScreen(nav: NavHostController) {
                         removable = vm.isRemovable(id),
                         isServer = vm.isServer(id),
                         onEditServer = { vm.startEditServer(id) },
-                        loggedIn = token != null,
+                        loggedIn = loggedIn,
                         showLogin = isLib,
                         hasSettings = source.settings().isNotEmpty(),
                         problem = problems[id],
@@ -225,7 +226,7 @@ fun SourcesScreen(nav: NavHostController) {
                         onRemove = { vm.remove(id) },
                         onLogin = { SourceLoginActivity.start(context, id) },
                         onLogout = { vm.logout(id) },
-                        onImportBookmarks = if (isLib && token != null) ({ vm.importBookmarks(id) }) else null,
+                        onImportBookmarks = if (loggedIn) ({ vm.importBookmarks(id) }) else null,
                         importingBookmarks = importStatus?.let { it.running && it.sourceId == id } == true,
                     )
                 }

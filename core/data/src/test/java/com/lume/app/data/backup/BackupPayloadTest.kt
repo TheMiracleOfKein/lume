@@ -103,4 +103,30 @@ class BackupPayloadTest {
         assertEquals(9, payload.version)
         assertEquals("c", payload.chapterRead.single().chapterId)
     }
+
+    @Test
+    fun titlePrefsAiFieldsDefaultAndRoundTrip() {
+        val old = """{"version": 10, "titlePrefs": [{"sourceId":"s","titleId":"t"}]}"""
+        val oldParsed = BackupPayload.parse(old).titlePrefs.single()
+        assertEquals(false, oldParsed.aiEnabled)
+        assertEquals(null, oldParsed.aiIndexingMode)
+        assertEquals(true, oldParsed.aiRecapEnabled)
+        assertEquals(null, oldParsed.aiRecapChapters)
+        assertEquals(true, oldParsed.aiGlossaryAuto)
+        assertEquals(false, oldParsed.aiPretranslateNext)
+
+        val full = TitlePrefsDto(
+            sourceId = "s",
+            titleId = "t",
+            aiEnabled = true,
+            aiIndexingMode = "finished",
+            aiRecapEnabled = false,
+            aiRecapChapters = 5,
+            aiGlossaryAuto = false,
+            aiPretranslateNext = true,
+        )
+        val encoded = BackupPayload.json.encodeToString(BackupPayload.serializer(), BackupPayload(titlePrefs = listOf(full)))
+        val decoded = BackupPayload.parse(encoded).titlePrefs.single()
+        assertEquals(full, decoded)
+    }
 }

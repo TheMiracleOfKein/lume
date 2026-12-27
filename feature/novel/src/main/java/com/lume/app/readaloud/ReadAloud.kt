@@ -52,7 +52,14 @@ object ReadAloud {
         chapter: LoadedNovelChapter,
         anchor: NovelAnchor,
     ) {
-        stop()
+        // Replace any running engine without publishing null so ReadAloudService does not call stopSelf().
+        pauseTimeout?.cancel()
+        pauseTimeout = null
+        resumeOnFocus = false
+        engine?.let { old ->
+            engine = null
+            old.stop(publishStop = false)
+        }
         this.app = app
         val appContext = context.applicationContext
         val e = ReadAloudEngine(
@@ -165,7 +172,6 @@ object ReadAloud {
                 wakeLock = it
             }
         lock.acquire(WAKE_LOCK_MS)
-        startSilence()
 
         if (focusRequest == null) {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -189,6 +195,7 @@ object ReadAloud {
                 return
             }
         }
+        startSilence()
         if (!noisyRegistered) {
             ContextCompat.registerReceiver(
                 context,

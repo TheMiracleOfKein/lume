@@ -82,14 +82,14 @@ class LocalNovelEngine(
     private fun summaries(): List<Pair<File, TitleSummary>> = bookDirs().mapNotNull { dir ->
         val file = bookFile(dir) ?: return@mapNotNull null
         val info = infoOf(dir, file)
-        dir to TitleSummary(id = dir.name, title = info.title, coverUrl = info.cover, typeLabel = info.typeLabel, subtitle = info.author)
+        file to TitleSummary(id = dir.name, title = info.title, coverUrl = info.cover, typeLabel = info.typeLabel, subtitle = info.author)
     }
 
     private fun byName(): List<TitleSummary> =
         summaries().map { it.second }.sortedWith(compareBy(NaturalOrder) { it.title.lowercase() })
 
     private fun byModified(): List<TitleSummary> =
-        summaries().sortedByDescending { (dir, _) -> bookFile(dir)?.lastModified() ?: 0L }.map { it.second }
+        summaries().sortedByDescending { (file, _) -> file.lastModified() }.map { it.second }
 
     override suspend fun getHome(): HomeFeed = withContext(Dispatchers.IO) {
         HomeFeed(spotlight = byName().take(6), latest = byModified())

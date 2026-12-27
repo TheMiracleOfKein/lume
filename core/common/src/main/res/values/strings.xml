@@ -147,7 +147,7 @@
     <!-- Reader -->
     <string name="reader_mode">Reading mode</string>
     <string name="reader_theme">Reader theme</string>
-    <string name="reader_gap">Image gap %ddp</string>
+    <string name="reader_gap">Image gap %d dp</string>
     <string name="reader_double_tap_zoom">Double-tap zoom</string>
     <string name="reader_hide_page_number">Hide page number</string>
     <string name="reader_seamless">Seamless chapters</string>
@@ -1790,7 +1790,8 @@
     <string name="codex_hub_title">Glossary &amp; Codex</string>
     <string name="codex_tab_characters">Characters</string>
     <string name="codex_tab_items">Items</string>
-    <string name="codex_tab_orgs">Organizations</string>
+    <string name="codex_tab_orgs">Groups</string>
+    <string name="codex_spoiler_guard_unavailable">Chapter list not loaded yet — spoiler filter is off</string>
     <string name="codex_tab_terms">Terms</string>
     <string name="codex_sort_cycle">Change sort order</string>
     <string name="codex_show_minor">Show minor</string>
@@ -1961,7 +1962,7 @@
     <string name="reader_auto_scroll_paged_note">Applies in continuous scroll mode.</string>
 
     <!-- Detailed storage & memory breakdown -->
-    <string name="settings_section_storage">Storage &amp; memory</string>
+    <string name="settings_section_storage">Storage and memory</string>
     <string name="settings_summary_storage">Detailed breakdown, cache, database</string>
     <string name="settings_kw_storage_usage">storage memory space size disk cache database webview vacuum cleanup</string>
     <string name="storage_total_title">App storage</string>

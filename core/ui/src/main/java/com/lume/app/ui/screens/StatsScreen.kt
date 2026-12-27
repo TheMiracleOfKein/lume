@@ -124,12 +124,12 @@ private fun StatsContent(stats: ReadingStats, nav: NavHostController) {
             }
         }
         item(key = "months-title") { StatsSectionLabel(stringResource(R.string.stats_by_month)) }
-        items(stats.months, key = { "m-${it.month}" }) { month ->
+        items(stats.months, key = { "m-${it.month}" }, contentType = { "month" }) { month ->
             val fraction by animateFloatAsState(month.durationMs.toFloat() / longest, Motion.medium(), label = "bar")
             Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        month.month.format(monthFormat).replaceFirstChar { it.titlecase() },
+                        month.month.format(monthFormat).replaceFirstChar { it.titlecase(locale) },
                         color = AppColors.textPrimary,
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f),
@@ -156,13 +156,13 @@ private fun StatsContent(stats: ReadingStats, nav: NavHostController) {
         }
         if (stats.titles.isNotEmpty()) {
             item(key = "titles-title") { StatsSectionLabel(stringResource(R.string.stats_by_title)) }
-            items(stats.titles, key = { "t-${it.sourceId}:${it.titleId}" }) { title ->
+            items(stats.titles, key = { "t-${it.sourceId}:${it.titleId}" }, contentType = { "title" }) { title ->
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { nav.navigate(Routes.title(title.sourceId, title.titleId)) }
-                        .padding(vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                 ) {
                     Text(
                         title.titleName,
@@ -192,7 +192,7 @@ private fun StatsSectionLabel(text: String) {
 @Composable
 private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(AppColors.card).padding(12.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(AppColors.surface).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(value, color = AppColors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

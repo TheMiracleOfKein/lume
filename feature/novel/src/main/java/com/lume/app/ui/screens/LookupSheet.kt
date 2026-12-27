@@ -546,7 +546,7 @@ private fun CodexKnowledgeCards(
     }
 
     if (k.facts.isNotEmpty()) {
-        var all by remember { mutableStateOf(false) }
+        var all by remember(name) { mutableStateOf(false) }
         val shown = if (all) k.facts else k.facts.takeLast(FACTS_SHOWN)
         ReaderSettingsCard(title = stringResource(R.string.codex_facts)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -650,7 +650,9 @@ private fun Snippet(mention: StoryMention, terms: List<String>, loadContext: sus
     ) {
         val blocks = around
         if (blocks == null) {
-            val (text, ranges) = snippetAround(mention.text, highlightRanges(mention.text, terms))
+            val (text, ranges) = remember(mention.text, terms) {
+                snippetAround(mention.text, highlightRanges(mention.text, terms))
+            }
             Text(
                 highlighted(text, ranges),
                 color = AppColors.textPrimary,
@@ -659,8 +661,9 @@ private fun Snippet(mention: StoryMention, terms: List<String>, loadContext: sus
             )
         } else {
             blocks.forEach { b ->
+                val ranges = remember(b.text, terms) { highlightRanges(b.text, terms) }
                 Text(
-                    highlighted(b.text, highlightRanges(b.text, terms)),
+                    highlighted(b.text, ranges),
                     color = if (b.block == mention.block) AppColors.textPrimary else AppColors.textSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,

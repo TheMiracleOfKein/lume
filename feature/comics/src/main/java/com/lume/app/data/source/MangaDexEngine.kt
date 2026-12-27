@@ -397,18 +397,19 @@ class MangaDexEngine(
 
     internal fun parsePages(body: String): List<ComicPage> {
         val root = json.parseToJsonElement(body).jsonObject
-        val baseUrl = root["baseUrl"]?.jsonPrimitive?.contentOrNull
-            ?: throw SourceFetchException("MangaDex: нет baseUrl")
+        val baseUrl = root["baseUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         val chapterObj = root["chapter"]?.jsonObject
-            ?: throw SourceFetchException("MangaDex: нет chapter")
-        val hash = chapterObj["hash"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
+        val hash = chapterObj["hash"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         val quality = if (dataSaver) "data-saver" else "data"
         val data = chapterObj[if (dataSaver) "dataSaver" else "data"]?.jsonArray ?: JsonArray(emptyList())
         val pages = data.mapIndexedNotNull { index, el ->
             val file = el.jsonPrimitive.contentOrNull ?: return@mapIndexedNotNull null
             ComicPage(index = index, imageUrl = "$baseUrl/$quality/$hash/$file")
         }
-        if (pages.isEmpty()) throw SourceFetchException("MangaDex: пустые страницы")
+        if (pages.isEmpty()) throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         return pages
     }
 

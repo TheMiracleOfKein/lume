@@ -54,7 +54,10 @@ internal class TtsPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
             .setTitle(s.chapterTitle)
             .setArtist(s.titleName)
             .setAlbumTitle(s.titleName)
-            .setArtworkUri(s.coverUrl?.let(Uri::parse))
+            .setArtworkUri(s.coverUrl?.let { raw ->
+                val uri = Uri.parse(raw)
+                if (uri.scheme.isNullOrEmpty() && raw.startsWith('/')) Uri.fromFile(java.io.File(raw)) else uri
+            })
             .build()
         val item = MediaItem.Builder()
             .setMediaId("${s.sourceId}/${s.titleId}/${s.chapterId}")

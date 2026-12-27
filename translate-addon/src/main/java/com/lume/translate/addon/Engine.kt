@@ -30,12 +30,17 @@ internal class Engine(private val store: ModelStore) {
         }
     }
 
-    /** Frees the model if [pair] is loaded (before its files are deleted). */
-    fun release(pair: ModelPair) {
-        thread.execute { if (loadedId == pair.id) unload() }
+    /** Frees the model if [pair] is loaded, then runs [afterRelease] on the engine thread. */
+    fun release(pair: ModelPair, afterRelease: () -> Unit = {}) {
+        thread.execute {
+            if (loadedId == pair.id) unload()
+            afterRelease()
+        }
     }
 
     fun shutdown() {
+        idle?.cancel(false)
+        idle = null
         thread.execute(::unload)
         thread.shutdown()
     }

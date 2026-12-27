@@ -114,7 +114,11 @@ object TranslateAddon {
     /** Downloads a language pack inside the add-on. Cancel by cancelling the collector. */
     fun download(context: Context, pair: ModelPair): Flow<PackDownload> = callbackFlow {
         val s = bound(context)
-        val onDied: (Throwable) -> Unit = { err -> close(err) }
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val onDied: (Throwable) -> Unit = { err ->
+            finished.set(true)
+            close(err)
+        }
         activeDownloads += onDied
         s.download(
             pair.id,
@@ -124,18 +128,20 @@ object TranslateAddon {
                 }
 
                 override fun onDone() {
+                    finished.set(true)
                     trySend(PackDownload.Done)
                     close()
                 }
 
                 override fun onError(message: String?) {
+                    finished.set(true)
                     close(IOException(message ?: "Download failed"))
                 }
             },
         )
         awaitClose {
             activeDownloads -= onDied
-            runCatching { s.cancelDownload(pair.id) }
+            if (!finished.get()) runCatching { s.cancelDownload(pair.id) }
         }
     }
 
@@ -233,6 +239,7 @@ object TranslateAddon {
         connection?.let { conn -> runCatching { context?.unbindService(conn) } }
         connection = null
         service = null
+        failActiveCalls(IOException("The translation add-on disconnected"))
     }
 
     private const val BIND_TIMEOUT_MS = 10_000L

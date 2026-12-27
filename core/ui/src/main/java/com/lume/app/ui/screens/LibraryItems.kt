@@ -245,11 +245,11 @@ private fun CountBadges(item: LibraryItem, settings: LibrarySettings, modifier: 
             val caughtUp = item.unread <= 0
             Text(
                 stringResource(R.string.library_read_of_total, read, it),
-                color = if (caughtUp) Color.White else AppColors.onAccent,
+                color = if (caughtUp) AppColors.badgeOnColor else AppColors.onAccent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .background(if (caughtUp) Color(0xFF3A3F47) else AppColors.accent)
+                    .background(if (caughtUp) AppColors.badgeNeutral else AppColors.accent)
                     .padding(horizontal = 5.dp, vertical = 1.dp)
                     .semantics { contentDescription = description },
             )
@@ -257,11 +257,11 @@ private fun CountBadges(item: LibraryItem, settings: LibrarySettings, modifier: 
         downloaded?.let {
             Text(
                 "$it",
-                color = Color.White,
+                color = AppColors.badgeOnColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .background(Color(0xFF3A3F47))
+                    .background(AppColors.badgeNeutral)
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
@@ -270,14 +270,14 @@ private fun CountBadges(item: LibraryItem, settings: LibrarySettings, modifier: 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .background(Color(0xFF2F5A86))
+                    .background(AppColors.badgeSources)
                     .padding(horizontal = 4.dp, vertical = 1.dp)
                     .semantics(mergeDescendants = true) { contentDescription = description },
             ) {
-                Icon(Icons.Outlined.Layers, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+                Icon(Icons.Outlined.Layers, contentDescription = null, tint = AppColors.badgeOnColor, modifier = Modifier.size(11.dp))
                 Text(
                     "$it",
-                    color = Color.White,
+                    color = AppColors.badgeOnColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 2.dp),

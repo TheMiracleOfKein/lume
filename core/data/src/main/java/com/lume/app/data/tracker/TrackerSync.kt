@@ -241,8 +241,10 @@ class TrackerSync(
                     details += context.getString(R.string.sync_already_up_to_date, tracker.displayName)
                 }
                 else -> {
+                    var threw = false
                     val ok = runCatching { tracker.updateProgress(link.remoteId, target) }
                         .onFailure {
+                            threw = true
                             failed++
                             details += context.getString(
                                 R.string.sync_write_error,
@@ -270,7 +272,7 @@ class TrackerSync(
                         } else {
                             context.getString(R.string.sync_pushed, tracker.displayName, target)
                         }
-                    } else {
+                    } else if (!threw) {
                         failed++
                         details += context.getString(R.string.sync_update_failed, tracker.displayName)
                     }

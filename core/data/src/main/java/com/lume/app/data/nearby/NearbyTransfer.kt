@@ -255,7 +255,7 @@ class NearbyDiscovery(context: Context) {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var listener: NsdManager.DiscoveryListener? = null
-    private val callbacks = mutableListOf<Any>()
+    private val callbacks = mutableMapOf<String, Any>()
     private val _peers = MutableStateFlow<List<NearbyPeer>>(emptyList())
     val peers: StateFlow<List<NearbyPeer>> = _peers.asStateFlow()
 
@@ -284,7 +284,7 @@ class NearbyDiscovery(context: Context) {
         listener = null
         if (Build.VERSION.SDK_INT >= 34) {
             synchronized(callbacks) {
-                callbacks.forEach { cb -> runCatching { nsd?.unregisterServiceInfoCallback(cb as NsdManager.ServiceInfoCallback) } }
+                callbacks.values.forEach { cb -> runCatching { nsd?.unregisterServiceInfoCallback(cb as NsdManager.ServiceInfoCallback) } }
                 callbacks.clear()
             }
         }
@@ -305,21 +305,40 @@ class NearbyDiscovery(context: Context) {
 
     private fun resolve(info: NsdServiceInfo) {
         if (Build.VERSION.SDK_INT >= 34) {
+            val serviceName = info.serviceName
             val cb = object : NsdManager.ServiceInfoCallback {
-                override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = Unit
+                override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                    synchronized(callbacks) {
+                        if (callbacks[serviceName] === this) callbacks.remove(serviceName)
+                    }
+                }
                 override fun onServiceUpdated(updated: NsdServiceInfo) {
                     val host = updated.hostAddresses.firstOrNull { it is Inet4Address } ?: updated.hostAddresses.firstOrNull()
                     found(updated.serviceName, host?.hostAddress, updated.port)
                 }
                 override fun onServiceLost() {
-                    _peers.update { list -> list.filterNot { it.name == info.serviceName } }
+                    _peers.update { list -> list.filterNot { it.name == serviceName } }
                     runCatching { nsd?.unregisterServiceInfoCallback(this) }
-                    synchronized(callbacks) { callbacks.remove(this) }
+                    synchronized(callbacks) {
+                        if (callbacks[serviceName] === this) callbacks.remove(serviceName)
+                    }
                 }
-                override fun onServiceInfoCallbackUnregistered() = Unit
+                override fun onServiceInfoCallbackUnregistered() {
+                    synchronized(callbacks) {
+                        if (callbacks[serviceName] === this) callbacks.remove(serviceName)
+                    }
+                }
             }
-            synchronized(callbacks) { callbacks += cb }
-            runCatching { nsd?.registerServiceInfoCallback(info, executor, cb) }
+            val shouldRegister = synchronized(callbacks) {
+                if (callbacks.containsKey(serviceName)) false else {
+                    callbacks[serviceName] = cb
+                    true
+                }
+            }
+            if (shouldRegister) {
+                runCatching { nsd?.registerServiceInfoCallback(info, executor, cb) }
+                    .onFailure { synchronized(callbacks) { if (callbacks[serviceName] === cb) callbacks.remove(serviceName) } }
+            }
         } else {
             synchronized(pending) {
                 pending.addLast(info)

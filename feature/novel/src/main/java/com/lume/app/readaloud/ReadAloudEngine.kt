@@ -122,8 +122,8 @@ class ReadAloudEngine(
         if (pendingNext) goNext() else play()
     }
 
-    /** Stops for good: saves the spot and frees the engine. */
-    fun stop() {
+    /** Stops for good: saves the spot and frees the engine. When [publishStop] is false, no null state is emitted (used when replacing with another book). */
+    fun stop(publishStop: Boolean = true) {
         if (released) return
         loadJob?.cancel()
         halt()
@@ -132,7 +132,7 @@ class ReadAloudEngine(
         released = true
         speaker?.release()
         speaker = null
-        publish(null)
+        if (publishStop) publish(null)
     }
 
     fun nextParagraph() {
@@ -253,6 +253,7 @@ class ReadAloudEngine(
     }
 
     private fun jumpTo(target: Int) {
+        pendingNext = false
         index = target.coerceIn(0, (script.size - 1).coerceAtLeast(0))
         if (status == ReadAloudStatus.Playing) enqueueFrom(index)
         saveNow()

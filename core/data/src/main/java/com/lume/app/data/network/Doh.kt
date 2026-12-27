@@ -25,8 +25,13 @@ enum class DohProvider(val id: String, val label: String, val url: String, val b
 class SwitchableDns : Dns {
     @Volatile
     private var delegate: Dns = Dns.SYSTEM
+    private val bootstrapClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
+    @Volatile
+    private var currentProvider: DohProvider? = null
 
     fun use(provider: DohProvider?) {
+        if (provider == currentProvider) return
+        currentProvider = provider
         delegate = provider?.let(::build) ?: Dns.SYSTEM
     }
 
@@ -34,7 +39,6 @@ class SwitchableDns : Dns {
 
     private fun build(provider: DohProvider): Dns {
         // The DoH client itself resolves with the system DNS (its host is pinned by bootstrap IPs).
-        val bootstrapClient = OkHttpClient.Builder().build()
         return DnsOverHttps.Builder()
             .client(bootstrapClient)
             .url(provider.url.toHttpUrl())

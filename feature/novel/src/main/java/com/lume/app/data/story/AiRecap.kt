@@ -158,6 +158,8 @@ class AiRecap(app: AppContainer, private val sourceId: String, private val title
             } catch (e: Exception) {
                 if (part.size == 1) {
                     if (inputs.size == 1 || out.isEmpty()) throw e
+                    done++
+                    onProgress?.invoke(done, total)
                 } else {
                     // Retry each chapter individually so one oversized/bad response doesn't drop the whole batch.
                     for (single in part) {
@@ -244,11 +246,23 @@ class AiRecap(app: AppContainer, private val sourceId: String, private val title
         if (chapterInputs.isEmpty()) return null
 
         val codex = dao.codexOnce(sourceId, titleId)
+            .filter { entryVisible(it.entry, order, at) }
+            .map { e ->
+                if (summaryVisible(e.entry, order, at)) e
+                else e.copy(entry = e.entry.copy(summary = null))
+            }
         val allFacts = dao.titleFacts(sourceId, titleId)
         val ranked = rankEntities(codex, allFacts, currentOrder = at)
         val mainEntities = topMainEntities(ranked, kinds = setOf("character", "group", "item"), limit = 8)
 
-        val file = recapFile(current.id, window, lang, client.config.cacheId, chapterInputs.map { it.first to it.second.plainDigest })
+        val file = recapFile(
+            current.id,
+            window,
+            lang,
+            client.config.cacheId,
+            chapterInputs.map { it.first to it.second.plainDigest },
+            mainEntities.map { it.entry.entry.name to it.entry.entry.summary.orEmpty() },
+        )
         if (!forceRefresh) {
             withContext(Dispatchers.IO) { runCatching { file.readText() }.getOrNull() }
                 ?.let { RecapResult.decode(it) }
@@ -274,10 +288,18 @@ class AiRecap(app: AppContainer, private val sourceId: String, private val title
         return parsed
     }
 
-    private fun recapFile(chapterId: String, window: Int, lang: String, model: String, digests: List<Pair<String, String>>): File {
+    private fun recapFile(
+        chapterId: String,
+        window: Int,
+        lang: String,
+        model: String,
+        digests: List<Pair<String, String>>,
+        entities: List<Pair<String, String>> = emptyList(),
+    ): File {
         val md = MessageDigest.getInstance("SHA-256")
-        listOf("v2", sourceId, titleId, chapterId, window.toString(), lang, model).forEach { md.update((it + "\u0000").toByteArray()) }
+        listOf("v3", sourceId, titleId, chapterId, window.toString(), lang, model).forEach { md.update((it + "\u0000").toByteArray()) }
         digests.forEach { (c, d) -> md.update((c + "\u0001" + d + "\u0000").toByteArray()) }
+        entities.forEach { (n, s) -> md.update((n + "\u0002" + s + "\u0000").toByteArray()) }
         return File(cacheDir, md.digest().joinToString("") { "%02x".format(it) } + ".json")
     }
 

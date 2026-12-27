@@ -208,7 +208,7 @@ fun UpdatesScreen(nav: NavHostController) {
                                 modifier = animatedItem().padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
                             )
                         }
-                        items(rows, key = { "${it.sourceId}\u0000${it.titleId}\u0000${it.chapterId}" }) { row ->
+                        items(rows, key = { "${it.sourceId}\u0000${it.titleId}\u0000${it.chapterId}" }, contentType = { "update" }) { row ->
                             val key = "${row.sourceId}\u0000${row.titleId}\u0000${row.chapterId}"
                             UpdateRowItem(
                                 row = row,

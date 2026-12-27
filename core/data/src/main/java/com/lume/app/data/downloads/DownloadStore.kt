@@ -469,6 +469,11 @@ class DownloadStore(
                 // Unfinished downloads (the app was killed) are dropped, never registered.
                 titleFolder.listFiles()?.filter { it.isDirectory && it.name.endsWith(PART_SUFFIX) }
                     ?.forEach { it.deleteRecursively() }
+                // Restore orphaned backups left if the process died mid-swap.
+                titleFolder.listFiles()?.filter { it.isDirectory && it.name.endsWith(BAK_SUFFIX) }?.forEach { bak ->
+                    val target = File(titleFolder, bak.name.removeSuffix(BAK_SUFFIX))
+                    if (!target.exists()) bak.renameTo(target) else bak.deleteRecursively()
+                }
                 titleFolder.listFiles()?.filter { it.isDirectory }?.forEach { chapterFolder ->
                     val chapterMeta = readChapterMeta(chapterFolder)
                     val chapterId = chapterMeta?.chapterId ?: chapterFolder.name
@@ -862,10 +867,22 @@ class DownloadStore(
             }.also { dir.deleteRecursively() }
         } else {
             val finalDir = chapterDirPath(sourceId, titleId, chapter.id)
-            finalDir.deleteRecursively()
-            if (!dir.renameTo(finalDir)) {
-                dir.copyRecursively(finalDir, overwrite = true)
-                dir.deleteRecursively()
+            val backupDir = File(finalDir.parentFile, finalDir.name + BAK_SUFFIX)
+            backupDir.deleteRecursively()
+            val hadExisting = finalDir.exists()
+            val backedUp = hadExisting && finalDir.renameTo(backupDir)
+            if (dir.renameTo(finalDir)) {
+                if (backedUp) backupDir.deleteRecursively()
+            } else {
+                try {
+                    if (hadExisting && !backedUp) finalDir.deleteRecursively()
+                    dir.copyRecursively(finalDir, overwrite = true)
+                    dir.deleteRecursively()
+                    if (backedUp) backupDir.deleteRecursively()
+                } catch (e: Throwable) {
+                    if (backedUp && !finalDir.exists()) backupDir.renameTo(finalDir)
+                    throw e
+                }
             }
             names.map { File(finalDir, it).absolutePath }
         }
@@ -1088,6 +1105,7 @@ class DownloadStore(
     internal companion object {
         private const val CBZ_NAME = "chapter.cbz"
         private const val PART_SUFFIX = ".lume-part"
+        private const val BAK_SUFFIX = ".lume-bak"
         const val STAGING_DIR = "downloads_staging"
         private const val UNPACKED_MARKER = ".complete"
     }

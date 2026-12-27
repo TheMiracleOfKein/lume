@@ -58,6 +58,7 @@ import com.lume.app.data.source.LibWebSession
 import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.LumeTheme
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Opens the Lib site in a WebView so the user can log in.
@@ -65,6 +66,7 @@ import kotlinx.coroutines.launch
  */
 class SourceLoginActivity : ComponentActivity() {
     private val container get() = (application as ContainerOwner).container
+    private val saving = AtomicBoolean(false)
 
     /** The user has touched the page after it first loaded (typed, tapped a button). */
     private var userTouched = false
@@ -180,6 +182,7 @@ class SourceLoginActivity : ComponentActivity() {
                                     }
                                     return@launch
                                 }
+                                if (!saving.compareAndSet(false, true)) return@launch
                                 val saved = container.libAuth.saveRaw(sourceId, raw)
                                 if (saved != null) {
                                     status = getString(R.string.source_login_ok)
@@ -192,6 +195,8 @@ class SourceLoginActivity : ComponentActivity() {
                                     CookieManager.getInstance().flush()
                                     container.http.syncWebViewCookies(loginUrl)
                                     finish()
+                                } else {
+                                    saving.set(false)
                                 }
                             }
                         },

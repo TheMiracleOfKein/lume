@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -55,6 +58,7 @@ import com.lume.app.ui.components.CoverCard
 import com.lume.app.ui.components.CoverImage
 import com.lume.app.ui.components.ErrorRetryBox
 import com.lume.app.ui.components.LoadState
+import com.lume.app.ui.components.LumeEmptyState
 import com.lume.app.ui.components.LumeRefreshIndicator
 import com.lume.app.ui.components.LoadingBox
 import com.lume.app.ui.components.QuickSearchBar
@@ -81,16 +85,18 @@ fun HomeScreen(nav: NavHostController) {
     // The card a long press asked to remove, as "sourceId:titleId" (survives rotation).
     var removeKey by rememberSaveable { mutableStateOf<String?>(null) }
     val online by container.network.online.collectAsState()
+    val activeMode by container.prefs.activeMode.collectAsState()
     val downloads by container.dao.observeDownloads().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    val offlineTitles = remember(downloads) {
+    val offlineTitles = remember(downloads, activeMode) {
         downloads
+            .filter { (container.titles.kindOf(it.sourceId) ?: com.lume.app.domain.MediaKind.Comics) == activeMode }
             .groupBy { it.sourceId to it.titleId }
             .map { (key, items) ->
                 val first = items.first()
-                Triple(key.first, key.second, first)
+                OfflineTitle(key.first, key.second, first.titleName, first.coverUrl, items.size)
             }
-            .sortedBy { it.third.titleName.lowercase() }
+            .sortedBy { it.titleName.lowercase() }
     }
 
     Column(
@@ -124,17 +130,24 @@ fun HomeScreen(nav: NavHostController) {
                     )
                     if (offlineTitles.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(stringResource(R.string.home_no_downloaded), color = AppColors.textSecondary, fontSize = 15.sp)
+                            LumeEmptyState(
+                                icon = Icons.Outlined.DownloadForOffline,
+                                title = stringResource(R.string.home_no_downloaded),
+                            )
                         }
                     } else {
                         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = LocalShellBottomPadding.current)) {
-                            items(offlineTitles, key = { "${it.first}:${it.second}" }) { (sid, tid, item) ->
+                            items(
+                                offlineTitles,
+                                key = { "${it.sourceId}:${it.titleId}" },
+                                contentType = { "offline-title" },
+                            ) { item ->
                                 TitleListRow(
                                     modifier = animatedItem(),
                                     title = item.titleName,
                                     coverUrl = item.coverUrl,
-                                    subtitle = stringResource(R.string.chapters_count_short, downloads.count { it.sourceId == sid && it.titleId == tid }),
-                                    onClick = { nav.navigate(Routes.title(sid, tid)) },
+                                    subtitle = stringResource(R.string.chapters_count_short, item.chapterCount),
+                                    onClick = { nav.navigate(Routes.title(item.sourceId, item.titleId)) },
                                 )
                             }
                         }
@@ -198,6 +211,14 @@ fun HomeScreen(nav: NavHostController) {
     }
 }
 
+private data class OfflineTitle(
+    val sourceId: String,
+    val titleId: String,
+    val titleName: String,
+    val coverUrl: String?,
+    val chapterCount: Int,
+)
+
 /** The cover opens the title page; the rest of the card goes on reading. A long press anywhere removes it. */
 @Composable
 private fun ContinueCard(item: ProgressEntity, onLongClick: () -> Unit, onOpenTitle: () -> Unit, onClick: () -> Unit) {
@@ -224,6 +245,7 @@ private fun ContinueCard(item: ProgressEntity, onLongClick: () -> Unit, onOpenTi
         Column(
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .combinedClickable(
                     role = Role.Button,
                     onLongClickLabel = removeLabel,
@@ -284,7 +306,7 @@ internal fun HomeFeedList(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    items(spotlight, key = { it.id }) { item ->
+                                    items(spotlight, key = { it.id }, contentType = { "spotlight" }) { item ->
                                         CoverCard(
                                             title = item.title,
                                             coverUrl = item.coverUrl,
@@ -321,7 +343,7 @@ internal fun HomeFeedList(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    items(history, key = { "${it.sourceId}:${it.titleId}" }) { item ->
+                                    items(history, key = { "${it.sourceId}:${it.titleId}" }, contentType = { "continue" }) { item ->
                                         ContinueCard(
                                             item,
                                             onLongClick = { onRemoveContinue(item) },
@@ -334,17 +356,19 @@ internal fun HomeFeedList(
                             }
                         }
 
-                        item(key = "now-reading-header") {
-                            SectionHeader(
-                                title = stringResource(R.string.home_now_reading),
-                                onTap = { onOpenCatalog() },
-                            )
-                            Text(
-                                text = stringResource(R.string.home_new_releases),
-                                color = AppColors.textSecondary,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
+                        if (feed == null || feed.latest.isNotEmpty() || error != null) {
+                            item(key = "now-reading-header", contentType = "header") {
+                                SectionHeader(
+                                    title = stringResource(R.string.home_now_reading),
+                                    onTap = { onOpenCatalog() },
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_new_releases),
+                                    color = AppColors.textSecondary,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
                         }
 
                         if (error != null) {
@@ -381,7 +405,7 @@ internal fun HomeFeedList(
                             }
                         }
 
-                        items(feed?.latest.orEmpty(), key = { it.id }) { item ->
+                        items(feed?.latest.orEmpty(), key = { it.id }, contentType = { "latest" }) { item ->
                             TitleListRow(
                                 modifier = animatedItem(),
                                 title = item.title,

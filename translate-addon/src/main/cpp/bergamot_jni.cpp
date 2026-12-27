@@ -34,6 +34,7 @@ std::string bytes(JNIEnv *env, jbyteArray array) {
 
 jbyteArray toBytes(JNIEnv *env, const std::string &s) {
   jbyteArray out = env->NewByteArray(static_cast<jsize>(s.size()));
+  if (!out) return nullptr;
   env->SetByteArrayRegion(out, 0, static_cast<jsize>(s.size()), reinterpret_cast<const jbyte *>(s.data()));
   return out;
 }
@@ -68,11 +69,19 @@ extern "C" JNIEXPORT void JNICALL Java_com_lume_translate_addon_BergamotNative_f
 extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lume_translate_addon_BergamotNative_translate(
     JNIEnv *env, jobject, jlong ptr, jobjectArray texts, jboolean html) {
   auto *handle = reinterpret_cast<Handle *>(ptr);
+  if (!handle || !handle->model) {
+    throwJava(env, "Translation model is not loaded");
+    return nullptr;
+  }
   jsize count = env->GetArrayLength(texts);
   std::vector<std::string> source;
   source.reserve(static_cast<size_t>(count));
   for (jsize i = 0; i < count; ++i) {
     auto item = static_cast<jbyteArray>(env->GetObjectArrayElement(texts, i));
+    if (!item) {
+      source.emplace_back();
+      continue;
+    }
     source.push_back(bytes(env, item));
     env->DeleteLocalRef(item);
   }
@@ -82,9 +91,18 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lume_translate_addon_Bergamot
   std::vector<ResponseOptions> perText(source.size(), options);
   try {
     std::vector<Response> responses = service().translateMultiple(handle->model, std::move(source), perText);
-    jobjectArray out = env->NewObjectArray(count, env->FindClass("[B"), nullptr);
+    if (responses.size() != static_cast<size_t>(count)) {
+      throwJava(env, "Translation engine returned an unexpected number of responses");
+      return nullptr;
+    }
+    jclass byteArrayClass = env->FindClass("[B");
+    if (!byteArrayClass) return nullptr;
+    jobjectArray out = env->NewObjectArray(count, byteArrayClass, nullptr);
+    env->DeleteLocalRef(byteArrayClass);
+    if (!out) return nullptr;
     for (jsize i = 0; i < count; ++i) {
       jbyteArray b = toBytes(env, responses[static_cast<size_t>(i)].getTranslatedText());
+      if (!b) return nullptr;
       env->SetObjectArrayElement(out, i, b);
       env->DeleteLocalRef(b);
     }
