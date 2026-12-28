@@ -64,6 +64,10 @@ internal fun TrackersDialog(
     // Novels are searched and linked on the trackers' novel lists; trackers without one stay out.
     val kind = remember(sourceId) { container.titles.kindOf(sourceId) ?: com.lume.app.domain.MediaKind.Comics }
     val trackers = remember(kind) { container.trackers.forKind(kind) }
+    if (trackers.isEmpty()) {
+        onDismiss()
+        return
+    }
     var selectedTrackerId by rememberSaveable { mutableStateOf(trackers.first().id) }
     val selectedTracker = trackers.firstOrNull { it.id == selectedTrackerId } ?: trackers.first()
     var query by rememberSaveable { mutableStateOf(titleName) }
@@ -111,7 +115,9 @@ internal fun TrackersDialog(
             return@LaunchedEffect
         }
         remotePreview = resources.getString(R.string.tracker_preview_loading, linked.remoteId)
-        val remote = runCatching { selectedTracker.fetchProgress(linked.remoteId) }.getOrNull()
+        val remote = runCatching { selectedTracker.fetchProgress(linked.remoteId) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
         remotePreview = if (remote == null) {
             resources.getString(R.string.tracker_preview_unavailable, linked.remoteId)
         } else {
@@ -208,6 +214,7 @@ internal fun TrackersDialog(
                             syncing = true
                             isError = false
                             message = resources.getString(R.string.tracker_syncing)
+                            val targetTracker = selectedTracker
                             val result = runCatching {
                                 container.trackerSync.syncTitle(
                                     sourceId = sourceId,
@@ -217,7 +224,7 @@ internal fun TrackersDialog(
                                     coverUrl = coverUrl,
                                     typeLabel = typeLabel,
                                 )
-                            }
+                            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                             isError = result.isFailure
                             message = result.fold(
                                 onSuccess = { it.displayText() },
@@ -226,14 +233,16 @@ internal fun TrackersDialog(
                                 },
                             )
                             runCatching { onSynced() }
+                                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                             syncing = false
                             val link = container.dao.getTrackerLinks(sourceId, titleId)
-                                .firstOrNull { it.tracker == selectedTracker.id }
-                            if (link != null && selectedTracker.isLoggedIn()) {
+                                .firstOrNull { it.tracker == targetTracker.id }
+                            if (link != null && targetTracker.isLoggedIn()) {
                                 val remote = runCatching {
-                                    selectedTracker.fetchProgress(link.remoteId)
-                                }.getOrNull()
-                                if (remote != null) {
+                                    targetTracker.fetchProgress(link.remoteId)
+                                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                                    .getOrNull()
+                                if (remote != null && selectedTrackerId == targetTracker.id) {
                                     val ch = remote.chaptersRead.toString()
                                     remotePreview = remote.status?.let {
                                         resources.getString(
@@ -284,6 +293,7 @@ internal fun TrackersDialog(
                             isError = false
                             results = runCatching { selectedTracker.search(query, kind) }
                                 .onFailure {
+                                    if (it is kotlinx.coroutines.CancellationException) throw it
                                     isError = true
                                     message = it.message
                                 }

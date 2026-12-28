@@ -109,11 +109,18 @@ class SearchViewModel(private val app: AppContainer) : ViewModel() {
 
     private var job: Job? = null
 
+    private var searchGen = 0
+    private var currentQuery = ""
+    private val retryJobs = mutableListOf<Job>()
+
     fun search() {
         val q = query.trim()
         // Filters alone are a search too ("all completed titles"), in the current source.
         if (q.isEmpty() && !(mode == Mode.Current && filtersActive)) return
+        searchGen++
         job?.cancel()
+        retryJobs.forEach { it.cancel() }
+        retryJobs.clear()
         searched = true
         if (q.isNotEmpty()) remember(q)
         job = when (mode) {
@@ -126,12 +133,18 @@ class SearchViewModel(private val app: AppContainer) : ViewModel() {
     fun retrySource(sourceId: String) {
         val q = query.trim().ifEmpty { return }
         val source = app.sources.sourceById(sourceId) ?: return
-        viewModelScope.launch {
+        val gen = searchGen
+        val retry = viewModelScope.launch {
             update(sourceId, SourceState.Loading)
             globalPending++
-            update(sourceId, runSource(source, q))
-            globalPending--
+            try {
+                val result = runSource(source, q)
+                if (gen == searchGen) update(sourceId, result)
+            } finally {
+                if (gen == searchGen) globalPending = (globalPending - 1).coerceAtLeast(0)
+            }
         }
+        retryJobs += retry
     }
 
     /** After a Cloudflare check is solved, re-run only the sources that were blocked by one. */
@@ -154,6 +167,7 @@ class SearchViewModel(private val app: AppContainer) : ViewModel() {
             return
         }
         currentSourceId = source.manifest.id
+        currentQuery = q
         // Don't hold the search for the site's genre lists; the panel loads them.
         ensureFilters(source, load = false)
         currentFilters = filters
@@ -165,7 +179,7 @@ class SearchViewModel(private val app: AppContainer) : ViewModel() {
         val done = currentState as? SourceState.Done ?: return
         if (!currentHasNext || loadingMore || mode != Mode.Current) return
         val source = app.sources.sourceById(currentSourceId) ?: return
-        val q = query.trim()
+        val q = currentQuery
         loadingMore = true
         job = viewModelScope.launch {
             try {
@@ -238,10 +252,6 @@ class SearchViewModel(private val app: AppContainer) : ViewModel() {
         filters = next
         mode = Mode.Current
         search()
-    }
-
-    fun resetFilters() {
-        filters = defaultFilters
     }
 
     private fun remember(q: String) {

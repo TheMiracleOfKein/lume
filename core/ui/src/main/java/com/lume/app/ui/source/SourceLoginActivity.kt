@@ -176,8 +176,10 @@ class SourceLoginActivity : ComponentActivity() {
                                         )
                                         val baseUrls = container.sources.sources.value.map { it.manifest.baseUrl }
                                         LibWebSession.wipeAll(baseUrls) {
-                                            view.clearCache(false)
-                                            view.loadUrl(loginUrl)
+                                            if (web === view && !isFinishing && !isDestroyed) {
+                                                view.clearCache(false)
+                                                view.loadUrl(loginUrl)
+                                            }
                                         }
                                     }
                                     return@launch
@@ -193,7 +195,7 @@ class SourceLoginActivity : ComponentActivity() {
                                     ).show()
                                     // Sync cookies for CDN images / ddos-guard.
                                     CookieManager.getInstance().flush()
-                                    container.http.syncWebViewCookies(loginUrl)
+                                    container.http.syncWebViewCookies()
                                     finish()
                                 } else {
                                     saving.set(false)
@@ -222,6 +224,9 @@ class SourceLoginActivity : ComponentActivity() {
             modifier = modifier,
             onRelease = {
                 onCreated(null)
+                it.stopLoading()
+                it.webViewClient = android.webkit.WebViewClient()
+                it.webChromeClient = null
                 it.destroy()
             },
             factory = { ctx ->

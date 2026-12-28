@@ -223,7 +223,7 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
                     lookups = lookups.filterNot { it.sourceId == lookup.sourceId } + lookup
                 }
             } finally {
-                finding = false
+                if (coroutineContext[Job] === findJob) finding = false
             }
         }
     }
@@ -340,7 +340,7 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
             } catch (e: Exception) {
                 null
             } finally {
-                similarLookup = null
+                if (coroutineContext[Job] === similarJob) similarLookup = null
             }
             when (val pick = results?.let { pickSearchResult(item.title, it) }) {
                 is SearchPick.Open -> similarRoute = Routes.title(sourceId, pick.titleId)
@@ -676,7 +676,7 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
                     bridgeSearchRows = rows
                 }
             } finally {
-                bridgeSearching = false
+                if (coroutineContext[Job] === bridgeSearchJob) bridgeSearching = false
             }
         }
     }

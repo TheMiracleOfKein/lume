@@ -163,7 +163,7 @@ fun LumeRoot(contentScreens: List<ContentScreens> = emptyList()) {
                     // Reload the catalogue only after the overlay (and its WebView) left composition.
                     scope.launch {
                         withFrameNanos { }
-                        http.syncWebViewCookies(uri.toString())
+                        http.syncWebViewCookies()
                     }
                 },
             )

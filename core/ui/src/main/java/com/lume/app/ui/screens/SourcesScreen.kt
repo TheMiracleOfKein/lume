@@ -434,15 +434,7 @@ private fun ServerTextField(
             autoCorrectEnabled = false,
             capitalization = KeyboardCapitalization.None,
         ),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = AppColors.search,
-            unfocusedContainerColor = AppColors.search,
-            focusedTextColor = AppColors.textPrimary,
-            unfocusedTextColor = AppColors.textPrimary,
-            cursorColor = AppColors.accent,
-            focusedIndicatorColor = AppColors.accentText,
-            unfocusedIndicatorColor = AppColors.divider,
-        ),
+        colors = com.lume.app.ui.components.filterFieldColors(),
     )
 }
 

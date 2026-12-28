@@ -41,21 +41,26 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
     private fun currentDownloadPath(): String =
         if (isContentUri(prefs.downloadsRoot.value)) "" else app.downloads.downloadsDir().absolutePath
 
+    private var downloadsFolderJob: kotlinx.coroutines.Job? = null
+
     /** Reads the picked folder's name and permission again (a content query, so off the main thread). */
     fun refreshDownloadsFolder() {
+        downloadsFolderJob?.cancel()
         val root = prefs.downloadsRoot.value
         if (!isContentUri(root)) {
             downloadsFolderName = null
             downloadsFolderLost = false
             return
         }
-        viewModelScope.launch {
+        downloadsFolderJob = viewModelScope.launch {
             val tree = root.toUri()
             val (name, lost) = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 (app.safStorage.displayName(tree) ?: folderName(root)) to !app.safStorage.hasAccess(tree)
             }
-            downloadsFolderName = name
-            downloadsFolderLost = lost
+            if (prefs.downloadsRoot.value == root) {
+                downloadsFolderName = name
+                downloadsFolderLost = lost
+            }
         }
     }
 
@@ -147,118 +152,98 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
     var storageBusy by mutableStateOf(false)
         private set
 
+    private fun runStorageAction(block: suspend () -> String?) {
+        if (storageBusy) return
+        viewModelScope.launch {
+            storageBusy = true
+            try {
+                val message = block()
+                storageReport = runCatching { app.storage.analyze() }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .getOrNull() ?: storageReport
+                if (message != null) statusMessage = message
+            } finally {
+                storageBusy = false
+            }
+        }
+    }
+
     fun refreshStorage() {
         if (storageBusy) return
         viewModelScope.launch {
             storageBusy = true
-            runCatching { app.storage.analyze() }
-                .onSuccess { storageReport = it }
-            storageBusy = false
+            try {
+                runCatching { app.storage.analyze() }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .onSuccess { storageReport = it }
+            } finally {
+                storageBusy = false
+            }
         }
     }
 
     /** Cover and page images, unpacked archives, external cache and WebView cache. */
-    fun clearCache() {
-        viewModelScope.launch {
-            storageBusy = true
-            val freed = app.storage.clearAllCache()
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = string(R.string.cache_cleared, android.text.format.Formatter.formatShortFileSize(app.app, freed))
+    fun clearCache() = runStorageAction {
+        val freed = app.storage.clearAllCache()
+        string(R.string.cache_cleared, android.text.format.Formatter.formatShortFileSize(app.app, freed))
+    }
+
+    fun clearStorageBucket(id: com.lume.app.data.storage.StorageBucketId) = runStorageAction {
+        val freed = app.storage.clearBucket(id)
+        if (freed > 0L) {
+            string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
+        } else {
+            string(R.string.storage_nothing_to_free)
         }
     }
 
-    fun clearStorageBucket(id: com.lume.app.data.storage.StorageBucketId) {
-        viewModelScope.launch {
-            storageBusy = true
-            val freed = app.storage.clearBucket(id)
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = if (freed > 0L) {
-                string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
-            } else {
-                string(R.string.storage_nothing_to_free)
-            }
+    fun clearDownloadStaging() = runStorageAction {
+        val freed = app.storage.clearDownloadStaging()
+        if (freed > 0L) {
+            string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
+        } else {
+            string(R.string.storage_nothing_to_free)
         }
     }
 
-    fun clearDownloadStaging() {
-        viewModelScope.launch {
-            storageBusy = true
-            val freed = app.storage.clearDownloadStaging()
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = if (freed > 0L) {
-                string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
-            } else {
-                string(R.string.storage_nothing_to_free)
-            }
+    fun keepOnlyLatestBackup() = runStorageAction {
+        val freed = app.storage.keepOnlyLatestBackup()
+        if (freed > 0L) {
+            string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
+        } else {
+            string(R.string.storage_nothing_to_free)
         }
     }
 
-    fun keepOnlyLatestBackup() {
-        viewModelScope.launch {
-            storageBusy = true
-            val freed = app.storage.keepOnlyLatestBackup()
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = if (freed > 0L) {
-                string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
-            } else {
-                string(R.string.storage_nothing_to_free)
-            }
-        }
+    fun pruneStaleOfflineCache() = runStorageAction {
+        val (removed, freed) = app.storage.pruneStaleOfflineTitleCache()
+        string(
+            R.string.storage_pruned_offline,
+            removed,
+            android.text.format.Formatter.formatShortFileSize(app.app, freed),
+        )
     }
 
-    fun pruneStaleOfflineCache() {
-        viewModelScope.launch {
-            storageBusy = true
-            val (removed, freed) = app.storage.pruneStaleOfflineTitleCache()
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = string(
-                R.string.storage_pruned_offline,
-                removed,
-                android.text.format.Formatter.formatShortFileSize(app.app, freed),
-            )
-        }
+    fun clearAllOfflineCache() = runStorageAction {
+        val (removed, freed) = app.storage.clearAllOfflineTitleCache()
+        string(
+            R.string.storage_pruned_offline,
+            removed,
+            android.text.format.Formatter.formatShortFileSize(app.app, freed),
+        )
     }
 
-    fun clearAllOfflineCache() {
-        viewModelScope.launch {
-            storageBusy = true
-            val (removed, freed) = app.storage.clearAllOfflineTitleCache()
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = string(
-                R.string.storage_pruned_offline,
-                removed,
-                android.text.format.Formatter.formatShortFileSize(app.app, freed),
-            )
-        }
+    fun clearNovelTextIndexFromStorage() = runStorageAction {
+        val freed = app.storage.clearNovelTextIndex()
+        string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
     }
 
-    fun clearNovelTextIndexFromStorage() {
-        viewModelScope.launch {
-            storageBusy = true
-            val freed = app.storage.clearNovelTextIndex()
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = string(R.string.storage_freed, android.text.format.Formatter.formatShortFileSize(app.app, freed))
-        }
-    }
-
-    fun compactDatabase() {
-        viewModelScope.launch {
-            storageBusy = true
-            val freed = app.storage.compactDatabase()
-            storageReport = runCatching { app.storage.analyze() }.getOrNull() ?: storageReport
-            storageBusy = false
-            statusMessage = if (freed > 0L) {
-                string(R.string.storage_compacted, android.text.format.Formatter.formatShortFileSize(app.app, freed))
-            } else {
-                string(R.string.storage_nothing_to_free)
-            }
+    fun compactDatabase() = runStorageAction {
+        val freed = app.storage.compactDatabase()
+        if (freed > 0L) {
+            string(R.string.storage_compacted, android.text.format.Formatter.formatShortFileSize(app.app, freed))
+        } else {
+            string(R.string.storage_nothing_to_free)
         }
     }
 

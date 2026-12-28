@@ -70,7 +70,9 @@ fun UpdatePrompt() {
     val state by updater.state.collectAsState()
     // Hiding the dialog while the APK downloads; it comes back once the file is ready.
     var hiddenWhileDownloading by remember { mutableStateOf(false) }
-    if (state !is UpdateState.Downloading) hiddenWhileDownloading = false
+    androidx.compose.runtime.LaunchedEffect(state) {
+        if (state !is UpdateState.Downloading) hiddenWhileDownloading = false
+    }
 
     when (val s = state) {
         is UpdateState.Available -> {

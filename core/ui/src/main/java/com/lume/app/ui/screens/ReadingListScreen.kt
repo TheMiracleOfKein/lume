@@ -112,7 +112,9 @@ class ReadingListViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val picked = chosen.sorted().map { all[it] }
             val category = categoryId?.takeIf { id -> categories.value.any { it.id == id } }
-            val added = runCatching { app.readingLists.add(picked, category) }.getOrDefault(0)
+            val added = runCatching { app.readingLists.add(picked, category) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(0)
             adding = false
             app.readingLists.close()
             onDone(added)

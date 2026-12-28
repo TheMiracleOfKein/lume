@@ -308,13 +308,18 @@ class LibraryViewModel(private val app: AppContainer) : ViewModel() {
 
     fun shareList(name: String, items: List<LibraryItem>, onFile: (java.io.File) -> Unit) {
         viewModelScope.launch {
-            runCatching { app.readingLists.writeShareFile(app.readingLists.build(name, items)) }.onSuccess(onFile)
+            runCatching { app.readingLists.writeShareFile(app.readingLists.build(name, items)) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .onSuccess(onFile)
         }
     }
 
     fun saveList(uri: android.net.Uri, name: String, items: List<LibraryItem>, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            onDone(runCatching { app.readingLists.writeTo(uri, app.readingLists.build(name, items)) }.isSuccess)
+            val ok = runCatching { app.readingLists.writeTo(uri, app.readingLists.build(name, items)) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .isSuccess
+            onDone(ok)
         }
     }
 }
