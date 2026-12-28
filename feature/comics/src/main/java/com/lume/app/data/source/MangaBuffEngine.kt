@@ -226,7 +226,7 @@ class MangaBuffEngine(
                     form = mapOf("manga_id" to mangaId),
                     checkCloudflare = false,
                 ).body
-            }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
         return parseChapters(slug, page.body, ajaxBody)
     }

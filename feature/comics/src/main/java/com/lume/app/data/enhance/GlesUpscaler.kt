@@ -50,8 +50,8 @@ class GlesUpscaler private constructor(
     private var halveProgram = 0
 
     init {
-        setUpEgl()
         try {
+            setUpEgl()
             setUpGl(if (highPrecision) "highp" else "mediump")
         } catch (e: Throwable) {
             close()
@@ -186,17 +186,17 @@ class GlesUpscaler private constructor(
     }
 
     override fun close() {
-        if (!::display.isInitialized) return
-        if (::context.isInitialized && ::surface.isInitialized) {
+        if (!::display.isInitialized || display == EGL14.EGL_NO_DISPLAY) return
+        if (::context.isInitialized && context != EGL14.EGL_NO_CONTEXT && ::surface.isInitialized && surface != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(display, surface, surface, context)
             programs.forEach { GLES30.glDeleteProgram(it) }
             if (buffers.isNotEmpty()) GLES30.glDeleteBuffers(buffers.size, buffers.toIntArray(), 0)
             GLES30.glDeleteTextures(5, intArrayOf(inTex, featA, featB, bigTex, outTex), 0)
             if (fbo != 0) GLES30.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
-            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         }
-        if (::surface.isInitialized) EGL14.eglDestroySurface(display, surface)
-        if (::context.isInitialized) EGL14.eglDestroyContext(display, context)
+        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        if (::surface.isInitialized && surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
+        if (::context.isInitialized && context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
         EGL14.eglTerminate(display)
     }
 

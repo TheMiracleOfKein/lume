@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -28,7 +29,7 @@ object PdfRendererPool {
 
     private class Entry(val descriptor: ParcelFileDescriptor, val renderer: PdfRenderer) {
         val mutex = Mutex()
-        var lastUse = 0L
+        @Volatile var lastUse = System.currentTimeMillis()
         var closed = false
     }
 
@@ -48,7 +49,7 @@ object PdfRendererPool {
         }
     }
 
-    private suspend fun <T> withRenderer(path: String, block: (PdfRenderer) -> T): T {
+    private suspend fun <T> withRenderer(path: String, block: (PdfRenderer) -> T): T = withContext(Dispatchers.IO) {
         while (true) {
             val entry = entryFor(path)
             val result = entry.mutex.withLock {
@@ -61,9 +62,10 @@ object PdfRendererPool {
             }
             if (result != null) {
                 scheduleCleanup()
-                return result.value
+                return@withContext result.value
             }
         }
+        error("unreachable")
     }
 
     private class Holder<T>(val value: T)

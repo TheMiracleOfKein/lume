@@ -109,7 +109,9 @@ object PageEnhancer {
 
     /** True when the ×2 version of a page [width]×[height] still fits in memory. */
     internal fun fitsInMemory(width: Int, height: Int): Boolean =
-        width > 0 && height > 0 && 4L * width * height <= MAX_OUTPUT_PIXELS
+        width in 1..MAX_INPUT_DIM && height in 1..MAX_INPUT_DIM && 4L * width * height <= MAX_OUTPUT_PIXELS
+
+    private const val MAX_INPUT_DIM = 32_768
 
     /** The enhanced copy of [imageUrl] if it is already on disk. */
     fun cachedPath(context: Context, imageUrl: String): String? =
@@ -202,7 +204,9 @@ object PageEnhancer {
         val imageUrl = request.imageUrl
         cachedPath(context, imageUrl)?.let { return it }
         _progress.value = Progress(imageUrl, 0f, waiting())
-        val bytes = runCatching { readerPageBytes(context, imageUrl).first }.getOrNull() ?: return null
+        val bytes = runCatching { readerPageBytes(context, imageUrl).first }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull() ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (!fitsInMemory(bounds.outWidth, bounds.outHeight)) {
@@ -238,6 +242,10 @@ object PageEnhancer {
                 }
                 !shouldStop(request)
             }
+        } catch (e: OutOfMemoryError) {
+            Log.w(TAG, "OOM upscaling ${srcW}x${srcH}; skipping page", e)
+            skipped += imageUrl
+            null
         } catch (e: Throwable) {
             Log.w(TAG, "GPU upscaling failed; turned off until restart", e)
             unavailable = true

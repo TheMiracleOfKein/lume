@@ -294,7 +294,9 @@ class InkStoryEngine(
     override fun titleIdFromUrl(url: String): String? {
         val parts = com.lume.app.domain.SourceLinks.segments(url, manifest.baseUrl) ?: return null
         val i = parts.indexOf("content")
-        return parts.getOrNull(i + 1)?.takeIf { i >= 0 }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+        return parts.getOrNull(i + 1)?.takeIf { i >= 0 }?.let { raw ->
+            runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrElse { raw }
+        }
     }
 
     private companion object {
@@ -443,7 +445,9 @@ internal object InkStoryHydration {
                             'u' -> if (s.getOrNull(i) == '{') {
                                 val end = s.indexOf('}', i)
                                 if (end < 0) fail()
-                                out.appendCodePoint(s.substring(i + 1, end).toInt(16))
+                                val cp = s.substring(i + 1, end).toIntOrNull(16) ?: fail()
+                                if (!Character.isValidCodePoint(cp)) fail()
+                                out.appendCodePoint(cp)
                                 i = end + 1
                             } else {
                                 out.append(hex(4).toChar())

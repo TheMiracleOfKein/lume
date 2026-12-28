@@ -705,34 +705,13 @@ private fun WebtoonReader(
         }
     }
     // Auto-scroll: a steady glide; a drag by hand or the end of the strip stops it.
-    val currentStop by rememberUpdatedState(onAutoScrollStop)
-    LaunchedEffect(listState, autoScroll) {
-        if (!autoScroll) return@LaunchedEffect
-        val glide = launch {
-            var last = 0L
-            while (true) {
-                val now = withFrameNanos { it }
-                val seconds = if (last == 0L) 0f else (now - last) / 1_000_000_000f
-                last = now
-                val pxPerSecond = with(density) { (AUTO_SCROLL_DP_PER_STEP * vm.settings.autoScrollSpeed).dp.toPx() }
-                if (seconds > 0f) {
-                    // A page turn (tap zone, volume key) cancels this scroll; the glide goes on.
-                    try {
-                        listState.scrollBy(pxPerSecond * seconds)
-                    } catch (e: CancellationException) {
-                        if (!isActive) throw e
-                    }
-                }
-                if (!listState.canScrollForward) {
-                    currentStop()
-                    break
-                }
-            }
-        }
-        listState.interactionSource.interactions.first { it is DragInteraction.Start }
-        glide.cancel()
-        currentStop()
-    }
+    com.lume.app.ui.components.ReaderAutoScrollEffect(
+        listState = listState,
+        enabled = autoScroll,
+        dpPerSecond = { (AUTO_SCROLL_DP_PER_STEP * vm.settings.autoScrollSpeed).toFloat() },
+        atEnd = { !listState.canScrollForward },
+        onStop = onAutoScrollStop,
+    )
     val chromeHider = rememberChromeHider(settings.immersive, onUserScroll)
     val edgeNotifier = rememberEdgeNotifier(
         horizontal = false,

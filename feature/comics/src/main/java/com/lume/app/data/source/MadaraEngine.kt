@@ -464,7 +464,8 @@ class MadaraEngine(
         runCatching {
             val ajax = http.postForm(URI("${titleUrl}ajax/chapters/"), source = manifest, headers = ajaxHeaders, form = emptyMap())
             parser.parseChapters(ajax.body, manifest.baseUrl)
-        }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
         // Older Madara: admin-ajax with the numeric post id.
         val postId = postId(html) ?: return emptyList()
         val ajax = http.postForm(

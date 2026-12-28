@@ -475,7 +475,9 @@ class ReaderViewModel(
             val idx = chapters.indexOfFirst { chapterIdsMatch(it.id, last.chapter.id) }
             val next = chapters.getOrNull(idx + 1) ?: return
             if (loaded.any { chapterIdsMatch(it.chapter.id, next.id) }) return
-            val pages = runCatching { loadPagesFor(next, notice = false) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return
+            val pages = runCatching { loadPagesFor(next, notice = false) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()?.takeIf { it.isNotEmpty() } ?: return
             dao.getChapterProgress(sourceId, titleId, next.id)?.let { loadAspects(next.id, it.pageAspectsJson) }
             // The strip may have been replaced (another chapter opened) while this loaded.
             if (loaded.lastOrNull()?.chapter?.id != last.chapter.id) return
@@ -507,7 +509,9 @@ class ReaderViewModel(
             val idx = chapters.indexOfFirst { chapterIdsMatch(it.id, first.chapter.id) }
             val previous = chapters.getOrNull(idx - 1) ?: return
             if (idx <= 0 || loaded.any { chapterIdsMatch(it.chapter.id, previous.id) }) return
-            val pages = runCatching { loadPagesFor(previous, notice = false) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return
+            val pages = runCatching { loadPagesFor(previous, notice = false) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()?.takeIf { it.isNotEmpty() } ?: return
             dao.getChapterProgress(sourceId, titleId, previous.id)?.let { loadAspects(previous.id, it.pageAspectsJson) }
             if (forSession != session || loaded.firstOrNull()?.chapter?.id != first.chapter.id) return
             lastFirstVisible = -1
@@ -696,16 +700,19 @@ class ReaderViewModel(
     }
 
     private suspend fun persist(a: ReaderAnchor) {
-        dirty = false
         savedState[KEY_CHAPTER] = a.chapterId
         savedState[KEY_PAGE] = a.pageIndex
         savedState[KEY_OFFSET] = a.pageOffset
         // Incognito: the spot survives rotation (saved state) but never reaches history.
-        if (recorder.incognito) return
+        if (recorder.incognito) {
+            if (anchor == a) dirty = false
+            return
+        }
         val lc = loaded.firstOrNull { chapterIdsMatch(it.chapter.id, a.chapterId) } ?: return
         val count = lc.pages.size
         val atEnd = isAtChapterEnd(a, count)
         persistSnapshot(a, lc, count, atEnd, aspectsFor(a.chapterId, count))
+        if (anchor == a) dirty = false
     }
 
     private suspend fun persistSnapshot(
