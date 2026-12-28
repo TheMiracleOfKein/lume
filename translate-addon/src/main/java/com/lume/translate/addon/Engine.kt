@@ -25,7 +25,9 @@ internal class Engine(private val store: ModelStore) {
             } catch (e: Throwable) {
                 onError(e.message ?: e.toString())
             } finally {
-                idle = thread.schedule(::unload, IDLE_MS, TimeUnit.MILLISECONDS)
+                if (!thread.isShutdown) {
+                    idle = runCatching { thread.schedule(::unload, IDLE_MS, TimeUnit.MILLISECONDS) }.getOrNull()
+                }
             }
         }
     }

@@ -63,7 +63,7 @@ class TranslateService : Service() {
                 try {
                     var lastPercent = -1L
                     store.download(pair, cancelled = cancel::get) { done, total ->
-                        val percent = done * 100 / total
+                        val percent = if (total > 0L) done * 100 / total else 0L
                         if (percent != lastPercent) {
                             lastPercent = percent
                             runCatching { callback.onProgress(done, total) }
@@ -89,7 +89,13 @@ class TranslateService : Service() {
             running[pair.id]?.set(true)
             val deleted = java.util.concurrent.CompletableFuture<Boolean>()
             engine.release(pair) {
-                deleted.complete(runCatching { store.delete(pair) }.getOrDefault(false))
+                runCatching {
+                    downloads.execute {
+                        deleted.complete(runCatching { store.delete(pair) }.getOrDefault(false))
+                    }
+                }.onFailure {
+                    deleted.complete(false)
+                }
             }
             return runCatching { deleted.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
         }

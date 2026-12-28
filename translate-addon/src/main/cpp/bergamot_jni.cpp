@@ -41,7 +41,9 @@ jbyteArray toBytes(JNIEnv *env, const std::string &s) {
 
 void throwJava(JNIEnv *env, const char *message) {
   jclass cls = env->FindClass("java/lang/IllegalStateException");
+  if (!cls) return;
   env->ThrowNew(cls, message);
+  env->DeleteLocalRef(cls);
 }
 
 struct Handle {
@@ -52,6 +54,10 @@ struct Handle {
 
 extern "C" JNIEXPORT jlong JNICALL Java_com_lume_translate_addon_BergamotNative_load(JNIEnv *env, jobject,
                                                                                     jbyteArray config) {
+  if (!config) {
+    throwJava(env, "Model config is null");
+    return 0;
+  }
   try {
     auto options = marian::bergamot::parseOptionsFromString(bytes(env, config), /*validate=*/false);
     auto *handle = new Handle{std::make_shared<TranslationModel>(options)};
@@ -71,6 +77,10 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_lume_translate_addon_Bergamot
   auto *handle = reinterpret_cast<Handle *>(ptr);
   if (!handle || !handle->model) {
     throwJava(env, "Translation model is not loaded");
+    return nullptr;
+  }
+  if (!texts) {
+    throwJava(env, "Input texts array is null");
     return nullptr;
   }
   jsize count = env->GetArrayLength(texts);
