@@ -268,6 +268,7 @@ class ReaderViewModel(
                 currentPageIndex = start.pageIndex
                 visited.clear()
                 visited += start.chapterId
+                lastFirstVisible = -1
                 session++
                 loading = false
                 warmed.clear()
@@ -484,19 +485,32 @@ class ReaderViewModel(
     }
 
     /**
+     * Loads the chapter before the first loaded one when the user scrolls backward to the start
+     * of the strip (never on initial open or while scrolling forward).
+     */
+    fun requestPreviousChapter(forSession: Int) {
+        if (forSession != session) return
+        if (!settingsReady || !settings.seamlessReading || settings.mode != ReaderMode.Webtoon) return
+        viewModelScope.launch { prefetchPreviousChapter(forSession) }
+    }
+
+    /**
      * Seamless webtoon reading: scrolling near the top puts the chapter before the first loaded
      * one above it. The list keeps its spot by item keys, so nothing on screen moves.
      */
-    private suspend fun prefetchPreviousChapter() {
+    private suspend fun prefetchPreviousChapter(forSession: Int) {
         if (!settingsReady || !settings.seamlessReading || settings.mode != ReaderMode.Webtoon) return
+        if (forSession != session) return
         prefetchMutex.withLock {
+            if (forSession != session) return
             val first = loaded.firstOrNull() ?: return
             val idx = chapters.indexOfFirst { chapterIdsMatch(it.id, first.chapter.id) }
             val previous = chapters.getOrNull(idx - 1) ?: return
             if (idx <= 0 || loaded.any { chapterIdsMatch(it.chapter.id, previous.id) }) return
             val pages = runCatching { loadPagesFor(previous, notice = false) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return
             dao.getChapterProgress(sourceId, titleId, previous.id)?.let { loadAspects(previous.id, it.pageAspectsJson) }
-            if (loaded.firstOrNull()?.chapter?.id != first.chapter.id) return
+            if (forSession != session || loaded.firstOrNull()?.chapter?.id != first.chapter.id) return
+            lastFirstVisible = -1
             replaceLoaded(listOf(LoadedChapter(previous, pages)) + loaded)
         }
     }
@@ -595,11 +609,15 @@ class ReaderViewModel(
         }
         done.forEach(::markFinished)
 
+        val scrolledBack = lastFirstVisible >= 0 && firstVisibleIndex < lastFirstVisible
+        lastFirstVisible = firstVisibleIndex
         if (settings.seamlessReading && strip.size - 1 - lastVisibleIndex <= PREFETCH_WHEN_REMAINING) {
             viewModelScope.launch { prefetchNextChapter() }
         }
-        if (firstVisibleIndex <= PREFETCH_PREVIOUS_WHEN_WITHIN) {
-            viewModelScope.launch { prefetchPreviousChapter() }
+        if (settings.seamlessReading && settings.mode == ReaderMode.Webtoon &&
+            scrolledBack && firstVisibleIndex <= PREFETCH_PREVIOUS_WHEN_WITHIN
+        ) {
+            viewModelScope.launch { prefetchPreviousChapter(forSession) }
         }
         if (chapterChanged || next.pageIndex != lastWarmedFrom) {
             lastWarmedFrom = next.pageIndex
@@ -608,6 +626,7 @@ class ReaderViewModel(
     }
 
     private var lastWarmedFrom = -1
+    private var lastFirstVisible = -1
 
     // ---- Reading statistics -----------------------------------------------------------------
 

@@ -320,4 +320,47 @@ class ReaderViewModelTest {
         awaitUntil(what = "bookmark chapter") { vm.currentChapterId == "c3" && vm.session > session }
         assertEquals(ReaderAnchor("c3", 2, 0.5f), vm.anchor)
     }
+
+    @Test
+    fun previousChapterPrefetchesOnlyWhenScrollingBackAndNeverCascades() {
+        seedTitle(count = 4)
+        val vm = open("c4")
+        vm.awaitLoaded()
+        val session = vm.session
+
+        // Initial position at index 0 and scrolling forward must not prepend chapter 3.
+        vm.onPosition(session, ReaderAnchor("c4", 0, 0f), emptySet(), 0, 1)
+        settle(200)
+        assertEquals(listOf("c4"), vm.loaded.map { it.chapter.id })
+
+        vm.onPosition(session, ReaderAnchor("c4", 2, 0f), emptySet(), 2, 2)
+        settle(200)
+        assertEquals(listOf("c4"), vm.loaded.map { it.chapter.id })
+
+        // Scrolling back into the top threshold prepends chapter 3 once.
+        vm.onPosition(session, ReaderAnchor("c4", 1, 0f), emptySet(), 1, 2)
+        awaitUntil(what = "previous chapter prepended") { vm.loaded.firstOrNull()?.chapter?.id == "c3" }
+        assertEquals(listOf("c3", "c4"), vm.loaded.map { it.chapter.id })
+
+        // A stale index-0 report right after prepend must not cascade into chapter 2.
+        vm.onPosition(session, ReaderAnchor("c3", 0, 0f), emptySet(), 0, 1)
+        settle(200)
+        assertEquals(listOf("c3", "c4"), vm.loaded.map { it.chapter.id })
+    }
+
+    @Test
+    fun requestPreviousChapterPrependsWhenPullingAtTop() {
+        seedTitle(count = 3)
+        val vm = open("c3")
+        vm.awaitLoaded()
+        assertEquals(listOf("c3"), vm.loaded.map { it.chapter.id })
+
+        vm.requestPreviousChapter(vm.session + 1)
+        settle(150)
+        assertEquals(listOf("c3"), vm.loaded.map { it.chapter.id })
+
+        vm.requestPreviousChapter(vm.session)
+        awaitUntil(what = "previous chapter requested") { vm.loaded.firstOrNull()?.chapter?.id == "c2" }
+        assertEquals(listOf("c2", "c3"), vm.loaded.map { it.chapter.id })
+    }
 }
