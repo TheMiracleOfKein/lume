@@ -664,7 +664,14 @@ private fun WebtoonReader(
             if (restoring) return@snapshotFlow null
             val info = listState.layoutInfo
             val strip = vm.strip
-            val visible = info.visibleItemsInfo.map { VisibleItem(it.index, it.offset, it.size) }
+            // vm.strip updates before LazyColumn re-lays out; wait until layoutInfo matches
+            // so stale indices are never read against a freshly prepended chapter.
+            if (info.totalItemsCount != strip.size) return@snapshotFlow null
+            val visible = info.visibleItemsInfo.map { v ->
+                val item = strip.getOrNull(v.index) ?: return@snapshotFlow null
+                if (v.key != item.key()) return@snapshotFlow null
+                VisibleItem(v.index, v.offset, v.size)
+            }
             val anchor = anchorFrom(visible, strip) ?: return@snapshotFlow null
             WebtoonPosition(
                 anchor,
@@ -732,7 +739,10 @@ private fun WebtoonReader(
         forwardIsNegative = true,
         canForward = { listState.canScrollForward },
         canBackward = { listState.canScrollBackward },
-        onEdge = onEdge,
+        onEdge = { forward ->
+            if (!forward) vm.requestPreviousChapter(session)
+            onEdge(forward)
+        },
     )
     ReaderZoomFrame(
         zoomEnabled = settings.doubleTapZoom,
