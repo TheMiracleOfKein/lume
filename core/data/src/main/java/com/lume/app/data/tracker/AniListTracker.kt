@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -167,11 +168,12 @@ class AniListTracker(
             val name = listOf("english", "romaji", "native").firstNotNullOfOrNull { key ->
                 (titles?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
             } ?: return@mapNotNull null
+            val coverObj = obj["coverImage"] as? JsonObject
             TrackerSearchResult(
                 remoteId = id,
                 title = name,
-                url = obj["siteUrl"]?.jsonPrimitive?.content,
-                coverUrl = obj["coverImage"]?.jsonObject?.get("large")?.jsonPrimitive?.content,
+                url = (obj["siteUrl"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+                coverUrl = (coverObj?.get("large") as? JsonPrimitive)?.takeIf { it.isString }?.content,
                 altTitles = listOf("english", "romaji", "native").mapNotNull { key ->
                     (titles?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
                 } + (obj["synonyms"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull {
@@ -216,14 +218,16 @@ class AniListTracker(
         val body =
             """{"query":"query(${'$'}id:Int){Media(id:${'$'}id,type:MANGA){mediaListEntry{progress status score}}}","variables":{"id":$mediaId}}"""
         val text = graphqlText(body, token) ?: return@withContext null
-        val entry = json.parseToJsonElement(text).jsonObject["data"]?.jsonObject
-            ?.get("Media")?.jsonObject
-            ?.get("mediaListEntry")?.jsonObject
+        val root = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+            ?: return@withContext null
+        val entry = ((root["data"] as? JsonObject)
+            ?.get("Media") as? JsonObject)
+            ?.get("mediaListEntry") as? JsonObject
             ?: return@withContext TrackerProgress(0)
         TrackerProgress(
-            chaptersRead = entry["progress"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
-            status = entry["status"]?.jsonPrimitive?.content,
-            score = entry["score"]?.jsonPrimitive?.content?.toFloatOrNull(),
+            chaptersRead = (entry["progress"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0,
+            status = (entry["status"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
+            score = (entry["score"] as? JsonPrimitive)?.content?.toFloatOrNull(),
         )
     }
 
@@ -233,7 +237,9 @@ class AniListTracker(
             val mediaId = remoteId.toLongOrNull() ?: return@withContext false
             val body =
                 """{"query":"mutation(${'$'}id:Int,${'$'}progress:Int){SaveMediaListEntry(mediaId:${'$'}id,progress:${'$'}progress){id progress}}","variables":{"id":$mediaId,"progress":$chaptersRead}}"""
-    graphqlText(body, token) != null
+            val text = graphqlText(body, token) ?: return@withContext false
+            val root = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return@withContext false
+            (root["data"] as? JsonObject)?.get("SaveMediaListEntry") is JsonObject
         }
 
     companion object {

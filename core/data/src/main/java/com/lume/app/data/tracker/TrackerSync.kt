@@ -48,11 +48,17 @@ class TrackerSync(
         val query = names.firstOrNull { it.isNotBlank() } ?: return
         val linked = dao.getTrackerLinks(sourceId, titleId).map { it.tracker }.toSet()
         for (tracker in trackers.forKind(kind)) {
-            if (tracker.id in linked || !runCatching { tracker.isLoggedIn() }.getOrDefault(false)) continue
-            val results = runCatching { tracker.search(query, kind) }.getOrDefault(emptyList())
+            val loggedIn = runCatching { tracker.isLoggedIn() }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(false)
+            if (tracker.id in linked || !loggedIn) continue
+            val results = runCatching { tracker.search(query, kind) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(emptyList())
                 .filter { it.matchesKind(kind) }
             val match = exactMatch(names, results) ?: continue
             runCatching { tracker.link(sourceId, titleId, match.remoteId, match.url, kind) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
     }
 
@@ -68,13 +74,17 @@ class TrackerSync(
         for (link in links) {
             val tracker = trackers.byId(link.tracker) ?: continue
             if (!tracker.isLoggedIn()) continue
-            val remote = runCatching { tracker.fetchProgress(link.remoteId) }.getOrNull()
+            val remote = runCatching { tracker.fetchProgress(link.remoteId) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
             val remoteCh = remote?.chaptersRead ?: 0
             if (progressNum <= remoteCh) {
                 dao.upsertTrackerLink(link.copy(lastSync = System.currentTimeMillis()))
                 continue
             }
-            val ok = runCatching { tracker.updateProgress(link.remoteId, progressNum) }.getOrDefault(false)
+            val ok = runCatching { tracker.updateProgress(link.remoteId, progressNum) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(false)
             if (ok) {
                 dao.upsertTrackerLink(
                     link.copy(
@@ -126,6 +136,7 @@ class TrackerSync(
             }
             val remote = runCatching { tracker.fetchProgress(link.remoteId) }
                 .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
                     details += context.getString(
                         R.string.sync_read_error,
                         tracker.displayName,
@@ -244,6 +255,7 @@ class TrackerSync(
                     var threw = false
                     val ok = runCatching { tracker.updateProgress(link.remoteId, target) }
                         .onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
                             threw = true
                             failed++
                             details += context.getString(

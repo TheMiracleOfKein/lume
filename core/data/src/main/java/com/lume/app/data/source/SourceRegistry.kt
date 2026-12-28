@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import java.net.URI
 
@@ -107,12 +108,14 @@ class SourceRegistry(
     suspend fun applyHosts() {
         val active = activeHosts()
         http.hostFallback.set(active.fallbacks)
-        val next = _sources.value.toMutableList()
-        for (base in baseManifests.values.toList()) {
-            if (SourceEngines.isServer(base.engine) || SourceEngines.isLocal(base.engine)) continue
-            upsert(next, createEngine(base))
+        val rebuilt = baseManifests.values.toList()
+            .filterNot { SourceEngines.isServer(it.engine) || SourceEngines.isLocal(it.engine) }
+            .map { createEngine(it) }
+        _sources.update { current ->
+            val next = current.toMutableList()
+            for (engine in rebuilt) upsert(next, engine)
+            next
         }
-        _sources.value = next
     }
 
     suspend fun load() {
@@ -201,9 +204,8 @@ class SourceRegistry(
                 json = json.encodeToString(SourceManifest.serializer(), manifest),
             ),
         )
-        val next = _sources.value.toMutableList()
-        upsert(next, createEngine(manifest))
-        _sources.value = next
+        val engine = createEngine(manifest)
+        _sources.update { current -> current.toMutableList().also { upsert(it, engine) } }
         val kind = sourceById(manifest.id)?.manifest?.kind ?: MediaKind.Comics
         if (prefs.activeSourceIdOf(kind) == null) setActive(manifest.id)
         return manifest
@@ -219,9 +221,8 @@ class SourceRegistry(
         val manifest = ServerAuth.manifest(ServerAuth.newId(), engine, name, baseUrl)
         credentials?.put(manifest.id, sign)
         saveServerManifest(manifest)
-        val next = _sources.value.toMutableList()
-        upsert(next, createEngine(manifest))
-        _sources.value = next
+        val engine = createEngine(manifest)
+        _sources.update { current -> current.toMutableList().also { upsert(it, engine) } }
         return manifest
     }
 
@@ -241,9 +242,8 @@ class SourceRegistry(
         // Typing only the user name keeps the saved password; the sign-in follows the new address.
         ServerAuth.mergeCredentials(sign, stored, sameOrigin)?.let { credentials?.put(id, it) }
         saveServerManifest(manifest)
-        val next = _sources.value.toMutableList()
-        upsert(next, createEngine(manifest))
-        _sources.value = next
+        val engine = createEngine(manifest)
+        _sources.update { current -> current.toMutableList().also { upsert(it, engine) } }
     }
 
     /** The stored sign-in of a server (for the edit dialog), or null. */
@@ -280,9 +280,8 @@ class SourceRegistry(
     suspend fun saveSettings(id: String, values: Map<String, String>) {
         prefs.setSourceSettings(id, values)
         val base = baseManifests[id] ?: return
-        val next = _sources.value.toMutableList()
-        upsert(next, createEngine(base, values))
-        _sources.value = next
+        val engine = createEngine(base, values)
+        _sources.update { current -> current.toMutableList().also { upsert(it, engine) } }
     }
 
     /** Current setting values of [id] (only the ones changed from the defaults are stored). */
@@ -311,7 +310,7 @@ class SourceRegistry(
             http.forgetCookies(server.baseUrl)
             credentials?.remove(id)
         }
-        _sources.value = _sources.value.filterNot { it.manifest.id == id }
+        _sources.update { current -> current.filterNot { it.manifest.id == id } }
         val kind = removedKind ?: MediaKind.Comics
         if (prefs.activeSourceIdOf(kind) == id) {
             resolveActiveSource(_sources.value, null, kind)?.let { setActive(it.manifest.id) }

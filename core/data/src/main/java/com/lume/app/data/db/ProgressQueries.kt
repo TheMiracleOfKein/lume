@@ -6,9 +6,6 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 interface ProgressQueries {
-    @Query("SELECT * FROM reading_progress ORDER BY updatedAt DESC")
-    fun observeHistory(): Flow<List<ProgressEntity>>
-
     /** History of one [ProgressEntity.mediaKind] (the active mode). */
     @Query("SELECT * FROM reading_progress WHERE mediaKind = :mediaKind ORDER BY updatedAt DESC")
     fun observeHistoryOfKind(mediaKind: String): Flow<List<ProgressEntity>>

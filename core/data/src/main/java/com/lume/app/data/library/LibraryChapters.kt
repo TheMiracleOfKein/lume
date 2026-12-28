@@ -50,7 +50,7 @@ class LibraryChapters(
                 },
             )
             val gone = removedChapterIds(known, chapters)
-            if (gone.isNotEmpty()) dao.deleteLibraryChapters(sourceId, titleId, gone)
+            if (gone.isNotEmpty()) gone.chunked(500).forEach { dao.deleteLibraryChapters(sourceId, titleId, it) }
             fresh
         }
     }

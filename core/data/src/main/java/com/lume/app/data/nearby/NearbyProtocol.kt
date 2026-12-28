@@ -193,7 +193,10 @@ class NearbyReceiver(private val handshake: NearbyChannel.Handshake) {
         onProgress: (received: Long, total: Long) -> Unit = { _, _ -> },
     ): Int {
         channel.send(Control.Answer(accept = true, skip = skip.toList(), text = true))
-        val total = offer.keys().filter { it !in skip }.sumOf(offer::bytesOf)
+        val total = offer.keys().filter { it !in skip }.fold(0L) { acc, k ->
+            val b = offer.bytesOf(k).coerceAtLeast(0L)
+            if (acc > Long.MAX_VALUE - b) Long.MAX_VALUE else acc + b
+        }
         var received = 0L
         var count = 0
         onProgress(0, total)
@@ -213,7 +216,10 @@ class NearbyReceiver(private val handshake: NearbyChannel.Handshake) {
             }
             val sum = head.pageSizes.sum()
             val declared = offer.bytesOf(head.key)
-            if (sum > maxOf(declared * 2, declared + SIZE_SLACK)) throw IOException("Chapter bigger than offered")
+            if (declared < 0L) throw IOException("Bad offered size")
+            val doubled = if (declared > Long.MAX_VALUE / 2) Long.MAX_VALUE else declared * 2
+            val withSlack = if (declared > Long.MAX_VALUE - SIZE_SLACK) Long.MAX_VALUE else declared + SIZE_SLACK
+            if (sum > maxOf(doubled, withSlack)) throw IOException("Chapter bigger than offered")
             if (workDir.usableSpace < sum + SPARE_SPACE) throw IOException("Not enough space")
             val dir = File(workDir, "chapter").apply { deleteRecursively(); mkdirs() }
             try {

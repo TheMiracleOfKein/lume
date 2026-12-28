@@ -454,12 +454,6 @@ class TitleSourceRepository(
         return newMain
     }
 
-    /** The name of the source a chapter of the title's merged list comes from. */
-    fun sourceNameOf(chapter: Chapter, mainSourceId: String): String {
-        val id = LinkedChapterId.sourceOf(chapter.id, mainSourceId)
-        return sources.sourceById(id)?.manifest?.name ?: id
-    }
-
     private fun mergeCategoryJson(a: String, b: String): String =
         com.lume.app.data.library.encodeCategoryIds(
             com.lume.app.data.library.parseCategoryIds(a) + com.lume.app.data.library.parseCategoryIds(b),

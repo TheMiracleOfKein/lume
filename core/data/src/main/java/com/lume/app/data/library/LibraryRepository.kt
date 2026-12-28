@@ -149,7 +149,7 @@ class LibraryRepository(
         val now = System.currentTimeMillis()
         db.withTransaction {
             dao.markChaptersRead(ids.map { ChapterReadEntity(sourceId, titleId, it, now) })
-            dao.deleteChapterProgress(sourceId, titleId, ids)
+            ids.chunked(500).forEach { dao.deleteChapterProgress(sourceId, titleId, it) }
         }
         val chapters = titles.cached(sourceId, titleId)?.chapters.orEmpty()
         val furthest = ids.maxByOrNull { chapterProgressNumber(chapters, it) } ?: return
@@ -164,8 +164,10 @@ class LibraryRepository(
         if (chapterIds.isEmpty()) return
         val ids = chapterIds.toList()
         db.withTransaction {
-            dao.markChaptersUnread(sourceId, titleId, ids)
-            dao.deleteChapterProgress(sourceId, titleId, ids)
+            ids.chunked(500).forEach {
+                dao.markChaptersUnread(sourceId, titleId, it)
+                dao.deleteChapterProgress(sourceId, titleId, it)
+            }
         }
     }
 

@@ -94,14 +94,6 @@ class AppHttp(private val cookieJar: CookieJar = WebViewCookieJar()) {
     private val _networkEpoch = MutableStateFlow(0)
     val networkEpoch: StateFlow<Int> = _networkEpoch.asStateFlow()
 
-    /**
-     * Cloudflare binds `cf_clearance` to the User-Agent that solved the challenge, so the
-     * challenge WebView, catalogue requests and image loading must all send this same value.
-     */
-    fun setUserAgent(ua: String) {
-        if (ua.isNotBlank()) userAgent = ua
-    }
-
     fun setRateLimit(host: String, permitsPerSecond: Double) = rateLimiter.setLimit(host, permitsPerSecond)
 
     fun bumpNetworkEpoch() {
@@ -113,7 +105,7 @@ class AppHttp(private val cookieJar: CookieJar = WebViewCookieJar()) {
     }
 
     /** Cookies already live in the WebView store; persist them and retry screens. */
-    fun syncWebViewCookies(@Suppress("UNUSED_PARAMETER") url: String) {
+    fun syncWebViewCookies() {
         (cookieJar as? WebViewCookieJar)?.flush()
         bumpNetworkEpoch()
     }
@@ -256,7 +248,7 @@ class AppHttp(private val cookieJar: CookieJar = WebViewCookieJar()) {
 }
 
 /** Suspends on OkHttp's async API so coroutine cancellation cancels the network call. */
-private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     enqueue(
         object : Callback {
             override fun onResponse(call: Call, response: Response) {

@@ -56,14 +56,6 @@ abstract class TrackerPrefs(context: Context, scope: CoroutineScope, secrets: Se
         putSecret(anilistTokenKey, token)
     }
 
-    @Suppress("unused")
-    suspend fun setAniListClient(clientId: String, clientSecret: String) {
-        context.privateDataStore.edit {
-            it[anilistClientIdKey] = clientId
-            it[anilistClientSecretKey] = secrets.seal(clientSecret)
-        }
-    }
-
     suspend fun setShikimoriTokens(access: String?, refresh: String?) {
         context.privateDataStore.edit {
             if (access.isNullOrBlank()) {
@@ -79,14 +71,6 @@ abstract class TrackerPrefs(context: Context, scope: CoroutineScope, secrets: Se
     suspend fun setShikimoriUserId(userId: String?) {
         context.privateDataStore.edit {
             if (userId.isNullOrBlank()) it.remove(shikiUserIdKey) else it[shikiUserIdKey] = userId
-        }
-    }
-
-    @Suppress("unused")
-    suspend fun setShikimoriClient(clientId: String, clientSecret: String) {
-        context.privateDataStore.edit {
-            it[shikiClientIdKey] = clientId
-            it[shikiClientSecretKey] = secrets.seal(clientSecret)
         }
     }
 }

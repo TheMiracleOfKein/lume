@@ -48,7 +48,8 @@ class HostFallbackInterceptor(private val fallback: HostFallback) : Interceptor 
         fun onHost(target: String) = request.newBuilder().url(request.url.newBuilder().host(target).build()).build()
 
         // A host that already failed goes straight to the address that worked.
-        fallback.preferredFor(host)?.let { target ->
+        val preferred = fallback.preferredFor(host)
+        preferred?.let { target ->
             try {
                 return chain.proceed(onHost(target))
             } catch (e: IOException) {
@@ -62,6 +63,7 @@ class HostFallbackInterceptor(private val fallback: HostFallback) : Interceptor 
             fallback.onHostFailure?.invoke()
             var last: IOException = first
             for (target in known) {
+                if (target == preferred) continue
                 try {
                     val response = chain.proceed(onHost(target))
                     fallback.remember(host, target)

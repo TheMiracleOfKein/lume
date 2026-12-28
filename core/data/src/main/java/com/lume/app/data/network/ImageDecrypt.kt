@@ -1,5 +1,6 @@
 package com.lume.app.data.network
 
+import com.lume.app.data.backup.readCapped
 import com.lume.app.domain.ImageBytes
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -38,7 +39,7 @@ class ImageDecryptInterceptor : Interceptor {
             .build()
         val response = chain.proceed(clean)
         if (!response.isSuccessful) return response
-        val raw = response.body.use { it.bytes() }
+        val raw = response.body.use { it.byteStream().readCapped(MAX_IMAGE_BYTES) }
         val plain = if (ImageBytes.extension(raw) != null) {
             raw
         } else {

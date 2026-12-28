@@ -42,12 +42,28 @@ object PanelCrop {
      * 2 bottom-right, 3 bottom-left. The opposite corner stays; the box keeps [MIN_SIDE].
      */
     fun dragCorner(rect: PageRect, corner: Int, dx: Float, dy: Float): PageRect {
-        var (l, t, r, b) = listOf(rect.left, rect.top, rect.right, rect.bottom)
+        val norm = normalized(rect)
+        var l = norm.left
+        var t = norm.top
+        var r = norm.right
+        var b = norm.bottom
         when (corner) {
-            0 -> { l = (l + dx).coerceIn(0f, r - MIN_SIDE); t = (t + dy).coerceIn(0f, b - MIN_SIDE) }
-            1 -> { r = (r + dx).coerceIn(l + MIN_SIDE, 1f); t = (t + dy).coerceIn(0f, b - MIN_SIDE) }
-            2 -> { r = (r + dx).coerceIn(l + MIN_SIDE, 1f); b = (b + dy).coerceIn(t + MIN_SIDE, 1f) }
-            else -> { l = (l + dx).coerceIn(0f, r - MIN_SIDE); b = (b + dy).coerceIn(t + MIN_SIDE, 1f) }
+            0 -> {
+                l = (l + dx).coerceIn(0f, maxOf(0f, r - MIN_SIDE))
+                t = (t + dy).coerceIn(0f, maxOf(0f, b - MIN_SIDE))
+            }
+            1 -> {
+                r = (r + dx).coerceIn(minOf(1f, l + MIN_SIDE), 1f)
+                t = (t + dy).coerceIn(0f, maxOf(0f, b - MIN_SIDE))
+            }
+            2 -> {
+                r = (r + dx).coerceIn(minOf(1f, l + MIN_SIDE), 1f)
+                b = (b + dy).coerceIn(minOf(1f, t + MIN_SIDE), 1f)
+            }
+            else -> {
+                l = (l + dx).coerceIn(0f, maxOf(0f, r - MIN_SIDE))
+                b = (b + dy).coerceIn(minOf(1f, t + MIN_SIDE), 1f)
+            }
         }
         return PageRect(l, t, r, b)
     }
