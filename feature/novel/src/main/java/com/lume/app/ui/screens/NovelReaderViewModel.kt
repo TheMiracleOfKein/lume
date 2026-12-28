@@ -379,10 +379,6 @@ class NovelReaderViewModel(
     var textVersion by mutableIntStateOf(0)
         private set
 
-    /** The source text of a translated block, for the long press; null when it isn't translated. */
-    fun originalOf(chapterId: String, index: Int): NovelBlock? =
-        loaded.firstOrNull { it.chapter.id == chapterId }?.original?.getOrNull(index)
-
     // ---- Saving ---------------------------------------------------------------------------
     private val pendingSave = MutableStateFlow<NovelAnchor?>(null)
     private var dirty = false

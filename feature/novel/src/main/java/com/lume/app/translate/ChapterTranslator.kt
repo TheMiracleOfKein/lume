@@ -71,7 +71,10 @@ class ChapterTranslator(private val context: Context) {
     ): TranslatedChapter {
         if (!skipCache) cachedWithRaw(blocks, route, glossary)?.let { return it }
         val markGlossary = if (route.provider.usesGlossaryMarks) glossary else emptyList()
-        val inputs = withContext(Dispatchers.Default) { blocks.map { TranslationMarkup.toHtml(it, markGlossary) } }
+        val inputs = withContext(Dispatchers.Default) {
+            val matcher = GlossaryMatcher(markGlossary)
+            blocks.map { TranslationMarkup.toHtml(it, matcher) }
+        }
         val file = cacheFile(blocks, route, glossary)
         val partFile = File(cacheDir, file.name.removeSuffix(".json") + PART_SUFFIX)
         if (skipCache) withContext(Dispatchers.IO) { partFile.delete() }
@@ -184,13 +187,22 @@ class ChapterTranslator(private val context: Context) {
     /** Saves engine output [raw] to [file] atomically via a `.tmp` file + rename. */
     private suspend fun writeStored(file: File, raw: Array<String?>, route: TranslationRoute, glossary: List<GlossaryEntry>) {
         withContext(Dispatchers.IO) {
-            val tmp = File(file.parentFile, file.name + ".tmp")
+            file.parentFile?.mkdirs()
+            val tmp = File.createTempFile("tr_", ".tmp", file.parentFile)
             runCatching {
                 val stored = if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) raw.toList() else raw.map { it?.let { h -> TranslationMarkup.marksToSources(h, glossary) } }
                 tmp.writeText(json.encodeToString(listSerializer, stored))
                 if (!tmp.renameTo(file)) {
-                    file.delete()
-                    if (!tmp.renameTo(file)) tmp.copyTo(file, overwrite = true)
+                    val backup = File(file.parentFile, file.name + ".bak")
+                    backup.delete()
+                    val backedUp = file.exists() && file.renameTo(backup)
+                    try {
+                        if (!tmp.renameTo(file)) tmp.copyTo(file, overwrite = true)
+                        if (backedUp) backup.delete()
+                    } catch (e: Throwable) {
+                        if (backedUp && !file.exists()) backup.renameTo(file)
+                        throw e
+                    }
                 }
             }.also {
                 if (tmp.exists()) tmp.delete()
@@ -236,7 +248,9 @@ class ChapterTranslator(private val context: Context) {
 
     /** Keeps the newest [MAX_CACHED] chapters. */
     private fun trimCache() {
-        val files = cacheDir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        val files = cacheDir.listFiles { f ->
+            f.isFile && !f.name.endsWith(".tmp") && !f.name.endsWith(".bak") && !f.name.endsWith(PART_SUFFIX)
+        }?.sortedByDescending { it.lastModified() } ?: return
         files.drop(MAX_CACHED).forEach { it.delete() }
     }
 

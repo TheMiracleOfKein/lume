@@ -1,7 +1,11 @@
 package com.lume.app.readaloud
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Intent
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -22,6 +26,45 @@ import kotlinx.coroutines.launch
 class ReadAloudService : MediaSessionService() {
     private var session: MediaSession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var startedForeground = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (ReadAloud.state.value == null && !startedForeground) {
+            // Satisfy startForegroundService() contract before stopping when stop() raced ahead of onCreate().
+            satisfyForegroundBeforeStop()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        startedForeground = true
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun satisfyForegroundBeforeStop() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm != null && nm.getNotificationChannel(STOP_CHANNEL_ID) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    STOP_CHANNEL_ID,
+                    getString(R.string.read_aloud_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
+        val notification = NotificationCompat.Builder(this, STOP_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_lume)
+            .setContentTitle(getString(R.string.read_aloud_channel))
+            .setSilent(true)
+            .build()
+        runCatching {
+            startForeground(STOP_NOTIFICATION_ID, notification)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+    }
+
+    private companion object {
+        const val STOP_CHANNEL_ID = "lume_read_aloud_stop"
+        const val STOP_NOTIFICATION_ID = 10091
+    }
 
     override fun onCreate() {
         super.onCreate()

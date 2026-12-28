@@ -544,10 +544,13 @@ class ReaderTranslation(
         val glossaryNow = entries
         jobs.remove(lc.chapter.id)?.cancel()
         clearOriginalPeek(lc.chapter.id)
-        scope.launch {
-            app.aiTranslations.delete(sourceId, titleId, lc.chapter.id)
+        val id = lc.chapter.id
+        jobs[id] = scope.launch {
+            app.aiTranslations.delete(sourceId, titleId, id)
             translator.forget(original, route, glossaryNow)
-            translate(lc)
+            if (target != null && loaded().any { it.chapter.id == id }) {
+                translate(lc)
+            }
         }
     }
 

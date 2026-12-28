@@ -1,5 +1,6 @@
 package com.lume.app.data.novel
 
+import com.lume.app.data.backup.readCapped
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -34,7 +35,7 @@ class EpubBook private constructor(
         ZipFile(file).use { zip ->
             val names = EntryNames(zip)
             val entry = names.find(chapter.entry) ?: error("Missing ${chapter.entry} in ${file.name}")
-            val doc = Jsoup.parse(zip.getInputStream(entry).use { it.readBytes() }.toString(Charsets.UTF_8))
+            val doc = Jsoup.parse(zip.getInputStream(entry).use { it.readCapped(MAX_ENTRY_BYTES) }.toString(Charsets.UTF_8))
             val dir = File(imageRoot, bookKey(file))
             val base = chapter.entry.substringBeforeLast('/', "")
             for (img in doc.select("img, image")) {
@@ -46,10 +47,12 @@ class EpubBook private constructor(
                 val target = File(dir, "%08x_%s".format(path.hashCode(), safeFileName(path.substringAfterLast('/'))))
                 if (!target.isFile || target.length() == 0L) {
                     dir.mkdirs()
-                    val partial = File(dir, target.name + ".part")
+                    val partial = File.createTempFile("img_", ".part", dir)
                     try {
                         zip.getInputStream(imageEntry).use { input -> partial.outputStream().use { input.copyTo(it) } }
-                        partial.renameTo(target)
+                        if (!partial.renameTo(target) && !target.isFile) {
+                            partial.copyTo(target, overwrite = true)
+                        }
                     } finally {
                         if (partial.exists()) partial.delete()
                     }
@@ -69,10 +72,12 @@ class EpubBook private constructor(
                 dir.mkdirs()
                 val ext = cover.substringAfterLast('.', "jpg").lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "jpg" }
                 val target = File(dir, "cover.$ext")
-                val partial = File(dir, "cover.$ext.part")
+                val partial = File.createTempFile("cover_", ".part", dir)
                 try {
                     zip.getInputStream(entry).use { input -> partial.outputStream().use { input.copyTo(it) } }
-                    if (!partial.renameTo(target)) return@use null
+                    if (!partial.renameTo(target) && !target.isFile) {
+                        partial.copyTo(target, overwrite = true)
+                    }
                 } finally {
                     if (partial.exists()) partial.delete()
                 }
@@ -90,13 +95,14 @@ class EpubBook private constructor(
     }
 
     companion object {
+        private const val MAX_ENTRY_BYTES = 16L * 1024 * 1024
         private val IMAGE_ATTRS = listOf("src", "xlink:href", "href")
 
         /** Reads the package of [file]; throws when it is not a readable EPUB. */
         fun open(file: File): EpubBook = ZipFile(file).use { zip ->
             val names = EntryNames(zip)
             fun text(path: String): String? =
-                names.find(path)?.let { zip.getInputStream(it).use { input -> input.readBytes() }.toString(Charsets.UTF_8) }
+                names.find(path)?.let { zip.getInputStream(it).use { input -> input.readCapped(MAX_ENTRY_BYTES) }.toString(Charsets.UTF_8) }
 
             val container = xml(text("META-INF/container.xml") ?: error("Not an EPUB: no container.xml"))
             val opfPath = container.local("rootfile").firstOrNull()?.attr("full-path")?.takeIf { it.isNotBlank() }

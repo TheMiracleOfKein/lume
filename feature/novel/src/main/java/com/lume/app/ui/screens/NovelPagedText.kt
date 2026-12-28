@@ -240,12 +240,12 @@ internal fun NovelPagedText(
                     val anchor = when (val item = currentItems.getOrNull(first.item)) {
                         is NovelItem.Header -> NovelAnchor(item.chapter.id, 0, 0f)
                         is NovelItem.Block -> {
-                            val m = currentMeasures[first.item]
+                            val m = currentMeasures.getOrNull(first.item) ?: return@collect
                             NovelAnchor(item.chapterId, item.index, if (m is PageMeasure.Lines) fractionOfLine(m, first.from) else 0f)
                         }
                         null -> return@collect
                     }
-                    val lastMeasure = currentMeasures[last.item]
+                    val lastMeasure = currentMeasures.getOrNull(last.item) ?: return@collect
                     val lastWhole = lastMeasure !is PageMeasure.Lines || last.to >= lastMeasure.lineCount
                     vm.onPosition(session, anchor, if (lastWhole) last.item else last.item - 1)
                 }

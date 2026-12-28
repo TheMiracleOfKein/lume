@@ -23,8 +23,16 @@ class RanobeLibEngine(
         NovelChapter(chapter.id, parseChapterText(fetchChapter(chapter).body))
 
     fun parseChapterText(body: String): String {
-        val root = asObject(json.parseToJsonElement(body))
-        val data = asObject(root["data"] ?: root)
+        val root = try {
+            asObject(json.parseToJsonElement(body))
+        } catch (_: Exception) {
+            throw SourceFetchException(appString(R.string.error_text_failed_named, manifest.name))
+        }
+        val data = try {
+            asObject(root["data"] ?: root)
+        } catch (_: Exception) {
+            throw SourceFetchException(appString(R.string.error_text_failed_named, manifest.name))
+        }
         data["toast"].obj()?.str("message")?.let { throw SourceFetchException(it) }
         return LibChapterText.toHtml(data, manifest.baseUrl)
             ?: throw SourceFetchException(appString(R.string.error_text_failed_named, manifest.name))

@@ -702,36 +702,13 @@ private fun NovelReaderContent(
         }
     }
     // Auto-scroll: a steady glide at the set speed; a drag by hand or the end of the text stops it.
-    val currentStop by rememberUpdatedState(onAutoScrollStop)
-    val density = LocalDensity.current
-    LaunchedEffect(listState, autoScroll) {
-        if (!autoScroll) return@LaunchedEffect
-        val glide = launch {
-            var last = 0L
-            while (true) {
-                val now = withFrameNanos { it }
-                val seconds = if (last == 0L) 0f else (now - last) / 1_000_000_000f
-                last = now
-                val pxPerSecond = with(density) { (AUTO_SCROLL_DP_PER_STEP * vm.settings.autoScrollSpeed).dp.toPx() }
-                if (seconds > 0f) {
-                    // A tap or key scroll cancels this step; the glide goes on.
-                    try {
-                        listState.scrollBy(pxPerSecond * seconds)
-                    } catch (e: CancellationException) {
-                        if (!isActive) throw e
-                    }
-                }
-                // The end of the text; with a next chapter it is appended soon and the glide goes on.
-                if (!listState.canScrollForward && vm.neighbours.next == null) {
-                    currentStop()
-                    break
-                }
-            }
-        }
-        listState.interactionSource.interactions.first { it is DragInteraction.Start }
-        glide.cancel()
-        currentStop()
-    }
+    com.lume.app.ui.components.ReaderAutoScrollEffect(
+        listState = listState,
+        enabled = autoScroll,
+        dpPerSecond = { (AUTO_SCROLL_DP_PER_STEP * vm.settings.autoScrollSpeed).toFloat() },
+        atEnd = { !listState.canScrollForward && vm.neighbours.next == null },
+        onStop = onAutoScrollStop,
+    )
 
     Box(
         Modifier
