@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.32.7](releases/v1.32.7.md) | Stability & cleanup | pending |
+| [v1.32.7](releases/v1.32.7.md) | Stability & cleanup | 2026-12-29 |
 | [v1.32.6](releases/v1.32.6.md) | Webtoon scroll fix | 2026-12-29 |
 | [v1.32.5](releases/v1.32.5.md) | Audit & polish | 2026-12-27 |
 | [v1.32.4](releases/v1.32.4.md) | Codex & lookup UI | 2026-12-21 |
