@@ -108,7 +108,7 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
             } catch (e: Exception) {
                 error = describeFailure(app.http, e) { cloudflareUri = it }
             } finally {
-                loading = false
+                if (coroutineContext[Job] === job) loading = false
             }
         }
     }
@@ -183,7 +183,12 @@ class CatalogFeed(
         }
         try {
             val result = source.fetch(if (reset) 1 else page + 1)
-            items = if (reset) result.items else items + result.items
+            items = if (reset) {
+                result.items.distinctBy { it.id }
+            } else {
+                val known = items.mapTo(HashSet()) { it.id }
+                items + result.items.filter { known.add(it.id) }
+            }
             itemsSourceId = source.manifest.id
             page = result.page
             hasNext = result.hasNext

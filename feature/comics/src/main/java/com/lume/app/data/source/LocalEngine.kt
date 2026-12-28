@@ -116,7 +116,8 @@ class LocalEngine(
         ComicArchives.open(archive).use { reader ->
             val entry = ArchiveReaders.imageEntries(reader).firstOrNull() ?: return@runCatching null
             out.mkdirs()
-            val dest = File(out, "cover." + entry.substringAfterLast('.'))
+            val ext = entry.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "img" }
+            val dest = File(out, "cover.$ext")
             val part = File(out, dest.name + ".part")
             try {
                 reader.open(entry).use { input -> part.outputStream().use { ArchiveReaders.copyLimited(input, it) } }
@@ -130,7 +131,7 @@ class LocalEngine(
             }
             dest
         }
-    }.getOrNull()
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
 
     /**
      * Series details from `ComicInfo.xml` (next to the chapters or inside the first archive) or
@@ -218,11 +219,15 @@ class LocalEngine(
         PagedResult(items = all, page = 1, hasNext = false)
     }
 
+    private fun seriesDir(id: String): File? {
+        val root = rootDir().canonicalFile
+        val series = File(root, id).canonicalFile
+        return series.takeIf { it.parentFile == root && it.isDirectory }
+    }
+
     override suspend fun getTitle(id: String): TitleDetails = withContext(Dispatchers.IO) {
-        val series = File(rootDir(), id)
-        if (!series.isDirectory) {
-            error(com.lume.app.data.locale.appString(com.lume.app.R.string.error_local_title_missing, id))
-        }
+        val series = seriesDir(id)
+            ?: error(com.lume.app.data.locale.appString(com.lume.app.R.string.error_local_title_missing, id))
         val meta = metadataFor(series)
         TitleDetails(
             id = id,
@@ -241,8 +246,7 @@ class LocalEngine(
     }
 
     override suspend fun getChapters(titleId: String): List<Chapter> = withContext(Dispatchers.IO) {
-        val series = File(rootDir(), titleId)
-        if (!series.isDirectory) return@withContext emptyList()
+        val series = seriesDir(titleId) ?: return@withContext emptyList()
         chapterEntries(series).map { file ->
             val name = if (file.isDirectory) file.name else file.nameWithoutExtension
             Chapter(

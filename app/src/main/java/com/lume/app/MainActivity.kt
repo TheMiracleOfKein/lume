@@ -185,7 +185,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleReadingList(intent: Intent?) {
         if (intent == null) return
         val uri: Uri = when (intent.action) {
-            Intent.ACTION_SEND -> if (intent.type == ReadingLists.MIME) {
+            Intent.ACTION_SEND -> if (intent.type?.substringBefore(';')?.trim()?.equals(ReadingLists.MIME, ignoreCase = true) == true) {
                 androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             } else {
                 null

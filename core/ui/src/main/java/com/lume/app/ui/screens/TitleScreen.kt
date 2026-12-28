@@ -178,13 +178,12 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
     }
 
     // Cross-mode bridge jump: mode was switched, now open the linked title (and mapped chapter if resolved).
-    vm.bridgeNav?.let { dest ->
-        LaunchedEffect(dest) {
-            vm.bridgeNavTaken()
-            nav.navigate(Routes.title(dest.sourceId, dest.titleId))
-            if (dest.chapterId != null) {
-                nav.openReader(dest.sourceId, dest.titleId, dest.chapterId)
-            }
+    LaunchedEffect(vm.bridgeNav) {
+        val dest = vm.bridgeNav ?: return@LaunchedEffect
+        vm.bridgeNavTaken()
+        nav.navigate(Routes.title(dest.sourceId, dest.titleId))
+        if (dest.chapterId != null) {
+            nav.openReader(dest.sourceId, dest.titleId, dest.chapterId)
         }
     }
 

@@ -64,7 +64,9 @@ fun TrackerEntryDialog(
     var finish by remember { mutableStateOf("") }
 
     LaunchedEffect(tracker.id, remoteId) {
-        val loaded = runCatching { tracker.fetchEntry(remoteId) }.getOrNull()
+        val loaded = runCatching { tracker.fetchEntry(remoteId) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
         if (loaded == null) {
             failed = true
         } else {
@@ -144,7 +146,9 @@ fun TrackerEntryDialog(
                     scope.launch {
                         saving = true
                         saveError = false
-                        val ok = runCatching { tracker.updateEntry(remoteId, next) }.getOrDefault(false)
+                        val ok = runCatching { tracker.updateEntry(remoteId, next) }
+                            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                            .getOrDefault(false)
                         saving = false
                         if (ok) onSaved(next) else saveError = true
                     }

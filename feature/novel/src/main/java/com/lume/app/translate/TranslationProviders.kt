@@ -4,6 +4,7 @@ import android.content.Context
 import com.lume.app.llm.ServiceHttpException
 import com.lume.translate.ModelCatalog
 import com.lume.translate.ModelPair
+import com.lume.app.data.network.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -104,7 +105,7 @@ class GoogleProvider(private val http: OkHttpClient) : TranslationProvider {
                 .url("https://translate.googleapis.com/translate_a/t?client=gtx&format=html&sl=$from&tl=$to")
                 .post(body)
                 .build()
-            http.newCall(request).execute().use { response ->
+            http.newCall(request).await().use { response ->
                 if (response.code == 429) throw IOException("Google is limiting requests right now; try again later or pick another engine")
                 if (!response.isSuccessful) throw IOException("Google Translate: HTTP ${response.code}")
                 val translated = parseGoogle(response.body.string())
@@ -129,7 +130,7 @@ class DeepLProvider(private val http: OkHttpClient, private val key: String) : T
                 .header("Authorization", "DeepL-Auth-Key $trimmedKey")
                 .post(deeplBody(from, to, batch).toRequestBody("application/json".toMediaType()))
                 .build()
-            http.newCall(request).execute().use { response ->
+            http.newCall(request).await().use { response ->
                 if (!response.isSuccessful) throw deeplError(response.code)
                 val translated = parseDeepL(response.body.string())
                 if (translated.size != batch.size) throw IOException("DeepL answered ${translated.size} of ${batch.size} paragraphs")
@@ -160,7 +161,7 @@ suspend fun deeplUsage(http: OkHttpClient, key: String): DeepLUsage = withContex
         .header("Authorization", "DeepL-Auth-Key ${key.trim()}")
         .get()
         .build()
-    http.newCall(request).execute().use { response ->
+    http.newCall(request).await().use { response ->
         if (!response.isSuccessful) throw deeplError(response.code)
         parseDeepLUsage(response.body.string())
     }
@@ -211,8 +212,12 @@ internal fun deeplBody(from: String, to: String, texts: List<String>): String = 
 }.toString()
 
 internal fun parseDeepL(body: String): List<String> {
-    val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+    val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
         ?: throw IOException("DeepL sent an unexpected answer")
-    return root["translations"]?.jsonArray?.map { (it as JsonObject)["text"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+    val list = root["translations"] as? JsonArray
         ?: throw IOException("DeepL sent an unexpected answer")
+    return list.map { el ->
+        val obj = el as? JsonObject ?: throw IOException("DeepL sent an unexpected answer")
+        (obj["text"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    }
 }

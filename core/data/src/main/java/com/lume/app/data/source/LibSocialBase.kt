@@ -428,7 +428,8 @@ abstract class LibSocialBase(
         val siteFolders = runCatching {
             val response = http.get(URI("$apiRoot/bookmarks/folder/$userId"), source = manifest, headers = apiHeaders(), checkCloudflare = false)
             parseLibBookmarkFolders(response.body)
-        }.getOrDefault(emptyList())
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(emptyList())
 
         suspend fun readStatus(status: String?): List<LibBookmark> {
             val items = mutableListOf<LibBookmark>()
@@ -446,7 +447,9 @@ abstract class LibSocialBase(
             return items
         }
 
-        var items = runCatching { readStatus(LIB_ALL_BOOKMARKS) }.getOrDefault(emptyList())
+        var items = runCatching { readStatus(LIB_ALL_BOOKMARKS) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(emptyList())
         if (items.isEmpty()) {
             items = LIB_IMPORTED_STATUSES.flatMap { readStatus(it) }
         }

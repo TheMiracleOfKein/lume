@@ -120,25 +120,30 @@ object TranslateAddon {
             close(err)
         }
         activeDownloads += onDied
-        s.download(
-            pair.id,
-            object : IDownloadCallback.Stub() {
-                override fun onProgress(done: Long, total: Long) {
-                    trySend(PackDownload.Progress(done, total))
-                }
+        try {
+            s.download(
+                pair.id,
+                object : IDownloadCallback.Stub() {
+                    override fun onProgress(done: Long, total: Long) {
+                        trySend(PackDownload.Progress(done, total))
+                    }
 
-                override fun onDone() {
-                    finished.set(true)
-                    trySend(PackDownload.Done)
-                    close()
-                }
+                    override fun onDone() {
+                        finished.set(true)
+                        trySend(PackDownload.Done)
+                        close()
+                    }
 
-                override fun onError(message: String?) {
-                    finished.set(true)
-                    close(IOException(message ?: "Download failed"))
-                }
-            },
-        )
+                    override fun onError(message: String?) {
+                        finished.set(true)
+                        close(IOException(message ?: "Download failed"))
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            activeDownloads -= onDied
+            throw t
+        }
         awaitClose {
             activeDownloads -= onDied
             if (!finished.get()) runCatching { s.cancelDownload(pair.id) }

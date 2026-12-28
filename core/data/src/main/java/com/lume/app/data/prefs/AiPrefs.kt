@@ -43,7 +43,6 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
     private val recapLongBreakKey = intPreferencesKey("recap_long_break_days")
     private val recapChaptersKey = intPreferencesKey("recap_chapters")
     private val recapMutedKey = stringSetPreferencesKey("recap_muted_titles")
-    private val aiRecapKey = booleanPreferencesKey("story_ai_recap")
     private val storyNotesKey = stringPreferencesKey("story_notes_mode")
     private val aiUsageKey = stringPreferencesKey("ai_usage")
     private val translationEngineKey = stringPreferencesKey("translation_engine")
@@ -99,8 +98,7 @@ abstract class AiPrefs(context: Context, scope: CoroutineScope, secrets: SecretS
     val aiRecap: StateFlow<Boolean> = state { storyNotesOf(it) != STORY_NOTES_OFF }
 
     private fun storyNotesOf(prefs: Preferences): String {
-        val raw = prefs[storyNotesKey]?.takeIf { it in STORY_NOTES_MODES }
-            ?: if (prefs[aiRecapKey] == true) STORY_NOTES_FINISHED else STORY_NOTES_FINISHED
+        val raw = prefs[storyNotesKey]?.takeIf { it in STORY_NOTES_MODES } ?: STORY_NOTES_FINISHED
         return if (raw == STORY_NOTES_NEEDED) STORY_NOTES_MANUAL else raw
     }
 

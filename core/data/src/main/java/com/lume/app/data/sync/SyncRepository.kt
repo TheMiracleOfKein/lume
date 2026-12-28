@@ -188,9 +188,19 @@ class SyncRepository(
         val tmp = File(target.parentFile, "${target.name}.tmp")
         try {
             tmp.writeText(text)
-            if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
+                val backup = File(target.parentFile, "${target.name}.bak")
+                backup.delete()
+                val backedUp = target.exists() && target.renameTo(backup)
+                try {
+                    if (!tmp.renameTo(target)) {
+                        tmp.copyTo(target, overwrite = true)
+                    }
+                    if (backedUp) backup.delete()
+                } catch (e: Throwable) {
+                    if (backedUp && !target.exists()) backup.renameTo(target)
+                    throw e
+                }
             }
         } finally {
             tmp.delete()

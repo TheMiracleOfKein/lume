@@ -145,7 +145,14 @@ class ShikimoriTracker(
         val token = prefs.shikimoriAccessToken.first() ?: return false
         val userId = ensureUserId(token) ?: return false
         val targetId = remoteId.toLongOrNull() ?: return false
-        val rateId = runCatching { userRate(remoteId) }.getOrNull()?.get("id")?.jsonPrimitive?.content
+        val existing = try {
+            userRate(remoteId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        }
+        val rateId = existing?.get("id")?.jsonPrimitive?.content
         val payload = buildJsonObject {
             put("user_rate", buildJsonObject {
                 put("chapters", JsonPrimitive(entry.chaptersRead))
@@ -244,7 +251,13 @@ class ShikimoriTracker(
         withContext(Dispatchers.IO) {
             val token = prefs.shikimoriAccessToken.first() ?: return@withContext false
             val userId = ensureUserId(token) ?: return@withContext false
-            val existing = runCatching { userRate(remoteId) }.getOrNull()
+            val existing = try {
+                userRate(remoteId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@withContext false
+            }
             val rateId = existing?.get("id")?.jsonPrimitive?.content
             val remoteStatus = existing?.get("status")?.jsonPrimitive?.content
             val targetId = remoteId.toLongOrNull() ?: return@withContext false

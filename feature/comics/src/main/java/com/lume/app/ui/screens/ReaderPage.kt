@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import coil3.size.Dimension
 import coil3.size.Size
@@ -273,11 +275,24 @@ internal fun ReaderPageImage(
 
     LaunchedEffect(tallCandidate, attempt, url) {
         if (!tallCandidate) return@LaunchedEffect
-        val source = withContext(Dispatchers.IO) { openTallSource(context, url, container.width) }
+        val source = withContext(Dispatchers.IO) {
+            val opened = openTallSource(context, url, container.width) ?: return@withContext null
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
+                opened.recycle()
+                return@withContext null
+            }
+            opened
+        }
         if (source != null) {
-            tall = source
-            loading = false
-            onAspect(source.width.toFloat() / source.height)
+            try {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                tall = source
+                loading = false
+                onAspect(source.width.toFloat() / source.height)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                source.recycle()
+                throw e
+            }
         }
     }
     DisposableEffect(tall) {

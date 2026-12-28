@@ -3,10 +3,17 @@ package com.lume.app.ui.components
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
@@ -15,7 +22,13 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.lume.app.data.prefs.ReaderSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 // Parts of the readers' look that the manga and the text reader share: orientation lock, night dim,
 // the warm colour filter and the tap zones of paged reading.
@@ -55,6 +68,50 @@ fun Modifier.colorFilterLayer(filter: ColorFilter?): Modifier =
             canvas.restore()
         }
     }
+
+/**
+ * Steady auto-scroll glide on a reader [LazyListState]; a drag by hand or reaching the end stops it.
+ */
+@Composable
+fun ReaderAutoScrollEffect(
+    listState: LazyListState,
+    enabled: Boolean,
+    dpPerSecond: () -> Float,
+    atEnd: () -> Boolean,
+    onStop: () -> Unit,
+) {
+    val currentStop by rememberUpdatedState(onStop)
+    val currentDpPerSecond by rememberUpdatedState(dpPerSecond)
+    val currentAtEnd by rememberUpdatedState(atEnd)
+    val density = LocalDensity.current
+    LaunchedEffect(listState, enabled) {
+        if (!enabled) return@LaunchedEffect
+        val glide = launch {
+            var last = 0L
+            while (true) {
+                val now = withFrameNanos { it }
+                val seconds = if (last == 0L) 0f else (now - last) / 1_000_000_000f
+                last = now
+                val pxPerSecond = with(density) { currentDpPerSecond().dp.toPx() }
+                if (seconds > 0f) {
+                    // A page turn (tap zone, volume key) cancels this step; the glide goes on.
+                    try {
+                        listState.scrollBy(pxPerSecond * seconds)
+                    } catch (e: CancellationException) {
+                        if (!isActive) throw e
+                    }
+                }
+                if (currentAtEnd()) {
+                    currentStop()
+                    break
+                }
+            }
+        }
+        listState.interactionSource.interactions.first { it is DragInteraction.Start }
+        glide.cancel()
+        currentStop()
+    }
+}
 
 /** Where a tap in a paged reader lands. */
 enum class TapZone { Previous, Menu, Next }

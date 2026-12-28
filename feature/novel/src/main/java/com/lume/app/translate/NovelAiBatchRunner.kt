@@ -109,6 +109,7 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
         val allOrdered = allChapters.inReadingOrder()
         val chapterOrder = allOrdered.withIndex().associate { (i, c) -> c.id to i }
         activeJob = app.appScope.launch {
+            val myJob = coroutineContext[Job]
             try {
                 val prefs = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
                 val manifestLang = app.sources.sourceById(sourceId)?.manifest?.language
@@ -150,7 +151,10 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
                         loadedBlocks = blocks
                         if (blocks.isNotEmpty()) {
                             runCatching { storyIndex.index(sourceId, titleId, LoadedNovelChapter(ch, blocks)) }
-                            val codex = runCatching { dao.codexOnce(sourceId, titleId) }.getOrNull().orEmpty()
+                                .onFailure { if (it is CancellationException) throw it }
+                            val codex = runCatching { dao.codexOnce(sourceId, titleId) }
+                                .onFailure { if (it is CancellationException) throw it }
+                                .getOrNull().orEmpty()
                             val glossaryList = prioritizedGlossary(sourceId, titleId, codex)
                             val knownSources = dao.glossarySources(sourceId, titleId)
                             val extract = !polish && !app.prefs.incognito.value && prefs.aiGlossaryAuto
@@ -213,28 +217,30 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
                                     val b = loadedBlocks ?: loadChapterBlocks(sourceId, titleId, ch)
                                     b.mapNotNull { it.originalText() }
                                 }
-                            }
+                            }.onFailure { if (it is CancellationException) throw it }
                         }
                     }
                     _state.value = NovelAiBatchState(sourceId, titleId, phase, idx + 1, total, ch.title)
                 }
-                _state.value = null
+                if (activeJob === myJob) _state.value = null
             } catch (e: CancellationException) {
-                _state.value = null
+                if (activeJob === myJob) _state.value = null
                 throw e
             } catch (e: Exception) {
-                val cur = _state.value
-                _state.value = NovelAiBatchState(
-                    sourceId = sourceId,
-                    titleId = titleId,
-                    phase = cur?.phase ?: phase,
-                    done = cur?.done ?: 0,
-                    total = ordered.size,
-                    currentChapterTitle = cur?.currentChapterTitle,
-                    error = e.message ?: e.toString(),
-                )
+                if (activeJob === myJob) {
+                    val cur = _state.value
+                    _state.value = NovelAiBatchState(
+                        sourceId = sourceId,
+                        titleId = titleId,
+                        phase = cur?.phase ?: phase,
+                        done = cur?.done ?: 0,
+                        total = ordered.size,
+                        currentChapterTitle = cur?.currentChapterTitle,
+                        error = e.message ?: e.toString(),
+                    )
+                }
             } finally {
-                activeJob = null
+                if (activeJob === myJob) activeJob = null
             }
         }
     }
@@ -263,12 +269,13 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
         val allOrdered = allChapters.inReadingOrder()
         val chapterOrder = allOrdered.withIndex().associate { (i, c) -> c.id to i }
         activeJob = app.appScope.launch {
+            val myJob = coroutineContext[Job]
             try {
                 val prefs = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
                 val alreadyIndexed = dao.digestedChapters(sourceId, titleId).toSet()
                 val todo = ordered.filter { it.id !in alreadyIndexed }
                 if (todo.isEmpty()) {
-                    _state.value = null
+                    if (activeJob === myJob) _state.value = null
                     return@launch
                 }
                 val recapLang = prefs.novelTranslateTo ?: Locale.getDefault().language.ifBlank { "en" }
@@ -292,26 +299,29 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
                     } else {
                         val blocks = loadChapterBlocks(sourceId, titleId, ch)
                         runCatching { storyIndex.index(sourceId, titleId, LoadedNovelChapter(ch, blocks)) }
+                                .onFailure { if (it is CancellationException) throw it }
                         blocks.mapNotNull { it.originalText() }
                     }
                 }
-                _state.value = null
+                if (activeJob === myJob) _state.value = null
             } catch (e: CancellationException) {
-                _state.value = null
+                if (activeJob === myJob) _state.value = null
                 throw e
             } catch (e: Exception) {
-                val cur = _state.value
-                _state.value = NovelAiBatchState(
-                    sourceId = sourceId,
-                    titleId = titleId,
-                    phase = NovelAiBatchPhase.Indexing,
-                    done = cur?.done ?: 0,
-                    total = cur?.total ?: ordered.size,
-                    currentChapterTitle = cur?.currentChapterTitle,
-                    error = e.message ?: e.toString(),
-                )
+                if (activeJob === myJob) {
+                    val cur = _state.value
+                    _state.value = NovelAiBatchState(
+                        sourceId = sourceId,
+                        titleId = titleId,
+                        phase = NovelAiBatchPhase.Indexing,
+                        done = cur?.done ?: 0,
+                        total = cur?.total ?: ordered.size,
+                        currentChapterTitle = cur?.currentChapterTitle,
+                        error = e.message ?: e.toString(),
+                    )
+                }
             } finally {
-                activeJob = null
+                if (activeJob === myJob) activeJob = null
             }
         }
     }

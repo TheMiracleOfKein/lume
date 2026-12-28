@@ -345,19 +345,6 @@ internal fun userPrompt(
     }
 }.trimEnd()
 
-/** Legacy JSON prompt helper kept only for any callers constructing JSON glossary maps. */
-internal fun userPromptJson(paragraphs: List<Pair<Int, String>>, glossary: Map<Int, SuggestedTerm>, previous: List<String>): String = buildJsonObject {
-    if (glossary.isNotEmpty()) {
-        putJsonObject("glossary") {
-            glossary.forEach { (n, t) -> putJsonArray(n.toString()) { add(t.source); add(t.target) } }
-        }
-    }
-    if (previous.isNotEmpty()) putJsonArray("previous_translated") { previous.forEach { add(JsonPrimitive(it)) } }
-    putJsonArray("paragraphs") {
-        paragraphs.forEach { (id, html) -> addJsonObject { put("id", id); put("html", html) } }
-    }
-}.toString()
-
 /** What the model answered: translated paragraphs by id and the new terms it listed. */
 internal data class LlmTranslation(val paragraphs: Map<Int, String>, val terms: List<SuggestedTerm>)
 

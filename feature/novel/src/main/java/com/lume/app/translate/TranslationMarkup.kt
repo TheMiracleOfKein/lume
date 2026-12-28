@@ -18,14 +18,16 @@ data class GlossaryEntry(val source: String, val target: String)
  */
 object TranslationMarkup {
     /** The block as engine input, or null for blocks that aren't translated (images, dividers, blank text). */
-    fun toHtml(block: NovelBlock, glossary: List<GlossaryEntry>): String? {
+    fun toHtml(block: NovelBlock, glossary: List<GlossaryEntry>): String? =
+        toHtml(block, GlossaryMatcher(glossary))
+
+    internal fun toHtml(block: NovelBlock, matcher: GlossaryMatcher): String? {
         val spans = when (block) {
             is NovelBlock.Paragraph -> block.spans
             is NovelBlock.Heading -> block.spans
             else -> return null
         }
         if (spans.all { it.text.isBlank() }) return null
-        val matcher = GlossaryMatcher(glossary)
         return buildString {
             for (span in spans) {
                 if (span.bold) append("<b>")

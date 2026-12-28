@@ -128,7 +128,7 @@ class DemonicEngine(
 
     private fun prettyTitle(id: String): String {
         val slug = id.substringAfterLast('/').substringBefore('?')
-        return URLDecoder.decode(slug, "UTF-8")
+        return runCatching { URLDecoder.decode(slug, "UTF-8") }.getOrElse { slug }
             .replace("%27", "'")
             .replace('-', ' ')
             .trim()

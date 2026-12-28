@@ -43,6 +43,7 @@ object SyncCodec {
     fun decode(bytes: ByteArray, passphrase: String?): String {
         val zipped = if (isEncrypted(bytes)) {
             if (passphrase.isNullOrEmpty()) throw SyncPassphraseException(missing = true)
+            if (bytes.size < MAGIC.size + SALT + NONCE) throw SyncPassphraseException(missing = false)
             val salt = bytes.copyOfRange(MAGIC.size, MAGIC.size + SALT)
             val nonce = bytes.copyOfRange(MAGIC.size + SALT, MAGIC.size + SALT + NONCE)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")

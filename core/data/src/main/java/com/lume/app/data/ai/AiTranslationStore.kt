@@ -57,9 +57,19 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
                 GZIPOutputStream(tmp.outputStream().buffered()).use { gz ->
                     gz.write(blocksJson.toByteArray(Charsets.UTF_8))
                 }
-                if (target.exists()) target.delete()
                 if (!tmp.renameTo(target)) {
-                    tmp.copyTo(target, overwrite = true)
+                    val backup = File(dir, "${target.name}.bak")
+                    backup.delete()
+                    val backedUp = target.exists() && target.renameTo(backup)
+                    try {
+                        if (!tmp.renameTo(target)) {
+                            tmp.copyTo(target, overwrite = true)
+                        }
+                        if (backedUp) backup.delete()
+                    } catch (e: Throwable) {
+                        if (backedUp && !target.exists()) backup.renameTo(target)
+                        throw e
+                    }
                 }
             } finally {
                 tmp.delete()
@@ -83,13 +93,21 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
         withContext(Dispatchers.IO) {
             val meta = dao.getAiTranslation(sourceId, titleId, chapterId) ?: return@withContext null
             val file = fileFor(sourceId, titleId, chapterId)
-            val json = runCatching {
-                if (!file.exists()) return@runCatching null
+            if (!file.exists()) {
+                dao.deleteAiTranslation(sourceId, titleId, chapterId)
+                return@withContext null
+            }
+            val json = try {
                 GZIPInputStream(file.inputStream().buffered()).use { it.readBytes().toString(Charsets.UTF_8) }
-            }.getOrNull()
-            if (json == null) {
+            } catch (_: java.util.zip.ZipException) {
                 dao.deleteAiTranslation(sourceId, titleId, chapterId)
                 file.delete()
+                return@withContext null
+            } catch (_: java.io.EOFException) {
+                dao.deleteAiTranslation(sourceId, titleId, chapterId)
+                file.delete()
+                return@withContext null
+            } catch (_: java.io.IOException) {
                 return@withContext null
             }
             SavedAiTranslation(meta, json)
@@ -104,7 +122,7 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
     suspend fun deleteMany(sourceId: String, titleId: String, chapterIds: List<String>) = withContext(Dispatchers.IO) {
         if (chapterIds.isEmpty()) return@withContext
         chapterIds.forEach { fileFor(sourceId, titleId, it).delete() }
-        dao.deleteAiTranslations(sourceId, titleId, chapterIds)
+        chapterIds.chunked(500).forEach { dao.deleteAiTranslations(sourceId, titleId, it) }
         clearTranslateCache()
     }
 

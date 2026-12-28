@@ -165,6 +165,9 @@ class TrackerAuthActivity : ComponentActivity() {
             modifier = modifier,
             onRelease = {
                 onCreated(null)
+                it.stopLoading()
+                it.webViewClient = android.webkit.WebViewClient()
+                it.webChromeClient = null
                 it.destroy()
             },
             factory = { ctx ->
@@ -186,13 +189,13 @@ class TrackerAuthActivity : ComponentActivity() {
                             request: WebResourceRequest?,
                         ): Boolean {
                             val u = request?.url?.toString() ?: return false
-                            return super.shouldOverrideUrlLoading(view, request) || handleRedirect(u, trackerId, onHandled)
+                            return handleRedirect(u, trackerId, onHandled) || super.shouldOverrideUrlLoading(view, request)
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                             val u = url ?: return false
-                            return super.shouldOverrideUrlLoading(view, url) || handleRedirect(u, trackerId, onHandled)
+                            return handleRedirect(u, trackerId, onHandled) || super.shouldOverrideUrlLoading(view, url)
                         }
 
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {

@@ -127,9 +127,11 @@ class LibBookmarkImport(
         val categoryByFolder = HashMap<String, Long>()
         for (folder in plan.folders) {
             val found = existing.firstOrNull { it.name.equals(folder.name, ignoreCase = true) }
-            val id = found?.id ?: dao.upsertCategory(
-                CategoryEntity(name = folder.name, sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1),
-            ).also { newId -> existing += CategoryEntity(id = newId, name = folder.name, sortOrder = existing.size) }
+            val id = found?.id ?: run {
+                val sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                dao.upsertCategory(CategoryEntity(name = folder.name, sortOrder = sortOrder))
+                    .also { newId -> existing += CategoryEntity(id = newId, name = folder.name, sortOrder = sortOrder) }
+            }
             categoryByFolder[folder.id] = id
         }
         var added = 0

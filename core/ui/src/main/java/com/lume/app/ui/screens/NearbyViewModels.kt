@@ -183,6 +183,10 @@ class NearbySendViewModel(private val app: AppContainer) : ViewModel() {
         }
     }
 
+    private suspend fun setPhase(next: SendPhase) = withContext(Dispatchers.Main.immediate) {
+        phase = next
+    }
+
     private suspend fun handle(client: Socket) {
         active = client
         cancelled = false
@@ -193,31 +197,38 @@ class NearbySendViewModel(private val app: AppContainer) : ViewModel() {
             paired = true
             client.soTimeout = 0
             val choice = CompletableDeferred<Boolean>().also { decision = it }
-            phase = SendPhase.Confirm(handshake.peerName, handshake.code)
+            setPhase(SendPhase.Confirm(handshake.peerName, handshake.code))
             if (!choice.await()) {
-                phase = waitingPhase()
+                setPhase(waitingPhase())
                 return
             }
             val offer = offer ?: return
-            phase = SendPhase.Sending(handshake.peerName, 0, offer.totalBytes)
+            setPhase(SendPhase.Sending(handshake.peerName, 0, offer.totalBytes))
             client.soTimeout = TRANSFER_TIMEOUT
             val throttle = ProgressThrottle()
             val result = NearbySender(handshake).send(offer, app.nearby::pagesOf) { sent, total ->
-                if (throttle.ready(sent, total)) phase = SendPhase.Sending(handshake.peerName, sent, total)
+                if (throttle.ready(sent, total)) {
+                    viewModelScope.launch(Dispatchers.Main.immediate) {
+                        phase = SendPhase.Sending(handshake.peerName, sent, total)
+                    }
+                }
             }
-            phase = SendPhase.Finished(
-                when (result) {
-                    is SendResult.Sent -> NearbyOutcome.Done(result.chapters)
-                    SendResult.Declined -> NearbyOutcome.Declined
-                },
+            setPhase(
+                SendPhase.Finished(
+                    when (result) {
+                        is SendResult.Sent -> NearbyOutcome.Done(result.chapters)
+                        SendResult.Declined -> NearbyOutcome.Declined
+                    },
+                ),
             )
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // A stray connection that never paired just lets the screen keep waiting.
-            phase = when {
-                !paired -> phase
-                cancelled -> SendPhase.Finished(NearbyOutcome.Cancelled)
-                else -> SendPhase.Finished(NearbyOutcome.Failed(e.message))
+            if (paired) {
+                setPhase(
+                    if (cancelled) SendPhase.Finished(NearbyOutcome.Cancelled)
+                    else SendPhase.Finished(NearbyOutcome.Failed(e.message)),
+                )
             }
         } finally {
             decision = null
@@ -235,7 +246,8 @@ class NearbySendViewModel(private val app: AppContainer) : ViewModel() {
     fun cancel() {
         cancelled = true
         decision?.complete(false)
-        runCatching { active?.close() }
+        val socket = active
+        app.appScope.launch(Dispatchers.IO) { runCatching { socket?.close() } }
     }
 
     /** After a transfer: keep listening for the next phone (or the same one, to resume). */
@@ -246,8 +258,12 @@ class NearbySendViewModel(private val app: AppContainer) : ViewModel() {
     override fun onCleared() {
         advertiser.stop()
         decision?.complete(false)
-        runCatching { active?.close() }
-        runCatching { server?.close() }
+        val socket = active
+        val srv = server
+        app.appScope.launch(Dispatchers.IO) {
+            runCatching { socket?.close() }
+            runCatching { srv?.close() }
+        }
     }
 
     private companion object {
@@ -309,6 +325,10 @@ class NearbyReceiveViewModel(private val app: AppContainer) : ViewModel() {
         last?.let { (host, port) -> connect(host, port) }
     }
 
+    private suspend fun setPhase(next: ReceivePhase) = withContext(Dispatchers.Main.immediate) {
+        phase = next
+    }
+
     private suspend fun run(host: String, port: Int) {
         val socket = Socket()
         active = socket
@@ -318,21 +338,21 @@ class NearbyReceiveViewModel(private val app: AppContainer) : ViewModel() {
             socket.soTimeout = HANDSHAKE_TIMEOUT
             val handshake = NearbyChannel.connect(socket.getInputStream(), socket.getOutputStream(), app.nearby.deviceName())
             paired = true
-            phase = ReceivePhase.Paired(handshake.peerName, handshake.code)
+            setPhase(ReceivePhase.Paired(handshake.peerName, handshake.code))
             socket.soTimeout = 0 // the sender's owner may take a while to confirm
             val receiver = NearbyReceiver(handshake)
             val offer = receiver.readOffer()
             val plan = app.nearby.plan(offer)
             val choice = CompletableDeferred<Boolean>().also { decision = it }
-            phase = ReceivePhase.Review(handshake.peerName, handshake.code, offer, plan)
+            setPhase(ReceivePhase.Review(handshake.peerName, handshake.code, offer, plan))
             if (!choice.await()) {
                 runCatching { receiver.decline() }
-                phase = ReceivePhase.Find
+                setPhase(ReceivePhase.Find)
                 return
             }
             socket.soTimeout = TRANSFER_TIMEOUT
             val total = offer.keys().filter { it !in plan.skip }.sumOf(offer::bytesOf)
-            phase = ReceivePhase.Receiving(handshake.peerName, 0, total)
+            setPhase(ReceivePhase.Receiving(handshake.peerName, 0, total))
             val throttle = ProgressThrottle()
             val prepared = mutableSetOf<String>()
             val count = receiver.receive(
@@ -341,16 +361,22 @@ class NearbyReceiveViewModel(private val app: AppContainer) : ViewModel() {
                 workDir = app.nearby.workDir(),
                 save = { title, chapter, files -> app.nearby.saveReceived(offer, title, chapter, files, prepared) },
             ) { received, all ->
-                if (throttle.ready(received, all)) phase = ReceivePhase.Receiving(handshake.peerName, received, all)
+                if (throttle.ready(received, all)) {
+                    viewModelScope.launch(Dispatchers.Main.immediate) {
+                        phase = ReceivePhase.Receiving(handshake.peerName, received, all)
+                    }
+                }
             }
-            phase = ReceivePhase.Finished(NearbyOutcome.Done(count))
+            setPhase(ReceivePhase.Finished(NearbyOutcome.Done(count)))
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            phase = when {
-                cancelled -> if (paired) ReceivePhase.Finished(NearbyOutcome.Cancelled) else ReceivePhase.Find
-                // The sender turned this phone away before sending anything.
-                paired && phase is ReceivePhase.Paired && e is java.io.EOFException ->ReceivePhase.Finished(NearbyOutcome.Declined)
-                else -> ReceivePhase.Finished(NearbyOutcome.Failed(e.message))
+            withContext(Dispatchers.Main.immediate) {
+                phase = when {
+                    cancelled -> if (paired) ReceivePhase.Finished(NearbyOutcome.Cancelled) else ReceivePhase.Find
+                    // The sender turned this phone away before sending anything.
+                    paired && phase is ReceivePhase.Paired && e is java.io.EOFException -> ReceivePhase.Finished(NearbyOutcome.Declined)
+                    else -> ReceivePhase.Finished(NearbyOutcome.Failed(e.message))
+                }
             }
         } finally {
             decision = null
@@ -366,7 +392,8 @@ class NearbyReceiveViewModel(private val app: AppContainer) : ViewModel() {
     fun cancel() {
         cancelled = true
         decision?.complete(false)
-        runCatching { active?.close() }
+        val socket = active
+        app.appScope.launch(Dispatchers.IO) { runCatching { socket?.close() } }
     }
 
     fun backToFind() {
@@ -376,7 +403,8 @@ class NearbyReceiveViewModel(private val app: AppContainer) : ViewModel() {
     override fun onCleared() {
         discovery.close()
         decision?.complete(false)
-        runCatching { active?.close() }
+        val socket = active
+        app.appScope.launch(Dispatchers.IO) { runCatching { socket?.close() } }
     }
 
     private companion object {

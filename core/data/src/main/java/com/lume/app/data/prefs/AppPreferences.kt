@@ -418,8 +418,6 @@ class AppPreferences(
 
     suspend fun setGlobalSearchNsfw(value: Boolean) = put(globalSearchNsfwKey, value)
 
-    suspend fun setDarkTheme(value: Boolean) = put(darkThemeKey, value)
-
     suspend fun setActiveSourceId(id: String, kind: com.lume.app.domain.MediaKind = com.lume.app.domain.MediaKind.Comics) =
         put(activeSourceKey(kind), id)
 

@@ -79,7 +79,9 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
                         if (n <= 0) break
                         scanned += n
                         if ((0 until n).any { next[it] < 0 }) {
-                            return@use if (n == next.size) next else next.copyOf(n)
+                            var start = 0
+                            while (start < minOf(3, n) && (next[start].toInt() and 0xC0) == 0x80) start++
+                            return@use next.copyOfRange(start, n)
                         }
                     }
                 }

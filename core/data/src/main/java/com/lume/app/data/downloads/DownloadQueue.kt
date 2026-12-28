@@ -260,7 +260,10 @@ class DownloadQueue(
                 val bySource = HashMap<String, Long>()
                 while (true) {
                     if (prefs.downloadsPaused.value) break
-                    if (!isNetworkAllowed()) break
+                    if (!isNetworkAllowed()) {
+                        stopActive()
+                        break
+                    }
                     // Drop finished jobs.
                     bySource.entries.removeAll { (_, id) -> active[id]?.isActive != true }
                     val waiting = dao.pendingDownloadQueue().filter { it.status == DownloadQueueEntity.STATUS_PENDING }

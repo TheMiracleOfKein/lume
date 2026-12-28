@@ -387,9 +387,19 @@ class BackupRepository(
         val tmp = File(dir, "$prefix$stamp.json.tmp")
         try {
             tmp.writeText(backupJson())
-            if (file.exists()) file.delete()
             if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
+                val backup = File(dir, "${file.name}.bak")
+                backup.delete()
+                val backedUp = file.exists() && file.renameTo(backup)
+                try {
+                    if (!tmp.renameTo(file)) {
+                        tmp.copyTo(file, overwrite = true)
+                    }
+                    if (backedUp) backup.delete()
+                } catch (e: Throwable) {
+                    if (backedUp && !file.exists()) backup.renameTo(file)
+                    throw e
+                }
             }
         } finally {
             tmp.delete()
@@ -428,7 +438,13 @@ class BackupRepository(
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val created = DocumentsContract.createDocument(resolver, parent, "application/json", file.name)
             ?: error("createDocument")
-        resolver.openOutputStream(created, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } }
+        try {
+            val out = resolver.openOutputStream(created, "wt") ?: error("openOutputStream")
+            out.use { stream -> file.inputStream().use { it.copyTo(stream) } }
+        } catch (e: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(resolver, created) }
+            throw e
+        }
         // Rotation in the folder too: the oldest automatic backups go.
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val found = mutableListOf<Pair<String, String>>()
@@ -662,7 +678,9 @@ class BackupRepository(
         for (manga in backup.backupManga.filter { it.favorite }) {
             val sourceId = sourceNames[manga.source]?.let { MihonBackupFormat.matchSource(it, lumeSources) }
             val source = sourceId?.let(sources::sourceById)
-            val link = source?.let { if (manga.url.startsWith("http")) manga.url else it.manifest.baseUrl.trimEnd('/') + manga.url }
+            val link = source?.let {
+                if (manga.url.startsWith("http")) manga.url else it.manifest.baseUrl.trimEnd('/') + "/" + manga.url.trimStart('/')
+            }
             val titleId = link?.let { runCatching { source.titleIdFromUrl(it) }.getOrNull() }
             if (source == null || titleId == null) {
                 unmatched += manga.title.ifBlank { manga.url }
@@ -729,8 +747,9 @@ class BackupRepository(
     /** The id of the category called [name] (case-insensitive); creates it when it's new. */
     private suspend fun categoryIdByName(name: String, existing: MutableList<CategoryEntity>): Long {
         existing.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it.id }
-        val id = dao.upsertCategory(CategoryEntity(name = name, sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1))
-        existing += CategoryEntity(id = id, name = name, sortOrder = existing.size)
+        val sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val id = dao.upsertCategory(CategoryEntity(name = name, sortOrder = sortOrder))
+        existing += CategoryEntity(id = id, name = name, sortOrder = sortOrder)
         return id
     }
 
@@ -1137,7 +1156,7 @@ class BackupRepository(
 internal const val MAX_BACKUP_BYTES = 64L * 1024 * 1024
 
 /** Reads the whole stream, but throws once it passes [max] bytes (a huge or zip-bomb file). */
-internal fun java.io.InputStream.readCapped(max: Long): ByteArray {
+fun java.io.InputStream.readCapped(max: Long): ByteArray {
     val out = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(64 * 1024)
     var total = 0L

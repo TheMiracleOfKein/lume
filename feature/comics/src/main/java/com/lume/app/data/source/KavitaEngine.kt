@@ -120,7 +120,9 @@ class KavitaEngine(
 
     override suspend fun getTitle(id: String): TitleDetails {
         val series = get("/api/Series/${pathSegment(id)}")
-        val metadata = runCatching { get("/api/Series/metadata?seriesId=${urlEncode(id)}") }.getOrNull()
+        val metadata = runCatching { get("/api/Series/metadata?seriesId=${urlEncode(id)}") }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
         return parseDetails(series, metadata)
     }
 

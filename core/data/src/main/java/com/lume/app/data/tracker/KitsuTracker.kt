@@ -53,7 +53,7 @@ class KitsuTracker(
             .add("client_id", CLIENT_ID)
             .add("client_secret", CLIENT_SECRET)
             .build()
-        if (!storeTokens(body)) return@withContext false
+        if (storeTokens(body) != 0) return@withContext false
         val userId = api({ url("$API/users?filter[self]=true").get() }) { response ->
             val text = response.textOrNull() ?: return@api null
             val data = json.parseToJsonElement(text).jsonObject["data"] as? JsonArray
@@ -67,23 +67,23 @@ class KitsuTracker(
         true
     }
 
-    private suspend fun storeTokens(form: FormBody): Boolean {
+    /** Returns 0 on success, the HTTP status code on error response, or -1 on malformed payload. */
+    private suspend fun storeTokens(form: FormBody): Int {
         val request = Request.Builder().url(OAUTH).post(form).build()
         return http.okHttp.newCall(request).execute().use { response ->
             val text = response.body.string()
-            lastTokenStatus = if (response.isSuccessful) 0 else response.code
-            if (!response.isSuccessful) return@use false
-            val obj = json.parseToJsonElement(text).jsonObject
-            val token = (obj["access_token"] as? JsonPrimitive)?.contentOrNull ?: return@use false
+            if (!response.isSuccessful) return@use response.code
+            val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return@use -1
+            val token = (obj["access_token"] as? JsonPrimitive)?.contentOrNull ?: return@use -1
             prefs.setTrackerValue(id, "access_token", token)
             (obj["refresh_token"] as? JsonPrimitive)?.contentOrNull?.let { prefs.setTrackerValue(id, "refresh_token", it) }
-            true
+            0
         }
     }
 
     private suspend fun refresh(): Boolean {
         val refresh = prefs.trackerValue(id, "refresh_token") ?: return false
-        val ok = storeTokens(
+        val status = storeTokens(
             FormBody.Builder()
                 .add("grant_type", "refresh_token")
                 .add("refresh_token", refresh)
@@ -92,12 +92,9 @@ class KitsuTracker(
                 .build(),
         )
         // Only a refused refresh token signs out; a server error may pass.
-        if (!ok && lastTokenStatus in 400..401) logout()
-        return ok
+        if (status in 400..401) logout()
+        return status == 0
     }
-
-    /** HTTP status of the last refused token request (0 when it was not refused). */
-    private var lastTokenStatus = 0
 
     private val refreshLock = kotlinx.coroutines.sync.Mutex()
 

@@ -262,7 +262,8 @@ class OpdsEngine(
         fragment.removePrefix("pse=").takeIf { fragment.startsWith("pse=") }?.toIntOrNull()?.let { count ->
             return streamPages(href, count)
         }
-        val ext = fragment.removePrefix("ext=").ifEmpty { "cbz" }
+        val rawExt = fragment.removePrefix("ext=").lowercase().filter { it.isLetterOrDigit() }
+        val ext = rawExt.takeIf { it in ALLOWED_EXTS } ?: "cbz"
         return downloadedPages(href, ext)
     }
 
@@ -373,7 +374,7 @@ class OpdsEngine(
             if (!id.startsWith(PREFIX)) return null
             val parts = id.removePrefix(PREFIX).split(':', limit = 2)
             if (parts.size != 2) return null
-            return URLDecoder.decode(parts[0], "UTF-8") to URLDecoder.decode(parts[1], "UTF-8")
+            return runCatching { URLDecoder.decode(parts[0], "UTF-8") to URLDecoder.decode(parts[1], "UTF-8") }.getOrNull()
         }
     }
 
@@ -383,6 +384,7 @@ class OpdsEngine(
         const val PSE_MAX_WIDTH = 1600
         const val MAX_SECTIONS = 12
         const val MAX_DESCENT = 3
+        val ALLOWED_EXTS = setOf("cbz", "zip", "cbr", "rar", "cb7", "7z", "pdf")
         const val MAX_NESTING = 2
         const val MAX_FOLDERS = 12
         const val MAX_FEED_PAGES = 20

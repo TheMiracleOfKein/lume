@@ -76,25 +76,3 @@ class OfflineTitleCache(
     }
 
 }
-
-/**
- * Network-first load with an offline fallback that does not swallow errors: if [fetch] fails and
- * [fallback] has nothing usable, the original exception (Cloudflare challenge, HTTP 403, …) is
- * rethrown so screens can show the real reason or open the challenge WebView.
- */
-suspend fun <T : Any> networkOr(
-    source: CatalogSource?,
-    fetch: suspend CatalogSource.() -> T,
-    isUsable: (T) -> Boolean = { true },
-    fallback: suspend () -> T?,
-): T? {
-    if (source == null) return fallback()
-    val failure = try {
-        return source.fetch()
-    } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        e
-    }
-    return fallback()?.takeIf(isUsable) ?: throw failure
-}

@@ -66,22 +66,19 @@ class MyAnimeListTracker(
             .add("code_verifier", verifier)
             .add("redirect_uri", REDIRECT_URI)
             .build()
-        storeTokens(Request.Builder().url("$OAUTH/token").post(body).build())
+        storeTokens(Request.Builder().url("$OAUTH/token").post(body).build()) == 0
     }
 
-    /** HTTP status of the last refused token request (0 when it was not refused). */
-    private var lastTokenStatus = 0
-
-    private suspend fun storeTokens(request: Request): Boolean =
+    /** Returns 0 on success, the HTTP status code on error response, or -1 on malformed payload. */
+    private suspend fun storeTokens(request: Request): Int =
         http.okHttp.newCall(request).execute().use { response ->
             val text = response.body.string()
-            lastTokenStatus = if (response.isSuccessful) 0 else response.code
-            if (!response.isSuccessful) return@use false
-            val obj = json.parseToJsonElement(text).jsonObject
-            val token = (obj["access_token"] as? JsonPrimitive)?.contentOrNull ?: return@use false
+            if (!response.isSuccessful) return@use response.code
+            val obj = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return@use -1
+            val token = (obj["access_token"] as? JsonPrimitive)?.contentOrNull ?: return@use -1
             prefs.setTrackerValue(id, "access_token", token)
             (obj["refresh_token"] as? JsonPrimitive)?.contentOrNull?.let { prefs.setTrackerValue(id, "refresh_token", it) }
-            true
+            0
         }
 
     private suspend fun refresh(): Boolean {
@@ -91,10 +88,10 @@ class MyAnimeListTracker(
             .add("grant_type", "refresh_token")
             .add("refresh_token", refresh)
             .build()
-        val ok = storeTokens(Request.Builder().url("$OAUTH/token").post(body).build())
+        val status = storeTokens(Request.Builder().url("$OAUTH/token").post(body).build())
         // Only a refused refresh token signs out; a server error may pass.
-        if (!ok && lastTokenStatus in 400..401) logout()
-        return ok
+        if (status in 400..401) logout()
+        return status == 0
     }
 
     private val refreshLock = kotlinx.coroutines.sync.Mutex()

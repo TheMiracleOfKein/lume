@@ -78,6 +78,7 @@ class ReadAloudEngine(
     private var sleep: SleepTimer = SleepTimer.Off
     private var problem: ReadAloudProblem? = null
     private var warnedLocale: Locale? = null
+    private var consecutiveErrors = 0
 
     /** The chapter was read to its end; resuming goes on with the next one. */
     private var pendingNext = false
@@ -337,6 +338,7 @@ class ReadAloudEngine(
     override fun onStart(id: String) {
         val i = parse(id) ?: return
         if (status != ReadAloudStatus.Playing) return
+        consecutiveErrors = 0
         index = i
         track()
         publishState()
@@ -346,6 +348,7 @@ class ReadAloudEngine(
     override fun onDone(id: String) {
         val i = parse(id) ?: return
         if (status != ReadAloudStatus.Playing) return
+        consecutiveErrors = 0
         if (i >= script.lastIndex) {
             index = script.lastIndex
             chapterEnd()
@@ -361,7 +364,23 @@ class ReadAloudEngine(
         fill()
     }
 
-    override fun onError(id: String) = onDone(id)
+    override fun onError(id: String) {
+        val i = parse(id) ?: return
+        if (status != ReadAloudStatus.Playing) return
+        consecutiveErrors++
+        if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+            problem = ReadAloudProblem.NoEngine
+            pause()
+            return
+        }
+        if (i >= script.lastIndex) {
+            index = script.lastIndex
+            chapterEnd()
+            return
+        }
+        index = i + 1
+        fill()
+    }
 
     // ---- Saving -----------------------------------------------------------------------------
 
@@ -418,5 +437,6 @@ class ReadAloudEngine(
 
         /** While playing, the spot is saved at most this often. */
         const val SAVE_EVERY_MS = 5_000L
+        const val MAX_CONSECUTIVE_ERRORS = 3
     }
 }

@@ -99,7 +99,6 @@ data class ChapterNotes(
 private val NOTE_KINDS = setOf("character", "place", "group", "item")
 private const val MAX_NAME_LENGTH = 60
 private const val MAX_FACT_CHARS = 300
-private const val MAX_LABEL_LENGTH = 80
 
 /** Notes from the model's structured JSON object; supports both new structured fields and legacy `summary`/`names`. */
 internal fun parseNotes(o: JsonObject?): ChapterNotes {

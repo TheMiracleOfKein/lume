@@ -93,12 +93,17 @@ fun CloudflareChallengeOverlay(
             fontSize = 14.sp,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
+        val released = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+        var autoContinueRunnable by remember { mutableStateOf<Runnable?>(null) }
         AndroidView(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(top = 8.dp),
             onRelease = {
+                released.set(true)
+                autoContinueRunnable?.let { r -> it.removeCallbacks(r) }
+                autoContinueRunnable = null
                 it.stopLoading()
                 it.webViewClient = WebViewClient()
                 it.destroy()
@@ -115,20 +120,25 @@ fun CloudflareChallengeOverlay(
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     // cf_clearance is bound to the UA that solved it: use the app's UA, not the WebView's.
                     settings.userAgentString = http.userAgent
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : GuardedWebViewClient(http.servers) {
                         override fun onPageFinished(view: WebView?, url: String?) {
+                            if (released.get()) return
                             if (AntiBot.isChallengePageTitle(view?.title) || AntiBot.isChallengeUrl(url)) {
                                 sawChallenge.value = true
                                 return
                             }
                             siteReady.value = true
                             // The challenge redirected to the real site: clearance cookie is set.
-                            if (sawChallenge.value) view?.postDelayed({ finish() }, AUTO_CONTINUE_DELAY_MS)
+                            if (sawChallenge.value) {
+                                autoContinueRunnable?.let { r -> view?.removeCallbacks(r) }
+                                val r = Runnable { if (!released.get()) finish() }
+                                autoContinueRunnable = r
+                                view?.postDelayed(r, AUTO_CONTINUE_DELAY_MS)
+                            }
                         }
                     }
                     if (isAllowedNavigationUrl(origin, http.servers)) {

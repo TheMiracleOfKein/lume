@@ -120,7 +120,8 @@ class LibSocialEngine(
                 .mapNotNull { obj -> stringOrNull(obj["id"])?.let { id -> id to stringOrNull(obj["url"]) } }
                 .sortedBy { (id, _) -> SERVER_PREFERENCE.indexOf(id).let { if (it < 0) SERVER_PREFERENCE.size else it } }
                 .mapNotNull { it.second }
-        }.getOrDefault(emptyList())
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(emptyList())
         if (servers.isNotEmpty()) imageServersCache = servers
         return servers
     }

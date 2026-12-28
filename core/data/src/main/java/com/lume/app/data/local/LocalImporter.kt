@@ -157,8 +157,7 @@ class LocalImporter(
                         skipped++
                         continue
                     }
-                    if (dest.exists()) dest.delete()
-                    if (!partial.renameTo(dest)) {
+                    if (!replaceSafely(partial, dest)) {
                         skipped++
                         continue
                     }
@@ -256,13 +255,31 @@ class LocalImporter(
         val partial = File(dest.parentFile, dest.name + ".part")
         try {
             resolver.openInputStream(uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } } ?: return Copy.Failed
-            if (dest.exists()) dest.delete()
-            if (!partial.renameTo(dest)) return Copy.Failed
+            if (!replaceSafely(partial, dest)) return Copy.Failed
         } finally {
             partial.delete()
         }
         record(run, doc, dest)
         return if (entry == null) Copy.New else Copy.Updated
+    }
+
+    private fun replaceSafely(source: File, dest: File): Boolean {
+        if (source.renameTo(dest)) return true
+        val backup = File(dest.parentFile, dest.name + ".bak")
+        backup.delete()
+        val backedUp = dest.exists() && dest.renameTo(backup)
+        return try {
+            if (source.renameTo(dest)) {
+                if (backedUp) backup.delete()
+                true
+            } else {
+                if (backedUp && !dest.exists()) backup.renameTo(dest)
+                false
+            }
+        } catch (e: Throwable) {
+            if (backedUp && !dest.exists()) backup.renameTo(dest)
+            throw e
+        }
     }
 
     private suspend fun record(run: Run, doc: Doc, dest: File) {
@@ -281,10 +298,11 @@ class LocalImporter(
         val out = mutableListOf<Doc>()
         resolver.query(uri, columns, null, null, null)?.use { c ->
             while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
                 val name = c.getString(1) ?: continue
                 if (name.startsWith(".")) continue
                 out += Doc(
-                    id = c.getString(0),
+                    id = id,
                     name = name,
                     isDir = c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR,
                     size = if (c.isNull(3)) 0 else c.getLong(3),

@@ -1,5 +1,6 @@
 package com.lume.app.llm
 
+import com.lume.app.data.network.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -317,7 +318,7 @@ class LlmClient(
                 answer = post(body)
             } catch (e: ParamsRefused) {
                 // Each round drops at least one parameter that was sent, so this ends.
-                refused[refusedKey] = dropped + e.params
+                refused.compute(refusedKey) { _, prev -> prev.orEmpty() + e.params }
             } catch (e: ServiceHttpException) {
                 if (e.code !in RETRY_CODES || httpAttempts >= retries) throw e
                 val backoff = (2_000L * (1 shl httpAttempts)).coerceAtMost(MAX_RETRY_MS)
@@ -338,7 +339,7 @@ class LlmClient(
         val quick = http.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).build()
         val request = Request.Builder().url("${config.baseUrl}/models").get().auth().build()
         val primaryError: ServiceHttpException? = try {
-            quick.newCall(request).execute().use { response ->
+            quick.newCall(request).await().use { response ->
                 val body = response.body.string()
                 if (response.isSuccessful) {
                     val parsed = parseModels(body)
@@ -362,12 +363,13 @@ class LlmClient(
                 .header("x-goog-api-key", config.key)
                 .build()
             val fallback = runCatching {
-                quick.newCall(nativeReq).execute().use { response ->
+                quick.newCall(nativeReq).await().use { response ->
                     val body = response.body.string()
                     if (!response.isSuccessful) throw llmError(response.code, body)
                     parseModels(body)
                 }
-            }.getOrNull()
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
             if (fallback != null) return@withContext fallback
         }
         // Fallback for Ollama servers when /models returns 404.
@@ -375,12 +377,13 @@ class LlmClient(
             val tagsUrl = config.baseUrl.removeSuffix("/v1").trimEnd('/') + "/api/tags"
             val tagsReq = Request.Builder().url(tagsUrl).get().auth().build()
             val fallback = runCatching {
-                quick.newCall(tagsReq).execute().use { response ->
+                quick.newCall(tagsReq).await().use { response ->
                     val body = response.body.string()
                     if (!response.isSuccessful) return@runCatching null
                     parseModels(body)
                 }
-            }.getOrNull()
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
             if (!fallback.isNullOrEmpty()) return@withContext fallback
         }
         if (primaryError != null) throw primaryError
@@ -391,20 +394,20 @@ class LlmClient(
     suspend fun openRouterCreditsLeft(): Double? = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("${config.baseUrl}/key").get().auth().build()
         val quick = http.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).build()
-        quick.newCall(request).execute().use { response ->
+        quick.newCall(request).await().use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) throw llmError(response.code, body)
             parseOpenRouterKey(body)
         }
     }
 
-    private fun post(body: String): LlmAnswer {
+    private suspend fun post(body: String): LlmAnswer {
         val request = Request.Builder()
             .url("${config.baseUrl}/chat/completions")
             .post(body.toRequestBody("application/json".toMediaType()))
             .auth()
             .build()
-        http.newCall(request).execute().use { response ->
+        http.newCall(request).await().use { response ->
             val text = response.body.string()
             if (response.code == 400 || response.code == 422) {
                 refusedParams(body, text).takeIf { it.isNotEmpty() }?.let { throw ParamsRefused(it) }

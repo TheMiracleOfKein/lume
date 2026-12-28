@@ -418,7 +418,7 @@ private fun TriStateChip(filter: SourceFilter.TriState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun filterFieldColors() = TextFieldDefaults.colors(
+internal fun filterFieldColors() = TextFieldDefaults.colors(
     focusedContainerColor = AppColors.search,
     unfocusedContainerColor = AppColors.search,
     focusedTextColor = AppColors.textPrimary,
