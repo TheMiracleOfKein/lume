@@ -177,18 +177,23 @@ private fun ZoomableIllustrationPage(src: String) {
                         val multiTouch = event.changes.count { it.pressed } > 1
                         if (multiTouch || scale > 1.01f) {
                             val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
-                            scale = nextScale
-                            offset = if (nextScale <= 1.01f) {
+                            val prevOffsetX = offset.x
+                            val maxX = size.width * (nextScale - 1f) / 2f
+                            val maxY = size.height * (nextScale - 1f) / 2f
+                            val nextOffset = if (nextScale <= 1.01f) {
                                 Offset.Zero
                             } else {
-                                val maxX = size.width * (nextScale - 1f) / 2f
-                                val maxY = size.height * (nextScale - 1f) / 2f
                                 Offset(
                                     (offset.x + panChange.x).coerceIn(-maxX, maxX),
                                     (offset.y + panChange.y).coerceIn(-maxY, maxY),
                                 )
                             }
-                            if (multiTouch || (scale > 1.01f && panChange != Offset.Zero)) {
+                            scale = nextScale
+                            offset = nextOffset
+                            val atHorizontalEdge = (prevOffsetX <= -maxX + 0.5f && panChange.x < 0f) ||
+                                (prevOffsetX >= maxX - 0.5f && panChange.x > 0f)
+                            val canConsumeHorizontal = kotlin.math.abs(panChange.x) > kotlin.math.abs(panChange.y) && !atHorizontalEdge
+                            if (multiTouch || (scale > 1.01f && (canConsumeHorizontal || kotlin.math.abs(panChange.y) >= kotlin.math.abs(panChange.x)) && panChange != Offset.Zero)) {
                                 event.changes.forEach { if (it.pressed) it.consume() }
                             }
                         }

@@ -1,6 +1,7 @@
 package com.lume.app.data.story
 
 import com.lume.app.AppContainer
+import com.lume.app.data.novel.novelLanguageName
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.inReadingOrder
 import com.lume.app.llm.AiFeature
@@ -117,11 +118,12 @@ class AiRecap(app: AppContainer, private val sourceId: String, private val title
         return stored + made
     }
 
-    /** Stored digests of [ids], preferring [lang]. */
+    /** Stored digests of [ids] matching [lang]. */
     private suspend fun storedDigests(ids: List<String>, lang: String): Map<String, String> =
         dao.digestsAnyLang(sourceId, titleId, ids)
+            .filter { it.lang == lang }
             .groupBy { it.chapterId }
-            .mapValues { (_, list) -> (list.firstOrNull { it.lang == lang } ?: list.maxBy { it.createdAt }).text }
+            .mapValues { (_, list) -> list.maxBy { it.createdAt }.text }
 
     /** Stored structured indexes + plain fallback of [ids], preferring [lang]. */
     private suspend fun storedIndexEntries(ids: List<String>, lang: String): Map<String, IndexedChapterInput> =
@@ -352,24 +354,13 @@ internal fun digestBatches(lengths: List<Int>, maxChars: Int): List<List<Int>> {
     return out
 }
 
-private fun langName(code: String): String = when (code.lowercase()) {
-    "ru" -> "Russian"
-    "en" -> "English"
-    "uk" -> "Ukrainian"
-    "es" -> "Spanish"
-    "pt" -> "Portuguese"
-    "de" -> "German"
-    "fr" -> "French"
-    else -> code
-}
-
 internal fun digestSystemPrompt(lang: String): String =
     "You index chapters of a novel for a reader who has already read them. For each chapter, by its id, extract: " +
         notesInstructions(
-            langName(lang),
+            novelLanguageName(lang),
             "only key plot events, no filler",
         ) +
-        " Each chapter's index uses only that chapter. Write display_name and text in ${langName(lang)}. " +
+        " Each chapter's index uses only that chapter. Write display_name and text in ${novelLanguageName(lang)}. " +
         "Answer with only this JSON object: {\"chapters\":[{\"id\":\"1\",\"key_points\":[],\"character_actions\":[],\"open_threads\":[],\"entities\":[],\"relations\":[]}]}"
 
 internal fun digestUserPrompt(chapters: List<Pair<String, String>>): String = buildJsonObject {
@@ -387,7 +378,7 @@ internal fun parseChapterNotes(text: String): Map<String, ChapterNotes> {
 }
 
 internal fun recapSystemPrompt(lang: String): String {
-    val l = langName(lang)
+    val l = novelLanguageName(lang)
     return "You help a reader catch up on a novel from indexed chapter summaries and main character profiles. " +
         "Write in $l, concisely and clearly, focusing ONLY on key plot developments, main character actions, and the current situation. " +
         "Use only what is given; never guess what happens next. " +

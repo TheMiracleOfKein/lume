@@ -377,8 +377,9 @@ class ReaderTranslation(
             val resume = TranslationSession.resume(sourceId, titleId, System.currentTimeMillis())
             val canResume = resume != null && (resume in targets || resume.equals(sourceLanguage, ignoreCase = true) || needsLanguageDetection)
             if (canResume && target == null) {
-                val resumeIsPolish = resume!!.equals(sourceLanguage, ignoreCase = true)
-                if (!resumeIsPolish && engine == TranslationEngine.Offline) TranslateAddon.refresh(app.app)
+                val awaitingDetection = needsLanguageDetection && detectedLanguage == null
+                val resumeIsPolish = !awaitingDetection && resume!!.equals(sourceLanguage, ignoreCase = true)
+                if (!resumeIsPolish && !awaitingDetection && engine == TranslationEngine.Offline) TranslateAddon.refresh(app.app)
                 target = resume
                 translateAll()
             }

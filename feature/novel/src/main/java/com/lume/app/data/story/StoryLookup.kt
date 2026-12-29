@@ -4,6 +4,7 @@ import com.lume.app.AppContainer
 import com.lume.app.data.db.ChapterMention
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.GlossaryTermEntity
+import com.lume.app.data.novel.isCjk
 import com.lume.app.domain.Chapter
 import com.lume.app.ui.screens.NovelAnchor
 
@@ -161,16 +162,7 @@ internal fun visibleMentions(mentions: List<ChapterMention>, readingOrder: List<
         .sortedBy { position.getValue(it.chapterId) }
 }
 
-private fun isCjk(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
-    Character.UnicodeScript.HAN,
-    Character.UnicodeScript.HIRAGANA,
-    Character.UnicodeScript.KATAKANA,
-    Character.UnicodeScript.HANGUL,
-    -> true
-    else -> false
-}
-
-private fun isWordChar(c: Char) = (c.isLetterOrDigit() || c == '_') && !isCjk(c)
+private fun isWordChar(c: Char) = (c.isLetterOrDigit() || c == '_') && !c.isCjk()
 
 private fun isJoiner(c: Char) = c == '-' || c == '\'' || c == '’'
 
@@ -202,7 +194,7 @@ internal fun termAt(text: String, offset: Int, known: List<String>): IntRange? {
     if (offset !in text.indices) return null
     knownAt(text, offset, known)?.let { return it }
     val c = text[offset]
-    if (isCjk(c)) return offset..offset
+    if (c.isCjk()) return offset..offset
     // A joiner counts as part of the word only between letters ("Lin-Feng", "O'Neil").
     fun inWord(i: Int): Boolean =
         i in text.indices && (isWordChar(text[i]) || (isJoiner(text[i]) && i > 0 && i + 1 < text.length && isWordChar(text[i - 1]) && isWordChar(text[i + 1])))

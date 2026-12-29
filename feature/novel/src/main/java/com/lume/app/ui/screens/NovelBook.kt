@@ -135,7 +135,7 @@ class NovelBook(private val app: AppContainer, val sourceId: String, val titleId
             chapterId,
             chapters,
             leftBehind?.let { lc ->
-                { recorder.saveChapterProgress(lc.chapter.id, lc.blocks.size - 1, 1f, lc.blocks.size, completed = true) }
+                { recorder.saveChapterProgress(lc.chapter.id, (lc.blocks.size - 1).coerceAtLeast(0), 1f, lc.blocks.size, completed = true) }
             },
         )
     }

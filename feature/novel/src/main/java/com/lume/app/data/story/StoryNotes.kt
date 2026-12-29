@@ -11,6 +11,7 @@ import com.lume.app.data.db.CodexRelationEntity
 import com.lume.app.data.db.GLOSSARY_SUGGESTED
 import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.data.db.LibraryDao
+import com.lume.app.data.novel.isCjk
 import com.lume.app.llm.baseName
 import com.lume.app.llm.nameKey
 import kotlinx.serialization.Serializable
@@ -367,8 +368,6 @@ class StoryNotes(private val dao: LibraryDao, private val sourceId: String, priv
         /** Origin prefix of relations from story notes; a summary only replaces its own. */
         const val NOTES_ORIGIN = "notes:"
         private const val MAX_DIGEST_CHARS = 1_500
-        private const val MAX_RELATION_LABEL_LENGTH = 48
-        private const val MAX_RELATIONS_PER_PAIR = 2
     }
 }
 
@@ -399,14 +398,18 @@ private val NOISY_RELATION_PATTERNS = listOf(
     "saw ", "noticed", "gave ", "handed ",
 )
 
+private const val MAX_RELATION_LABEL_LENGTH = 48
+private const val MAX_RELATIONS_PER_PAIR = 2
+private val WHITESPACE_SPLIT = Regex("\\s+")
+
 /**
  * Returns true for verbose sentence-like labels or ephemeral scene actions/emotions
  * that do not represent a lasting relationship (e.g. "зло смотрел на X", "благодарен за помощь").
  */
 internal fun isNoisyRelationLabel(raw: String): Boolean {
     val label = raw.trim()
-    if (label.isEmpty() || label.length > 48) return true
-    val words = label.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (label.isEmpty() || label.length > MAX_RELATION_LABEL_LENGTH) return true
+    val words = label.split(WHITESPACE_SPLIT).filter { it.isNotEmpty() }
     if (words.size > 4) return true
     val lower = label.lowercase()
     return NOISY_RELATION_PATTERNS.any { lower.contains(it) }
@@ -433,7 +436,7 @@ suspend fun cleanupNoisyRelations(dao: LibraryDao, sourceId: String, titleId: St
             (activeKeys.isNotEmpty() && (fromKey !in activeKeys || toKey !in activeKeys)) ||
             isNoisyRelationLabel(r.label) ||
             !seen.add(pair to normLabel) ||
-            (pairCounts[pair] ?: 0) >= 2
+            (pairCounts[pair] ?: 0) >= MAX_RELATIONS_PER_PAIR
         if (drop) {
             toDelete += r.id
         } else {
@@ -455,7 +458,7 @@ internal fun intakeNames(found: List<NoteName>, original: String?, knownKeys: Se
         val name = baseName(raw.name)
         if (name.isEmpty() || name.length > MAX_NAME_LENGTH) continue
         val first = name.first()
-        if (!first.isUpperCase() && !isCjk(first)) continue
+        if (!first.isUpperCase() && !first.isCjk()) continue
         val key = nameKey(name)
         if (original != null && key !in knownKeys && !appearsInOriginal(name, raw.variants, original)) continue
         val kind = raw.kind?.takeIf { it in NOTE_KINDS }
@@ -484,15 +487,10 @@ internal fun intakeNames(found: List<NoteName>, original: String?, knownKeys: Se
 internal fun appearsInOriginal(name: String, variants: List<String>, original: String): Boolean {
     if (original.contains(name, ignoreCase = true)) return true
     if (variants.any { it.length >= 2 && original.contains(it, ignoreCase = true) }) return true
-    val parts = name.split(' ').map { it.trim() }.filter { it.length >= 4 && !isCjk(it.first()) }
+    val parts = name.split(' ').map { it.trim() }.filter { it.length >= 4 && !it.first().isCjk() }
     return parts.any { word ->
         val stemLen = (word.length * 3 / 4).coerceAtLeast(4)
         val stem = word.take(stemLen)
         original.contains(stem, ignoreCase = true)
     }
-}
-
-private fun isCjk(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
-    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL -> true
-    else -> false
 }

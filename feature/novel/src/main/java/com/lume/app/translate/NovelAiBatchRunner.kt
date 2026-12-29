@@ -201,9 +201,9 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
                     }
 
                     if (shouldIndex && recapper != null && utilityConfig != null) {
-                        val alreadyIndexed = dao.digestsAnyLang(sourceId, titleId, listOf(ch.id)).isNotEmpty()
+                        val recapLang = prefs.novelTranslateTo ?: toLang.ifBlank { Locale.getDefault().language.ifBlank { "en" } }
+                        val alreadyIndexed = dao.digestsAnyLang(sourceId, titleId, listOf(ch.id)).any { it.lang == recapLang }
                         if (!alreadyIndexed) {
-                            val recapLang = prefs.novelTranslateTo ?: toLang.ifBlank { Locale.getDefault().language.ifBlank { "en" } }
                             _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Indexing, idx, total, ch.title)
                             runCatching {
                                 recapper.digest(
@@ -272,13 +272,15 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
             val myJob = coroutineContext[Job]
             try {
                 val prefs = dao.getTitlePrefs(sourceId, titleId) ?: TitlePrefsEntity(sourceId = sourceId, titleId = titleId)
-                val alreadyIndexed = dao.digestedChapters(sourceId, titleId).toSet()
+                val recapLang = prefs.novelTranslateTo ?: Locale.getDefault().language.ifBlank { "en" }
+                val alreadyIndexed = dao.digestsAnyLang(sourceId, titleId, ordered.map { it.id })
+                    .filter { it.lang == recapLang }
+                    .mapTo(HashSet()) { it.chapterId }
                 val todo = ordered.filter { it.id !in alreadyIndexed }
                 if (todo.isEmpty()) {
                     if (activeJob === myJob) _state.value = null
                     return@launch
                 }
-                val recapLang = prefs.novelTranslateTo ?: Locale.getDefault().language.ifBlank { "en" }
                 val recapper = AiRecap(app, sourceId, titleId)
                 _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Indexing, 0, todo.size, todo.firstOrNull()?.title)
                 recapper.digests(
@@ -289,8 +291,10 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
                     saveCodex = prefs.aiGlossaryAuto,
                     syncGlossary = prefs.aiGlossaryAuto,
                     onProgress = { done, total ->
-                        val nextTitle = todo.getOrNull(done)?.title
-                        _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Indexing, done, total, nextTitle)
+                        if (activeJob === myJob) {
+                            val nextTitle = todo.getOrNull(done)?.title
+                            _state.value = NovelAiBatchState(sourceId, titleId, NovelAiBatchPhase.Indexing, done, total, nextTitle)
+                        }
                     },
                 ) { ch ->
                     val stored = dao.chapterBlocks(sourceId, titleId, ch.id).map { it.text }

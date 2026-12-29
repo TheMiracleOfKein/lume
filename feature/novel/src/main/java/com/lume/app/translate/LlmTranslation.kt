@@ -2,6 +2,8 @@ package com.lume.app.translate
 
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.GlossaryTermEntity
+import com.lume.app.data.novel.isCjk
+import com.lume.app.data.novel.novelLanguageName
 import com.lume.app.llm.AiFeature
 import com.lume.app.llm.LlmClient
 import com.lume.app.llm.baseName
@@ -210,20 +212,6 @@ internal fun answerTokens(inputChars: Int, from: String = "en", to: String = "ru
 
 private fun plain(html: String): String = Jsoup.parseBodyFragment(html).text()
 
-private fun promptLanguageName(code: String): String = when (code.lowercase()) {
-    "en" -> "English"
-    "ru" -> "Russian"
-    "uk" -> "Ukrainian"
-    "zh" -> "Chinese"
-    "ja" -> "Japanese"
-    "ko" -> "Korean"
-    "es" -> "Spanish"
-    "pt" -> "Portuguese"
-    "de" -> "German"
-    "fr" -> "French"
-    else -> code
-}
-
 internal fun systemPrompt(
     from: String,
     to: String,
@@ -231,8 +219,8 @@ internal fun systemPrompt(
     coreGlossary: List<SuggestedTerm> = emptyList(),
     extractTerms: Boolean = true,
 ): String = buildString {
-    val targetLang = promptLanguageName(to)
-    append("You are an expert literary translator of web novels from ${promptLanguageName(from)} into $targetLang.\n")
+    val targetLang = novelLanguageName(to)
+    append("You are an expert literary translator of web novels from ${novelLanguageName(from)} into $targetLang.\n")
     append("Produce natural, idiomatic, expressive $targetLang prose that preserves meaning, tone, pacing, dialogue voice, and character nuance.\n")
     append("Rules:\n")
     append("- Each input paragraph begins with `[id]`. Return one translated paragraph per id in the exact format `[id] translated text`.\n")
@@ -269,7 +257,7 @@ internal fun polishSystemPrompt(
     coreGlossary: List<SuggestedTerm> = emptyList(),
     codexCharacters: List<String> = emptyList(),
 ): String = buildString {
-    val langName = promptLanguageName(lang)
+    val langName = novelLanguageName(lang)
     append("You are an expert literary editor of web novels and light novels in $langName.\n")
     append("Your task is to polish and repair rough or machine-translated $langName prose so it reads smoothly, naturally, and idiomatically while staying strictly faithful to the text.\n")
     append("Rules:\n")
@@ -463,7 +451,7 @@ internal fun filterSuggestions(found: List<SuggestedTerm>, original: String, kno
         .map { t -> if (isBaseName(t.source)) t else t.copy(source = baseName(t.source), target = baseName(t.target)) }
         .filter { it.source.isNotEmpty() && it.target.isNotEmpty() && it.source.length <= MAX_TERM_LENGTH && it.target.length <= MAX_TERM_LENGTH }
         .filter { !it.source.equals(it.target, ignoreCase = false) }
-        .filter { it.source.first().isUpperCase() || isCjkChar(it.source.first()) }
+        .filter { it.source.first().isUpperCase() || it.source.first().isCjk() }
         .filter { nameKey(it.source) !in known }
         .filter { containsWord(original, it.source) }
         .filter { seen.add(nameKey(it.source)) }
@@ -471,11 +459,6 @@ internal fun filterSuggestions(found: List<SuggestedTerm>, original: String, kno
         .toList()
 }
 
-private fun isCjkChar(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
-    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL -> true
-    else -> false
-}
-
 private fun containsWord(text: String, term: String): Boolean =
-    if (isCjkChar(term.first())) text.contains(term)
+    if (term.first().isCjk()) text.contains(term)
     else Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(term) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(text)

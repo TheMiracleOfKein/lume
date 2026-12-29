@@ -155,7 +155,7 @@ internal fun TextCleanupSheet(
                 replacement = ""
             },
             enabled = pattern.isNotEmpty() && !regexInvalid,
-            colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent),
+            colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.onAccent),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(stringResource(R.string.novel_cleanup_add))

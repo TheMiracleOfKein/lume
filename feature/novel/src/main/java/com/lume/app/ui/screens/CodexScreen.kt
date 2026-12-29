@@ -1126,7 +1126,19 @@ fun CodexScreen(
     if (importingTerms) {
         HubImportSheet(
             onImport = { lines ->
-                parseGlossary(lines).forEach { (s, t) -> saveTerm(app, sourceId, titleId, s, t) }
+                val pairs = parseGlossary(lines)
+                if (pairs.isNotEmpty()) {
+                    scope.launch {
+                        val now = System.currentTimeMillis()
+                        pairs.forEach { (s, t) ->
+                            val source = s.trim()
+                            val target = t.trim()
+                            if (source.isNotEmpty() && target.isNotEmpty()) {
+                                app.dao.upsertGlossaryTerm(GlossaryTermEntity(sourceId, titleId, source, target, now))
+                            }
+                        }
+                    }
+                }
                 importingTerms = false
             },
             onDismiss = { importingTerms = false },

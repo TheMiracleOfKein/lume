@@ -74,11 +74,15 @@ suspend fun removeCodexEntry(dao: LibraryDao, entry: CodexEntryEntity) {
     else dao.deleteCodexEntry(entry.id)
 }
 
+/** Sentinel default for [saveCodexEntry] meaning "preserve the existing display name". */
+const val KEEP_DISPLAY_NAME = "\u0000__keep_display_name__"
+
 /**
  * Saves a codex entry of the title: a new one when [existing] is null, else a change of it. Naming
  * an entry like another one of the title replaces that one (the unique name would otherwise fail).
  * An entry the reader saves is theirs, also one the AI found or one they had removed. A renamed
- * entry keeps its AI facts.
+ * entry keeps its AI facts. Pass [KEEP_DISPLAY_NAME] (default) to preserve the existing
+ * `displayName`, or `null`/blank to explicitly clear it.
  */
 suspend fun saveCodexEntry(
     dao: LibraryDao,
@@ -89,7 +93,7 @@ suspend fun saveCodexEntry(
     kind: String,
     note: String,
     aliases: List<String>,
-    displayName: String? = null,
+    displayName: String? = KEEP_DISPLAY_NAME,
 ) {
     val clean = name.trim()
     if (clean.isEmpty()) return
@@ -115,7 +119,7 @@ suspend fun saveCodexEntry(
         origin = CODEX_USER,
         firstChapterId = base?.firstChapterId,
         pinned = base?.pinned == true,
-        displayName = displayName?.trim()?.ifEmpty { null } ?: base?.displayName,
+        displayName = if (displayName === KEEP_DISPLAY_NAME) base?.displayName else displayName?.trim()?.ifEmpty { null },
         importanceScore = base?.importanceScore ?: 0.0,
         mentionCount = base?.mentionCount ?: 0,
     )

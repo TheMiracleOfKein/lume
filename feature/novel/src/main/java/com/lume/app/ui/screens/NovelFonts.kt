@@ -56,20 +56,22 @@ internal object NovelFonts {
         val dir = fontsDir(context).apply { mkdirs() }
         val fileName = "$base$ext"
         val dest = File(dir, fileName)
+        val tmp = File.createTempFile("font_", ext, dir)
         return try {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                dest.outputStream().use { output -> input.copyTo(output) }
+                tmp.outputStream().use { output -> input.copyTo(output) }
             } ?: return null
-            if (dest.length() == 0L) {
-                dest.delete()
-                return null
+            if (tmp.length() == 0L) return null
+            val tf = Typeface.createFromFile(tmp)
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
             }
-            val tf = Typeface.createFromFile(dest)
             cache[fileName] = FontFamily(tf)
             fileName
         } catch (_: Exception) {
-            dest.delete()
             null
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
     }
 

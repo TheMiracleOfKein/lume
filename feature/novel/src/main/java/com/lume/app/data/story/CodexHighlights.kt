@@ -6,6 +6,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.GlossaryTermEntity
+import com.lume.app.data.novel.isCjk
 import com.lume.app.ui.screens.NovelPalette
 
 /** One matched codex term in a text block: its inclusive character [range] and canonical codex [name]. */
@@ -37,7 +38,7 @@ class CodexMatcher(
         fun addSpelling(raw: String?, canonical: String) {
             val norm = normalizeSpellingKey(raw.orEmpty())
             if (norm.isEmpty()) return
-            val minLen = if (norm.any(::isCjkChar)) 1 else 2
+            val minLen = if (norm.any { it.isCjk() }) 1 else 2
             if (norm.length < minLen) return
             pairs.putIfAbsent(norm, canonical)
         }
@@ -75,7 +76,7 @@ class CodexMatcher(
             val buckets = HashMap<String, MutableList<Pair<Regex, String>>>()
             for (s in sortedSpellings) {
                 val canonical = pairs.getValue(s)
-                if (s.any(::isCjkChar)) {
+                if (s.any { it.isCjk() }) {
                     cjkTerms += escapeRegexChars(s)
                 } else {
                     val pattern = buildNonCjkPattern(s)
@@ -212,15 +213,6 @@ class CodexMatcher(
 
 private fun isCyrillicChar(c: Char): Boolean =
     Character.UnicodeScript.of(c.code) == Character.UnicodeScript.CYRILLIC
-
-private fun isCjkChar(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
-    Character.UnicodeScript.HAN,
-    Character.UnicodeScript.HIRAGANA,
-    Character.UnicodeScript.KATAKANA,
-    Character.UnicodeScript.HANGUL,
-    -> true
-    else -> false
-}
 
 /**
  * Applies a subtle, unobtrusive highlight to codex terms in this [AnnotatedString].

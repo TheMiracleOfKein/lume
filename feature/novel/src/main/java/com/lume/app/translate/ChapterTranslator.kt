@@ -246,12 +246,16 @@ class ChapterTranslator(private val context: Context) {
         return File(cacheDir, "$name.title.txt")
     }
 
-    /** Keeps the newest [MAX_CACHED] chapters. */
+    /** Keeps the newest [MAX_CACHED] chapter caches and [MAX_CACHED_TITLES] title caches separately. */
     private fun trimCache() {
-        val files = cacheDir.listFiles { f ->
-            f.isFile && !f.name.endsWith(".tmp") && !f.name.endsWith(".bak") && !f.name.endsWith(PART_SUFFIX)
-        }?.sortedByDescending { it.lastModified() } ?: return
-        files.drop(MAX_CACHED).forEach { it.delete() }
+        val chapters = cacheDir.listFiles { f ->
+            f.isFile && f.name.endsWith(".json") && !f.name.endsWith(PART_SUFFIX)
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        chapters.drop(MAX_CACHED).forEach { it.delete() }
+        val titles = cacheDir.listFiles { f ->
+            f.isFile && f.name.endsWith(".title.txt")
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        titles.drop(MAX_CACHED_TITLES).forEach { it.delete() }
     }
 
     fun clearCache() {
@@ -260,14 +264,11 @@ class ChapterTranslator(private val context: Context) {
 
     private companion object {
         const val MAX_CACHED = 300
+        const val MAX_CACHED_TITLES = 600
 
         /** A chapter translated part way: the parts done so far, the rest null. */
         const val PART_SUFFIX = ".part.json"
     }
-
-    /** Consecutive pieces of [order]: a short first one ([firstChars]), then about [runChars] characters each. */
-    private fun runs(order: List<Int>, inputs: List<String?>, firstChars: Int, runChars: Int): List<List<Int>> =
-        planRuns(order, inputs, wholeChapter = false, maxParagraphs = 0, firstChars = firstChars, runChars = runChars)
 }
 
 /** Translated blocks along with the JSON-encoded raw HTML per block for persistent storage. */

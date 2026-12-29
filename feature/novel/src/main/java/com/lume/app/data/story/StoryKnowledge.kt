@@ -3,6 +3,7 @@ package com.lume.app.data.story
 import com.lume.app.AppContainer
 import com.lume.app.data.db.CodexEntryWithAliases
 import com.lume.app.data.db.CodexRelationEntity
+import com.lume.app.data.novel.novelLanguageName
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.inReadingOrder
 import com.lume.app.data.db.CODEX_AI
@@ -120,7 +121,8 @@ class StoryKnowledge(app: AppContainer, private val sourceId: String, private va
     ) {
         val upTo = facts.last().chapterId
         val e = entry.entry
-        if (e.summary != null && e.summaryUpToChapterId == upTo && e.summaryOrigin?.startsWith(FACTS_ORIGIN) == true) return
+        val expectedOrigin = "$FACTS_ORIGIN$lang:"
+        if (e.summary != null && e.summaryUpToChapterId == upTo && e.summaryOrigin?.startsWith(expectedOrigin) == true) return
         val labels = ordered.associate { it.id to it.title.ifBlank { it.id } }
         val answer = client.chat(
             factsSystemPrompt(lang),
@@ -130,7 +132,7 @@ class StoryKnowledge(app: AppContainer, private val sourceId: String, private va
         )
         val summary = parseKnowledgeSummary(answer.content)
         dao.updateCodexEntry(
-            e.copy(summary = summary, summaryOrigin = "$FACTS_ORIGIN${client.config.cacheId}", summaryUpToChapterId = upTo, updatedAt = System.currentTimeMillis()),
+            e.copy(summary = summary, summaryOrigin = "$expectedOrigin${client.config.cacheId}", summaryUpToChapterId = upTo, updatedAt = System.currentTimeMillis()),
         )
     }
 
@@ -182,7 +184,7 @@ internal fun factsUpTo(
 }
 
 internal fun factsSystemPrompt(lang: String): String =
-    "You keep a reader's notes on a novel. From what each chapter showed about a name, describe it in ${langName(lang)} for a reader " +
+    "You keep a reader's notes on a novel. From what each chapter showed about a name, describe it in ${novelLanguageName(lang)} for a reader " +
         "at this point of the story: who or what it is, its role, and what has happened with it so far, the latest last. " +
         "2 to 5 sentences, under 100 words. Use only what is given; never guess what comes later. " +
         "Answer with only this JSON object: {\"summary\":\"…\"}"
@@ -354,23 +356,12 @@ fun relationVisible(relation: CodexRelationEntity, chapters: List<Chapter>, curr
     return relationVisible(relation, order, current, includeCurrent = false)
 }
 
-private fun langName(code: String): String = when (code.lowercase()) {
-    "ru" -> "Russian"
-    "en" -> "English"
-    "uk" -> "Ukrainian"
-    "es" -> "Spanish"
-    "pt" -> "Portuguese"
-    "de" -> "German"
-    "fr" -> "French"
-    else -> code
-}
-
 internal fun knowledgeSystemPrompt(lang: String): String =
     "You keep a reader's notes on a novel: characters, places, organizations and things. " +
-        "From the chapter digests and the passages that mention the name, describe it in ${langName(lang)} for a reader at this point of the story: " +
+        "From the chapter digests and the passages that mention the name, describe it in ${novelLanguageName(lang)} for a reader at this point of the story: " +
         "who or what it is, its role, and what has happened with it so far. 2 to 5 sentences, under 100 words. " +
         "Also list ONLY lasting, structurally important relations to other names (family, mentor/student, allies, enemies/rivals, romantic, organization membership/leadership, home/base, or wielder of a major artifact), " +
-        "preferring names from known_names, each with a concise 1 to 3 word role label in ${langName(lang)} saying what that other name is to this one " +
+        "preferring names from known_names, each with a concise 1 to 3 word role label in ${novelLanguageName(lang)} saying what that other name is to this one " +
         "(such as \"sister\", \"mentor\", \"rival\", \"guild member\", or \"home town\"). " +
         "NEVER include one-off scene actions, fleeting emotions, or trivial remarks (e.g. thanked, glared at, spoke to). Return [] if none. At most 6. " +
         "Use only what is given; never guess what comes later. " +

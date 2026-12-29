@@ -61,6 +61,9 @@ fun buildNovelItems(loaded: List<LoadedNovelChapter>, showTitles: Boolean = true
         val skipFirst = !showTitles && ownTitle && lc.blocks.size > 1
         lc.blocks.forEachIndexed { i, block ->
             if (i == 0 && skipFirst) return@forEachIndexed
+            if ((block is NovelBlock.Paragraph && block.spans.isEmpty()) ||
+                (block is NovelBlock.Heading && block.spans.isEmpty())
+            ) return@forEachIndexed
             out += NovelItem.Block(lc.chapter.id, i, block)
         }
         if (lc.blocks.isEmpty() && !showTitles) out += NovelItem.Header(lc.chapter, headerTitle)

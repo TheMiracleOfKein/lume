@@ -205,7 +205,7 @@ class ScribbleHubEngine(
             id = id,
             title = title.ifEmpty { id },
             coverUrl = doc.selectFirst(".fic_image img")?.attr("abs:src")?.takeIf { it.startsWith("http") }
-                ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.takeIf { it.startsWith("http") },
+                ?: doc.selectFirst("meta[property=og:image]")?.attr("abs:content")?.takeIf { it.startsWith("http") },
             description = doc.selectFirst(".wi_fic_desc")?.let { htmlToText(it.html()) },
             status = status,
             authors = doc.select(".auth_name_fic").map { it.text().trim() }.filter { it.isNotEmpty() }.distinct(),

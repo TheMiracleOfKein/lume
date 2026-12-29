@@ -49,7 +49,9 @@ class EpubBook private constructor(
                     dir.mkdirs()
                     val partial = File.createTempFile("img_", ".part", dir)
                     try {
-                        zip.getInputStream(imageEntry).use { input -> partial.outputStream().use { input.copyTo(it) } }
+                        zip.getInputStream(imageEntry).use { input ->
+                            partial.outputStream().use { out -> copyCapped(input, out, MAX_IMAGE_BYTES) }
+                        }
                         if (!partial.renameTo(target) && !target.isFile) {
                             partial.copyTo(target, overwrite = true)
                         }
@@ -74,7 +76,9 @@ class EpubBook private constructor(
                 val target = File(dir, "cover.$ext")
                 val partial = File.createTempFile("cover_", ".part", dir)
                 try {
-                    zip.getInputStream(entry).use { input -> partial.outputStream().use { input.copyTo(it) } }
+                    zip.getInputStream(entry).use { input ->
+                        partial.outputStream().use { out -> copyCapped(input, out, MAX_IMAGE_BYTES) }
+                    }
                     if (!partial.renameTo(target) && !target.isFile) {
                         partial.copyTo(target, overwrite = true)
                     }
@@ -96,7 +100,20 @@ class EpubBook private constructor(
 
     companion object {
         private const val MAX_ENTRY_BYTES = 16L * 1024 * 1024
+        private const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
         private val IMAGE_ATTRS = listOf("src", "xlink:href", "href")
+
+        private fun copyCapped(input: java.io.InputStream, output: java.io.OutputStream, maxBytes: Long) {
+            val buffer = ByteArray(8 * 1024)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) error("EPUB media entry exceeds $maxBytes bytes")
+                output.write(buffer, 0, read)
+            }
+        }
 
         /** Reads the package of [file]; throws when it is not a readable EPUB. */
         fun open(file: File): EpubBook = ZipFile(file).use { zip ->
