@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -153,11 +154,21 @@ fun CategoriesScreen(nav: NavHostController) {
                             )
                         }
                     }
-                    IconButton(onClick = { vm.move(cat.id, -1) }, enabled = index > 0) {
-                        Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.cd_move_up), tint = AppColors.textSecondary)
+                    val canMoveUp = index > 0
+                    val canMoveDown = index < categories.lastIndex
+                    IconButton(onClick = { vm.move(cat.id, -1) }, enabled = canMoveUp) {
+                        Icon(
+                            Icons.Outlined.KeyboardArrowUp,
+                            stringResource(R.string.cd_move_up),
+                            tint = if (canMoveUp) AppColors.textSecondary else AppColors.textSecondary.copy(alpha = 0.35f),
+                        )
                     }
-                    IconButton(onClick = { vm.move(cat.id, 1) }, enabled = index < categories.lastIndex) {
-                        Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.cd_move_down), tint = AppColors.textSecondary)
+                    IconButton(onClick = { vm.move(cat.id, 1) }, enabled = canMoveDown) {
+                        Icon(
+                            Icons.Outlined.KeyboardArrowDown,
+                            stringResource(R.string.cd_move_down),
+                            tint = if (canMoveDown) AppColors.textSecondary else AppColors.textSecondary.copy(alpha = 0.35f),
+                        )
                     }
                     IconButton(onClick = { editingId = cat.id }) {
                         Icon(Icons.Outlined.Edit, stringResource(R.string.action_rename), tint = AppColors.textSecondary)
@@ -167,7 +178,7 @@ fun CategoriesScreen(nav: NavHostController) {
                     }
                 }
             }
-            item { Spacer(Modifier.padding(bottom = 96.dp)) }
+            item { Spacer(Modifier.height(96.dp)) }
         }
     }
 

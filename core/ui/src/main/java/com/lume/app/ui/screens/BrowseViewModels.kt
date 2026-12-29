@@ -27,6 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
@@ -203,8 +204,10 @@ class CatalogFeed(
                 moreError = true
             }
         } finally {
-            loading = false
-            loadingMore = false
+            if (job == null || coroutineContext[Job] === job) {
+                loading = false
+                loadingMore = false
+            }
         }
     }
 }

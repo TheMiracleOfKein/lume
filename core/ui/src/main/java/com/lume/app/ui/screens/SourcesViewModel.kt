@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lume.app.AppContainer
 import com.lume.app.R
+import com.lume.app.data.locale.appString
 import com.lume.app.data.server.ServerAuth
 import com.lume.app.data.server.ServerCredentials
 import com.lume.app.data.source.LibAuthToken
@@ -85,7 +86,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
         val url = importUrl.trim()
         if (busy) return
         if (url.isEmpty()) {
-            viewModelScope.launch { _messages.send(app.app.getString(R.string.sources_import_empty)) }
+            viewModelScope.launch { _messages.send(appString(R.string.sources_import_empty)) }
             return
         }
         // A catalogue link fills the pack list instead of installing one pack.
@@ -102,7 +103,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
                 pack
             }.onSuccess {
                 importUrl = ""
-                _messages.send(app.app.getString(R.string.sources_pack_added, it.name, it.engine))
+                _messages.send(appString(R.string.sources_pack_added, it.name, it.engine))
                 refreshPackStates()
             }.onFailure {
                 _messages.send(it.message ?: it.toString())
@@ -123,7 +124,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
                         .filter { SourceEngines.isPackImportable(it.engine) }
                         .map { PackRow(it, packState(it, app.sources.installedVersion(it.id))) }
                 }
-                .onFailure { packsError = app.app.getString(R.string.sources_packs_error, it.message ?: it.toString()) }
+                .onFailure { packsError = appString(R.string.sources_packs_error, it.message ?: it.toString()) }
             packsLoading = false
         }
     }
@@ -136,8 +137,8 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
             runCatching { app.sources.installPack(packIndexUrl, entry) }
                 .onSuccess { manifest ->
                     _messages.send(
-                        if (wasInstalled) app.app.getString(R.string.sources_pack_updated, manifest.name, manifest.version)
-                        else app.app.getString(R.string.sources_pack_added, manifest.name, manifest.engine),
+                        if (wasInstalled) appString(R.string.sources_pack_updated, manifest.name, manifest.version)
+                        else appString(R.string.sources_pack_added, manifest.name, manifest.engine),
                     )
                 }
                 .onFailure { _messages.send(it.message ?: it.toString()) }
@@ -185,7 +186,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
     fun saveSettings(id: String, values: Map<String, String>) {
         viewModelScope.launch {
             app.sources.saveSettings(id, values)
-            _messages.send(app.app.getString(R.string.source_settings_saved))
+            _messages.send(appString(R.string.source_settings_saved))
         }
     }
 
@@ -257,13 +258,13 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
         val draft = serverDraft ?: return
         if (draft.saving) return
         if (ServerAuth.normalizeUrl(draft.url) == null) {
-            draft.error = app.app.getString(R.string.server_error_url)
+            draft.error = appString(R.string.server_error_url)
             return
         }
         val sign = draft.credentials()
         // Kavita has no anonymous access.
         if (draft.engine == SourceEngines.KAVITA && sign == null && draft.editId == null) {
-            draft.error = app.app.getString(R.string.server_error_kavita_signin)
+            draft.error = appString(R.string.server_error_kavita_signin)
             return
         }
         viewModelScope.launch {
@@ -278,7 +279,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
                 }
             }.onSuccess { manifest ->
                 serverDraft = null
-                _messages.send(app.app.getString(R.string.server_saved, manifest.name))
+                _messages.send(appString(R.string.server_saved, manifest.name))
             }.onFailure {
                 draft.error = it.message ?: it.toString()
             }
@@ -293,7 +294,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
     fun importBookmarks(sourceId: String) {
         val name = app.sources.sourceById(sourceId)?.manifest?.name ?: sourceId
         if (!app.libBookmarkImport.start(sourceId, name)) {
-            viewModelScope.launch { _messages.send(app.app.getString(R.string.source_bookmarks_busy)) }
+            viewModelScope.launch { _messages.send(appString(R.string.source_bookmarks_busy)) }
         }
     }
 
@@ -303,7 +304,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch {
             app.libAuth.clear(sourceId)
             app.sources.sourceById(sourceId)?.manifest?.baseUrl?.let { LibWebSession.clear(it) }
-            _messages.send(app.app.getString(R.string.source_logout_ok))
+            _messages.send(appString(R.string.source_logout_ok))
         }
     }
 }

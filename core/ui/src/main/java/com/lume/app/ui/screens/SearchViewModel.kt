@@ -194,7 +194,7 @@ class SearchViewModel(private val app: AppContainer) : ViewModel() {
             } catch (e: Exception) {
                 currentHasNext = false
             } finally {
-                loadingMore = false
+                if (coroutineContext[Job] === job) loadingMore = false
             }
         }
     }

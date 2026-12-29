@@ -94,7 +94,6 @@ fun AboutScreen(nav: NavHostController) {
             title = stringResource(R.string.crash_log_clear_title),
             confirmLabel = stringResource(R.string.error_log_clear),
             dismissLabel = stringResource(android.R.string.cancel),
-            confirmColor = Color.Unspecified,
             onConfirm = {
                 container.crashLog.clear()
                 crashes = emptyList()
@@ -161,7 +160,7 @@ fun AboutScreen(nav: NavHostController) {
                         shareText(context, report, subject)
                     }
                     if (crashes.isNotEmpty()) {
-                        LinkRow(stringResource(R.string.crash_log_clear), icon = Icons.Outlined.Delete) { confirmClear = true }
+                        LinkRow(stringResource(R.string.crash_log_clear), icon = Icons.Outlined.Delete, danger = true) { confirmClear = true }
                     }
                 }
                 Text(
@@ -204,6 +203,7 @@ private fun LinkRow(
     external: Boolean = true,
     subtitle: String? = null,
     icon: ImageVector? = null,
+    danger: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -211,13 +211,13 @@ private fun LinkRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = AppColors.textPrimary, fontSize = 15.sp)
+            Text(label, color = if (danger) AppColors.danger else AppColors.textPrimary, fontSize = 15.sp)
             if (subtitle != null) Text(subtitle, color = AppColors.textSecondary, fontSize = 12.sp)
         }
         Icon(
             icon ?: if (external) Icons.AutoMirrored.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             null,
-            tint = AppColors.textSecondary,
+            tint = if (danger) AppColors.danger else AppColors.textSecondary,
         )
     }
 }

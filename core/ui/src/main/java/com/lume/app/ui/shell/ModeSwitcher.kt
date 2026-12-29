@@ -180,7 +180,7 @@ private fun ModeRow(module: ContentModule, selected: Boolean, onClick: () -> Uni
         Icon(
             module.kind.icon(),
             contentDescription = null,
-            tint = if (selected) AppColors.accent else AppColors.textSecondary,
+            tint = if (selected) AppColors.accentText else AppColors.textSecondary,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(12.dp))
@@ -195,7 +195,7 @@ private fun ModeRow(module: ContentModule, selected: Boolean, onClick: () -> Uni
         }
         Spacer(Modifier.weight(1f))
         if (selected) {
-            Icon(Icons.Outlined.Check, contentDescription = null, tint = AppColors.accent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.Check, contentDescription = null, tint = AppColors.accentText, modifier = Modifier.size(20.dp))
         }
     }
 }

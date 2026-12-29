@@ -421,10 +421,10 @@ fun CoverCard(
                         .align(Alignment.BottomStart)
                         .padding(6.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.7f))
+                        .background(AppColors.badgeNeutral.copy(alpha = 0.85f))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    Text(badge, color = Color.White, fontSize = 11.sp, maxLines = 1)
+                    Text(badge, color = AppColors.badgeOnColor, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }
