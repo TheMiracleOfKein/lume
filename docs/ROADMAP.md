@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.32.8](releases/v1.32.8.md) | Audit & polish | pending |
 | [v1.32.7](releases/v1.32.7.md) | Stability & cleanup | 2026-12-29 |
 | [v1.32.6](releases/v1.32.6.md) | Webtoon scroll fix | 2026-12-29 |
 | [v1.32.5](releases/v1.32.5.md) | Audit & polish | 2026-12-27 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.32.2](releases/v1.32.2.md) | Reader & translation UX | 2026-12-20 |
 | [v1.32.1](releases/v1.32.1.md) | Reader settings polish | 2026-12-19 |
 | [v1.32.0](releases/v1.32.0.md) | Download WebP compression | 2026-12-19 |
-| [v1.31.0](releases/v1.31.0.md) | Reader settings & storage | 2026-12-19 |
 
 Every older version: [docs/releases/](releases/).
 
