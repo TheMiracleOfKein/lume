@@ -185,12 +185,10 @@ class AppContainer(
             )
             // Enrich metadata off the critical startup path so workers are never delayed by network calls.
             if (recovered > 0) {
-                appScope.launch(Dispatchers.IO) {
-                    runCatching {
-                        val enriched = downloads.enrichMetadata(sources, offlineCache)
-                        if (enriched > 0) {
-                            android.util.Log.i("LumeApp", "Enriched $enriched download row(s)")
-                        }
+                runCatching {
+                    val enriched = downloads.enrichMetadata(sources, offlineCache)
+                    if (enriched > 0) {
+                        android.util.Log.i("LumeApp", "Enriched $enriched download row(s)")
                     }
                 }
             }

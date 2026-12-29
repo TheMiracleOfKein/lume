@@ -73,7 +73,7 @@ class HostFallbackInterceptor(private val fallback: HostFallback) : Interceptor 
                     last = e
                 }
             }
-            first.addSuppressed(last)
+            if (last !== first) first.addSuppressed(last)
             first.addSuppressed(FallbackExhausted)
             throw first
         }

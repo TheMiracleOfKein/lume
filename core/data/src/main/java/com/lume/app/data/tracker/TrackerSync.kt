@@ -182,6 +182,7 @@ class TrackerSync(
             )
 
         var localUpdated = false
+        val mediaKind = localProgress?.mediaKind ?: dao.getBookmark(sourceId, titleId)?.mediaKind ?: "comics"
         if (target > localBest) {
             dao.upsertProgress(
                 ProgressEntity(
@@ -195,6 +196,7 @@ class TrackerSync(
                     chapterUrl = chapter.url,
                     pageIndex = localProgress?.takeIf { it.chapterId == chapter.id }?.pageIndex ?: 0,
                     pageCount = localProgress?.takeIf { it.chapterId == chapter.id }?.pageCount ?: 0,
+                    mediaKind = mediaKind,
                 ),
             )
             val toMark = mutableListOf<ChapterReadEntity>()
@@ -226,6 +228,7 @@ class TrackerSync(
                     chapterId = chapter.id,
                     chapterName = chapter.title,
                     chapterUrl = chapter.url,
+                    mediaKind = mediaKind,
                 ),
             )
             localUpdated = true

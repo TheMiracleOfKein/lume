@@ -123,12 +123,37 @@ class SafStorage(private val context: Context) {
         return target
     }
 
-    /** Writes [text] as the file [name] in [parentId], replacing an older one. */
+    /** Writes [text] as the file [name] in [parentId], replacing an older one only after the write succeeds. */
     fun writeText(tree: Uri, parentId: String, name: String, text: String) {
-        children(tree, parentId).filter { !it.isDir && it.name == name }.forEach { delete(documentUri(tree, it.id)) }
-        val target = DocumentsContract.createDocument(resolver, documentUri(tree, parentId), DownloadLocations.mimeFor(name), name)
+        val previous = children(tree, parentId).filter { !it.isDir && it.name == name }
+        val tmpName = "$name.lume-tmp"
+        val mime = DownloadLocations.mimeFor(name)
+        val target = DocumentsContract.createDocument(resolver, documentUri(tree, parentId), mime, tmpName)
             ?: throw IOException("Can't create $name")
-        resolver.openOutputStream(target, "w")?.use { it.write(text.toByteArray()) } ?: throw IOException("Can't write $name")
+        try {
+            resolver.openOutputStream(target, "w")?.use { it.write(text.toByteArray()) }
+                ?: throw IOException("Can't write $name")
+        } catch (e: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(resolver, target) }
+            throw e
+        }
+        // Only remove old files once the replacement is completely written.
+        previous.forEach { delete(documentUri(tree, it.id)) }
+        val renamed = runCatching { DocumentsContract.renameDocument(resolver, target, name) }.getOrNull()
+        if (renamed == null) {
+            // Provider refused rename: fall back to writing directly and drop the temp file.
+            val direct = DocumentsContract.createDocument(resolver, documentUri(tree, parentId), mime, name)
+                ?: throw IOException("Can't create $name")
+            try {
+                resolver.openOutputStream(direct, "w")?.use { it.write(text.toByteArray()) }
+                    ?: throw IOException("Can't write $name")
+            } finally {
+                runCatching { DocumentsContract.deleteDocument(resolver, target) }
+            }
+            sizes.remove(direct.toString())
+        } else {
+            sizes.remove(renamed.toString())
+        }
     }
 
     fun readText(document: Uri): String? = runCatching {
@@ -143,7 +168,9 @@ class SafStorage(private val context: Context) {
             ?.let { DocumentsContract.getDocumentId(it) }
     }.getOrNull()
 
-    fun delete(document: Uri): Boolean = runCatching { DocumentsContract.deleteDocument(resolver, document) }.getOrDefault(false)
+    fun delete(document: Uri): Boolean = runCatching { DocumentsContract.deleteDocument(resolver, document) }
+        .getOrDefault(false)
+        .also { sizes.remove(document.toString()) }
 
     /** Deletes the folders and files called [name] in [parentId] (an older or unfinished copy). */
     fun deleteChild(tree: Uri, parentId: String, name: String) {
@@ -161,11 +188,14 @@ class SafStorage(private val context: Context) {
     fun forget(tree: Uri, segments: List<String>) {
         val prefix = tree.toString() + segments.joinToString("") { "/$it" }
         dirIds.keys.removeAll { it == prefix || it.startsWith("$prefix/") }
+        val treePrefix = tree.toString() + "/"
+        sizes.keys.removeAll { it.startsWith(treePrefix) }
     }
 
     /** Drops every cached id of [tree], after something it pointed at went missing. */
     fun forgetAll(tree: Uri) {
         val prefix = tree.toString() + "/"
         dirIds.keys.removeAll { it.startsWith(prefix) }
+        sizes.keys.removeAll { it.startsWith(prefix) }
     }
 }

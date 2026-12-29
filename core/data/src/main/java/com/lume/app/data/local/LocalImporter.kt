@@ -263,24 +263,8 @@ class LocalImporter(
         return if (entry == null) Copy.New else Copy.Updated
     }
 
-    private fun replaceSafely(source: File, dest: File): Boolean {
-        if (source.renameTo(dest)) return true
-        val backup = File(dest.parentFile, dest.name + ".bak")
-        backup.delete()
-        val backedUp = dest.exists() && dest.renameTo(backup)
-        return try {
-            if (source.renameTo(dest)) {
-                if (backedUp) backup.delete()
-                true
-            } else {
-                if (backedUp && !dest.exists()) backup.renameTo(dest)
-                false
-            }
-        } catch (e: Throwable) {
-            if (backedUp && !dest.exists()) backup.renameTo(dest)
-            throw e
-        }
-    }
+    private fun replaceSafely(source: File, dest: File): Boolean =
+        runCatching { com.lume.app.data.atomicReplace(source, dest) }.getOrDefault(false)
 
     private suspend fun record(run: Run, doc: Doc, dest: File) {
         run.ledger.upsertImportedFile(ImportedFileEntity(run.treeKey, doc.id, doc.size, doc.lastModified, dest.absolutePath))
@@ -338,10 +322,12 @@ class LocalImporter(
             freed += sizeOf(dir)
             dir.deleteRecursively()
         }
-        (localRoot().walkTopDown() + booksRoot().walkTopDown()).filter { it.isFile && it.name.endsWith(".part") }.forEach {
-            freed += it.length()
-            it.delete()
-        }
+        (localRoot().walkTopDown() + booksRoot().walkTopDown())
+            .filter { it.isFile && (it.name.endsWith(".part") || it.name.endsWith(".bak")) }
+            .forEach {
+                freed += it.length()
+                it.delete()
+            }
         return freed
     }
 

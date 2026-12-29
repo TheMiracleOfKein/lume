@@ -188,20 +188,7 @@ class SyncRepository(
         val tmp = File(target.parentFile, "${target.name}.tmp")
         try {
             tmp.writeText(text)
-            if (!tmp.renameTo(target)) {
-                val backup = File(target.parentFile, "${target.name}.bak")
-                backup.delete()
-                val backedUp = target.exists() && target.renameTo(backup)
-                try {
-                    if (!tmp.renameTo(target)) {
-                        tmp.copyTo(target, overwrite = true)
-                    }
-                    if (backedUp) backup.delete()
-                } catch (e: Throwable) {
-                    if (backedUp && !target.exists()) backup.renameTo(target)
-                    throw e
-                }
-            }
+            com.lume.app.data.atomicReplace(tmp, target)
         } finally {
             tmp.delete()
         }
@@ -369,15 +356,24 @@ class SyncRepository(
         } }
         if (packs.isNotEmpty()) sources.load()
 
-        for (change in byCollection[CATEGORIES].orEmpty()) guarded(change) {
-            val existing = dao.allCategories().firstOrNull { it.name.lowercase() == change.key }
-            when (change) {
-                is SyncChange.Put -> {
-                    val dto = decode(CategorySyncDto.serializer(), change.data)
-                    dao.upsertCategory(existing?.copy(name = dto.name, sortOrder = dto.sortOrder, skipUpdates = dto.skipUpdates)
-                        ?: CategoryEntity(name = dto.name, sortOrder = dto.sortOrder, skipUpdates = dto.skipUpdates))
+        val categoryChanges = byCollection[CATEGORIES].orEmpty()
+        if (categoryChanges.isNotEmpty()) {
+            val existingCategories = dao.allCategories().associateBy { it.name.lowercase() }.toMutableMap()
+            for (change in categoryChanges) guarded(change) {
+                val existing = existingCategories[change.key]
+                when (change) {
+                    is SyncChange.Put -> {
+                        val dto = decode(CategorySyncDto.serializer(), change.data)
+                        val entity = existing?.copy(name = dto.name, sortOrder = dto.sortOrder, skipUpdates = dto.skipUpdates)
+                            ?: CategoryEntity(name = dto.name, sortOrder = dto.sortOrder, skipUpdates = dto.skipUpdates)
+                        val id = dao.upsertCategory(entity)
+                        existingCategories[change.key] = entity.copy(id = id)
+                    }
+                    is SyncChange.Remove -> if (existing != null) {
+                        library.deleteCategory(existing.id)
+                        existingCategories.remove(change.key)
+                    }
                 }
-                is SyncChange.Remove -> if (existing != null) library.deleteCategory(existing.id)
             }
         }
         val idByName = dao.allCategories().associate { it.name.lowercase() to it.id }

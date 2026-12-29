@@ -124,4 +124,25 @@ class HostFallbackTest {
         val elapsed = System.currentTimeMillis() - start
         assertTrue("Expected rate-limit spacing (>=80ms), got ${elapsed}ms", elapsed >= 80L)
     }
+
+    @Test
+    fun singlePreferredFallbackFailingDoesNotThrowSelfSuppression() {
+        val fallback = HostFallback().apply { set(mapOf("down.example.com" to listOf("alt.example.com"))) }
+        var altDown = false
+        val client = OkHttpClient.Builder()
+            .addInterceptor(HostFallbackInterceptor(fallback))
+            .addInterceptor(
+                Interceptor { chain ->
+                    val host = chain.request().url.host
+                    if (host == "down.example.com" || altDown) throw UnknownHostException(host)
+                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("ok".toResponseBody()).build()
+                },
+            )
+            .build()
+        assertEquals(200, get(client, "https://down.example.com/a").code)
+        altDown = true
+        val failed = runCatching { get(client, "https://down.example.com/b") }
+        assertTrue("Expected UnknownHostException, got ${failed.exceptionOrNull()}", failed.exceptionOrNull() is UnknownHostException)
+    }
 }

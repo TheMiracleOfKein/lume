@@ -25,7 +25,11 @@ class WebViewCookieJar : CookieJar {
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val cm = manager ?: return fallback.saveFromResponse(url, cookies)
         val target = url.toString()
-        cookies.forEach { cm.setCookie(target, it.toString()) }
+        runCatching {
+            cookies.forEach { cm.setCookie(target, it.toString()) }
+        }.onFailure {
+            fallback.saveFromResponse(url, cookies)
+        }
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
