@@ -161,7 +161,11 @@ class LocalEngine(
             }
         }
         File(series, "ComicInfo.xml").takeIf { it.isFile }?.let { file ->
-            parseComicInfo(file.readText())?.let { return it }
+            runCatching {
+                file.inputStream().use { input ->
+                    ByteArrayOutputStream().also { ArchiveReaders.copyLimited(input, it, MAX_COMIC_INFO_BYTES) }.toString(Charsets.UTF_8.name())
+                }
+            }.getOrNull()?.let { parseComicInfo(it) }?.let { return it }
         }
         val archive = chapterEntries(series).firstOrNull { it.isFile && isArchive(it) } ?: return null
         return runCatching {
@@ -214,8 +218,9 @@ class LocalEngine(
         filters: FilterList,
     ): PagedResult<TitleSummary> = withContext(Dispatchers.IO) {
         val q = query.trim().lowercase()
-        val all = seriesDirs().map { toSummary(it) }
-            .filter { q.isEmpty() || it.title.lowercase().contains(q) }
+        val all = seriesDirs()
+            .filter { q.isEmpty() || it.name.lowercase().contains(q) }
+            .map { toSummary(it) }
         PagedResult(items = all, page = 1, hasNext = false)
     }
 

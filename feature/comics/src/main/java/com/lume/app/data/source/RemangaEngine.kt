@@ -18,11 +18,9 @@ import com.lume.app.domain.choose
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import java.net.URI
 import com.lume.app.util.urlEncode
 
@@ -101,12 +99,12 @@ class RemangaEngine(
     private suspend fun fetchFilters(): FilterList {
         val uri = URI("$apiBase/forms/titles/?get=genres&get=categories&get=types&get=age_limit")
         val response = http.get(uri, source = manifest, headers = headers, checkCloudflare = false)
-        val content = asObject(json.parseToJsonElement(response.body))["content"] as? JsonObject
+        val content = json.parseToJsonElement(response.body).obj()?.get("content") as? JsonObject
             ?: throw SourceFetchException("ReManga: no filters")
         fun entries(field: String): List<Pair<String, String>> = (content[field] as? JsonArray).orEmpty().mapNotNull { el ->
-            val item = el as? JsonObject ?: return@mapNotNull null
-            val id = stringOrNull(item["id"]) ?: return@mapNotNull null
-            val name = stringOrNull(item["name"]) ?: return@mapNotNull null
+            val item = el.obj() ?: return@mapNotNull null
+            val id = item.str("id") ?: return@mapNotNull null
+            val name = item.str("name") ?: return@mapNotNull null
             id to name
         }
         fun tri(id: String, name: String) = SourceFilter.Group(
@@ -164,16 +162,16 @@ class RemangaEngine(
     }
 
     internal fun parseDetails(body: String, dir: String): TitleDetails {
-        val root = asObject(json.parseToJsonElement(body))
-        val data = asObject(root["content"] ?: root["data"] ?: root)
-        val genres = (data["genres"] as? JsonArray).orEmpty().mapNotNull { stringOrNull((it as? JsonObject)?.get("name")) }
+        val root = json.parseToJsonElement(body).obj() ?: JsonObject(emptyMap())
+        val data = (root["content"] ?: root["data"] ?: root).obj() ?: JsonObject(emptyMap())
+        val genres = (data["genres"] as? JsonArray).orEmpty().mapNotNull { it.obj().str("name") }
         val creators = data["creators"]
         val authors = when (creators) {
-            is JsonArray -> creators.mapNotNull { stringOrNull((it as? JsonObject)?.get("name")) }
+            is JsonArray -> creators.mapNotNull { it.obj().str("name") }
             is JsonObject -> creators.values.flatMap { el ->
                 when (el) {
-                    is JsonArray -> el.mapNotNull { stringOrNull((it as? JsonObject)?.get("name")) }
-                    is JsonObject -> listOfNotNull(stringOrNull(el["name"]))
+                    is JsonArray -> el.mapNotNull { it.obj().str("name") }
+                    is JsonObject -> listOfNotNull(el.str("name"))
                     else -> emptyList()
                 }
             }
@@ -181,23 +179,23 @@ class RemangaEngine(
         }.distinct()
         return TitleDetails(
             id = dir,
-            title = stringOrNull(data["main_name"]) ?: stringOrNull(data["secondary_name"]) ?: dir,
-            altTitle = stringOrNull(data["secondary_name"]),
+            title = data.str("main_name") ?: data.str("secondary_name") ?: dir,
+            altTitle = data.str("secondary_name"),
             // English name first: other sources search by it.
-            otherNames = (listOfNotNull(stringOrNull(data["secondary_name"]), stringOrNull(data["en_name"])) +
-                stringOrNull(data["another_name"]).orEmpty().split(" / "))
+            otherNames = (listOfNotNull(data.str("secondary_name"), data.str("en_name")) +
+                data.str("another_name").orEmpty().split(" / "))
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .distinct()
                 .take(MAX_OTHER_NAMES),
-            year = stringOrNull(data["issue_year"])?.toIntOrNull(),
-            score = stringOrNull(data["avg_rating"])?.toDoubleOrNull()?.takeIf { it > 0 },
+            year = data.str("issue_year")?.toIntOrNull(),
+            score = data.str("avg_rating")?.toDoubleOrNull()?.takeIf { it > 0 },
             coverUrl = coverUrl(data["cover"]),
-            description = htmlToText(stringOrNull(data["description"])),
+            description = htmlToText(data.str("description")),
             typeLabel = nestedName(data["type"]),
             status = nestedName(data["status"]) ?: nestedName(data["translate_status"]),
             authors = authors,
-            genres = genres + (data["categories"] as? JsonArray).orEmpty().mapNotNull { stringOrNull((it as? JsonObject)?.get("name")) },
+            genres = genres + (data["categories"] as? JsonArray).orEmpty().mapNotNull { it.obj().str("name") },
         )
     }
 
@@ -223,10 +221,10 @@ class RemangaEngine(
 
     /** The first translation branch of the title's details. */
     internal fun parseBranchId(detailBody: String): String {
-        val root = asObject(json.parseToJsonElement(detailBody))
-        val data = asObject(root["content"] ?: root)
+        val root = json.parseToJsonElement(detailBody).obj() ?: JsonObject(emptyMap())
+        val data = (root["content"] ?: root).obj() ?: JsonObject(emptyMap())
         val branches = data["branches"] as? JsonArray ?: JsonArray(emptyList())
-        return (branches.firstOrNull() as? JsonObject)?.let { stringOrNull(it["id"]) }
+        return branches.firstOrNull().obj().str("id")
             ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
     }
 
@@ -237,16 +235,16 @@ class RemangaEngine(
     private class ChapterPage(val chapters: List<Chapter>, val size: Int, val hasNext: Boolean)
 
     private fun parseChapterPage(body: String, branchId: String, page: Int): ChapterPage {
-        val chRoot = asObject(json.parseToJsonElement(body))
+        val chRoot = json.parseToJsonElement(body).obj() ?: JsonObject(emptyMap())
         val list = resultList(chRoot) ?: return ChapterPage(emptyList(), 0, false)
         val out = ArrayList<Chapter>()
         for (el in list) {
-            val item = el as? JsonObject ?: continue
-            val id = stringOrNull(item["id"]) ?: continue
-            val tome = stringOrNull(item["tome"]) ?: ""
-            val number = stringOrNull(item["chapter"]) ?: ""
-            val name = stringOrNull(item["name"]).orEmpty()
-            val paid = item["is_paid"]?.jsonPrimitive?.contentOrNull == "true"
+            val item = el.obj() ?: continue
+            val id = item.str("id") ?: continue
+            val tome = item.str("tome") ?: ""
+            val number = item.str("chapter") ?: ""
+            val name = item.str("name").orEmpty()
+            val paid = (item["is_paid"] as? JsonPrimitive)?.contentOrNull == "true"
             if (paid) continue
             out += Chapter(
                 id = id,
@@ -266,7 +264,7 @@ class RemangaEngine(
                 number = number,
                 volume = tome.takeIf { it.isNotBlank() },
                 branchId = branchId,
-                dateLabel = stringOrNull(item["upload_date"])?.take(10),
+                dateLabel = item.str("upload_date")?.take(10),
             )
         }
         return ChapterPage(out, list.size, hasNextPage(chRoot, list.size, 100, page))
@@ -280,8 +278,8 @@ class RemangaEngine(
     }
 
     internal fun parsePages(body: String): List<ComicPage> {
-        val root = asObject(json.parseToJsonElement(body))
-        val data = asObject(root["content"] ?: root)
+        val root = json.parseToJsonElement(body).obj() ?: JsonObject(emptyMap())
+        val data = (root["content"] ?: root).obj() ?: JsonObject(emptyMap())
         val pagesEl = data["pages"] ?: throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         val urls = mutableListOf<String>()
         when (pagesEl) {
@@ -300,8 +298,8 @@ class RemangaEngine(
     }
 
     private fun collectPageUrl(el: JsonElement, out: MutableList<String>) {
-        val obj = el as? JsonObject ?: return
-        val link = (stringOrNull(obj["link"]) ?: stringOrNull(obj["url"]))?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val obj = el.obj() ?: return
+        val link = (obj.str("link") ?: obj.str("url"))?.trim()?.takeIf { it.isNotEmpty() } ?: return
         out += when {
             link.startsWith("http://") || link.startsWith("https://") -> link
             link.startsWith("//") -> "https:$link"
@@ -320,26 +318,26 @@ class RemangaEngine(
      * full page means there may be more.
      */
     private fun hasNextPage(root: JsonObject, size: Int, pageSize: Int, page: Int = 0): Boolean {
-        if (root.containsKey("next")) return stringOrNull(root["next"]) != null
+        if (root.containsKey("next")) return root.str("next") != null
         val totalPages = listOf("meta", "props").firstNotNullOfOrNull { key ->
-            stringOrNull((root[key] as? JsonObject)?.get("total_pages"))?.toIntOrNull()
+            root[key].obj().str("total_pages")?.toIntOrNull()
         }
         if (totalPages != null && page > 0) return page < totalPages
         return size >= pageSize
     }
 
     internal fun parseTitleList(raw: String, page: Int): PagedResult<TitleSummary> {
-        val root = asObject(json.parseToJsonElement(raw))
+        val root = json.parseToJsonElement(raw).obj() ?: JsonObject(emptyMap())
         val list = resultList(root) ?: JsonArray(emptyList())
         val items = list.mapNotNull { el ->
-            val item = el as? JsonObject ?: return@mapNotNull null
-            val dir = stringOrNull(item["dir"]) ?: return@mapNotNull null
+            val item = el.obj() ?: return@mapNotNull null
+            val dir = item.str("dir") ?: return@mapNotNull null
             TitleSummary(
                 id = dir,
-                title = stringOrNull(item["main_name"]) ?: stringOrNull(item["secondary_name"]) ?: dir,
+                title = item.str("main_name") ?: item.str("secondary_name") ?: dir,
                 coverUrl = coverUrl(item["cover"]),
-                typeLabel = stringOrNull(item["type"]) ?: nestedName(item["type"]),
-                latestChapter = stringOrNull(item["count_chapters"]),
+                typeLabel = item.str("type") ?: nestedName(item["type"]),
+                latestChapter = item.str("count_chapters"),
             )
         }
         val hasNext = hasNextPage(root, items.size, PAGE_SIZE, page)
@@ -347,8 +345,8 @@ class RemangaEngine(
     }
 
     private fun coverUrl(el: JsonElement?): String? {
-        val obj = el as? JsonObject ?: return stringOrNull(el)?.let { absMedia(it) }
-        val path = stringOrNull(obj["mid"]) ?: stringOrNull(obj["high"]) ?: stringOrNull(obj["low"])
+        val obj = el.obj() ?: return el.str()?.let { absMedia(it) }
+        val path = obj.str("mid") ?: obj.str("high") ?: obj.str("low")
         return path?.let { absMedia(it) }
     }
 
@@ -361,25 +359,19 @@ class RemangaEngine(
 
 
     private fun nestedName(el: JsonElement?): String? = when (el) {
-        is JsonObject -> stringOrNull(el["name"]) ?: stringOrNull(el["label"])
+        is JsonObject -> el.str("name") ?: el.str("label")
         is JsonPrimitive -> el.contentOrNull
         else -> null
     }
-
-    private fun stringOrNull(el: JsonElement?): String? = when (el) {
-        null, JsonNull -> null
-        is JsonPrimitive -> el.contentOrNull?.takeIf { it.isNotBlank() && it != "null" }
-        else -> null
-    }
-
-    private fun asObject(el: JsonElement): JsonObject = el as? JsonObject ?: JsonObject(emptyMap())
 
     override fun webUrl(titleId: String): String = "$siteBase/manga/${pathSegment(slug(titleId))}"
 
     override fun titleIdFromUrl(url: String): String? {
         val parts = com.lume.app.domain.SourceLinks.segments(url, manifest.baseUrl) ?: return null
         val i = parts.indexOf("manga")
-        return parts.getOrNull(i + 1)?.takeIf { i >= 0 }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+        return parts.getOrNull(i + 1)?.takeIf { i >= 0 }?.let { raw ->
+            runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrElse { raw }
+        }
     }
 
     private companion object {

@@ -244,7 +244,8 @@ internal fun ReaderPageImage(
     val density = LocalDensity.current
     val container = LocalWindowInfo.current.containerSize
     // The enhanced copy replaces the page once it is ready; everything below loads from [url].
-    val url = rememberEnhancedUrl(page.imageUrl, enhance, hold = zoomed)
+    var enhanceFailed by remember(page.imageUrl) { mutableStateOf(false) }
+    val url = rememberEnhancedUrl(page.imageUrl, enhance && !enhanceFailed, hold = zoomed)
     var attempt by remember(page.imageUrl) { mutableIntStateOf(0) }
     var failed by remember(page.imageUrl) { mutableStateOf(false) }
     var loading by remember(page.imageUrl) { mutableStateOf(true) }
@@ -336,7 +337,14 @@ internal fun ReaderPageImage(
                     if (isTallAtWidth(size.width, size.height, container.width)) tallCandidate = true
                 }
             },
-            onError = { failed = true; loading = false },
+            onError = {
+                if (url != page.imageUrl) {
+                    enhanceFailed = true
+                } else {
+                    failed = true
+                    loading = false
+                }
+            },
             modifier = pageModifier,
             contentScale = ContentScale.FillWidth,
             colorFilter = colorFilter,

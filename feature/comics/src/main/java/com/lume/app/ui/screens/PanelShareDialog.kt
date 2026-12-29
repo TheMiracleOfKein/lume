@@ -16,12 +16,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
@@ -117,7 +122,8 @@ internal fun PanelShareDialog(
                 .fillMaxSize()
                 .background(Color.Black)
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(end = 16.dp)) {
                 IconButton(onClick = onDismiss) {
@@ -166,6 +172,7 @@ private fun CropArea(image: ImageBitmap, aspect: Float, panels: List<PageRect>, 
     val handle = with(LocalDensity.current) { 28.dp.toPx() }
     val accent = AppColors.accent
     BoxWithConstraints(contentAlignment = Alignment.Center) {
+        if (maxWidth.value <= 0f || maxHeight.value <= 0f) return@BoxWithConstraints
         val boxAspect = maxWidth.value / maxHeight.value
         val w = if (aspect > boxAspect) maxWidth else maxHeight * aspect
         val h = if (aspect > boxAspect) maxWidth / aspect else maxHeight
@@ -271,16 +278,18 @@ private fun cropPage(bytes: ByteArray, ext: String, crop: PageRect): Pair<ByteAr
     }.getOrNull() ?: run {
         // Formats the region decoder can't read (GIF, some AVIF): decode it all, then cut.
         val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: error("can't decode the page")
-        val s = full.width.toFloat() / bounds.outWidth
-        val cropped = Bitmap.createBitmap(
-            full,
-            (box.left * s).toInt().coerceIn(0, full.width - 1),
-            (box.top * s).toInt().coerceIn(0, full.height - 1),
-            max(1, (box.width * s).toInt()).coerceAtMost(full.width - (box.left * s).toInt().coerceIn(0, full.width - 1)),
-            max(1, (box.height * s).toInt()).coerceAtMost(full.height - (box.top * s).toInt().coerceIn(0, full.height - 1)),
-        )
-        if (cropped !== full) full.recycle()
-        cropped
+        var cropped: Bitmap? = null
+        try {
+            val s = full.width.toFloat() / bounds.outWidth
+            val left = (box.left * s).toInt().coerceIn(0, full.width - 1)
+            val top = (box.top * s).toInt().coerceIn(0, full.height - 1)
+            val width = max(1, (box.width * s).toInt()).coerceAtMost(full.width - left)
+            val height = max(1, (box.height * s).toInt()).coerceAtMost(full.height - top)
+            cropped = Bitmap.createBitmap(full, left, top, width, height)
+            cropped
+        } finally {
+            if (cropped !== full) full.recycle()
+        }
     }
     val png = ext.equals("png", ignoreCase = true)
     val out = ByteArrayOutputStream()

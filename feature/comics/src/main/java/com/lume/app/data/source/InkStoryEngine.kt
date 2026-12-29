@@ -368,7 +368,7 @@ internal object InkStoryHydration {
                 i = begin
                 return skipExpression()
             }
-            val n = s.substring(digits, i).toInt()
+            val n = s.substring(digits, i).toIntOrNull() ?: fail()
             i++
             skipSpace()
             if (s.getOrNull(i) == '=' && s.getOrNull(i + 1) != '=') {

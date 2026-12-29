@@ -205,12 +205,18 @@ fun ReaderScreen(
     DisposableEffect(insetsController) {
         onDispose { insetsController?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    // The chrome is always dark, so the system bar icons are white while reading.
-    DisposableEffect(insetsController) {
+    val readerBg = when (settings.theme) {
+        ReaderTheme.Light -> Color(0xFFF2F2F2)
+        ReaderTheme.Dark -> Color.Black
+        ReaderTheme.System -> if (systemDark) Color.Black else Color(0xFFF2F2F2)
+    }
+    // Dark system bar icons on a light reader background when no dark chrome bar is shown.
+    val lightSystemBars = !(chromeVisible || readerBg.luminance() < 0.5f)
+    DisposableEffect(insetsController, lightSystemBars) {
         val previousStatus = insetsController?.isAppearanceLightStatusBars
         val previousNav = insetsController?.isAppearanceLightNavigationBars
-        insetsController?.isAppearanceLightStatusBars = false
-        insetsController?.isAppearanceLightNavigationBars = false
+        insetsController?.isAppearanceLightStatusBars = lightSystemBars
+        insetsController?.isAppearanceLightNavigationBars = lightSystemBars
         onDispose {
             previousStatus?.let { insetsController?.isAppearanceLightStatusBars = it }
             previousNav?.let { insetsController?.isAppearanceLightNavigationBars = it }
@@ -222,12 +228,6 @@ fun ReaderScreen(
     val density = LocalDensity.current
     val wideScreen = windowSize.width > windowSize.height || with(density) { windowSize.width.toDp() } >= WIDE_SCREEN_DP.dp
     LaunchedEffect(wideScreen) { vm.onWideScreen(wideScreen) }
-
-    val readerBg = when (settings.theme) {
-        ReaderTheme.Light -> Color(0xFFF2F2F2)
-        ReaderTheme.Dark -> Color.Black
-        ReaderTheme.System -> if (systemDark) Color.Black else Color(0xFFF2F2F2)
-    }
 
     // A chapter whose own source failed came from another one: say which, once.
     val fallbackNotice = vm.fallbackNotice

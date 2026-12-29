@@ -36,10 +36,10 @@ class WeebCentralEngine(
     override suspend fun search(query: String, page: Int, filters: FilterList): PagedResult<TitleSummary> {
         val sort = filters.sort("sort")
         val extra = buildString {
-            filters.included("tags").forEach { append("&included_tag=${enc(it.substringAfter(':'))}") }
-            filters.excluded("tags").forEach { append("&excluded_tag=${enc(it.substringAfter(':'))}") }
-            filters.checked("type").forEach { append("&included_type=${enc(it.substringAfter(':'))}") }
-            filters.checked("status").forEach { append("&included_status=${enc(it.substringAfter(':'))}") }
+            filters.included("tags").forEach { append("&included_tag=${urlEncode(it.substringAfter(':'))}") }
+            filters.excluded("tags").forEach { append("&excluded_tag=${urlEncode(it.substringAfter(':'))}") }
+            filters.checked("type").forEach { append("&included_type=${urlEncode(it.substringAfter(':'))}") }
+            filters.checked("status").forEach { append("&included_status=${urlEncode(it.substringAfter(':'))}") }
         }
         return searchData(
             page = page,
@@ -123,11 +123,11 @@ class WeebCentralEngine(
     ): PagedResult<TitleSummary> {
         val offset = (page - 1) * limit
         val q = buildString {
-            append("text=${enc(text)}")
-            append("&sort=${enc(sort)}")
-            append("&order=${enc(order)}")
+            append("text=${urlEncode(text)}")
+            append("&sort=${urlEncode(sort)}")
+            append("&order=${urlEncode(order)}")
             append("&official=Any&anime=Any&adult=Any")
-            append("&display_mode=${enc("Full Display")}")
+            append("&display_mode=${urlEncode("Full Display")}")
             append("&limit=$limit&offset=$offset")
             append(extra)
         }
@@ -152,7 +152,7 @@ class WeebCentralEngine(
                 ?: a.selectFirst("img")?.attr("abs:src")
             TitleSummary(id = path, title = title, coverUrl = cover)
         }
-        val hasNext = doc.selectFirst("button") != null || items.size >= limit
+        val hasNext = items.isNotEmpty() && (doc.selectFirst("button[hx-get*=/search/data]") != null || items.size >= limit)
         return PagedResult(items = items, page = page, hasNext = hasNext)
     }
 
@@ -165,13 +165,13 @@ class WeebCentralEngine(
         val doc = Jsoup.parse(body, manifest.baseUrl)
         val sections = doc.select("section[x-data] > section")
         val meta = sections.getOrNull(0)
-        val body = sections.getOrNull(1)
-        val title = body?.selectFirst("h1")?.text()?.trim()
+        val details = sections.getOrNull(1)
+        val title = details?.selectFirst("h1")?.text()?.trim()
             ?: doc.selectFirst("h1")?.text()?.trim().orEmpty()
         val cover = coverFromSrcset(meta?.selectFirst("source")?.attr("srcset"))
             ?: meta?.selectFirst("img")?.attr("abs:src")
             ?: doc.selectFirst("meta[property=og:image]")?.attr("content")
-        val description = body?.selectFirst("li:has(strong:contains(Description)) > p")?.text()?.trim()
+        val description = details?.selectFirst("li:has(strong:contains(Description)) > p")?.text()?.trim()
         val authors = meta?.select("ul > li:has(strong:contains(Author)) > span > a")
             ?.map { it.text().trim() }.orEmpty()
         val genres = meta?.select("ul > li:has(strong:contains(Tag),strong:contains(Type)) a")
@@ -256,6 +256,4 @@ class WeebCentralEngine(
         val parsed = URI(pathOrUrl)
         return if (parsed.scheme != null) parsed else manifest.baseUri.resolve(pathOrUrl.trimStart('/'))
     }
-
-    private fun enc(value: String): String = urlEncode(value)
 }

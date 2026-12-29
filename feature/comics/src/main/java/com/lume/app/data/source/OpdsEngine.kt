@@ -23,8 +23,10 @@ import com.lume.app.domain.TitleDetails
 import com.lume.app.domain.TitleSummary
 import com.lume.app.domain.chapterSortKey
 import com.lume.app.util.urlEncode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -56,7 +58,8 @@ class OpdsEngine(
 
     private val feeds = ConcurrentHashMap<String, Pair<Long, OpdsFeed>>()
     private val chains = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
-    private val chainMutex = Mutex()
+    private val chainMutexes = ConcurrentHashMap<String, Mutex>()
+    private val downloadMutexes = ConcurrentHashMap<String, Mutex>()
     private val descended = ConcurrentHashMap<String, String>()
 
     @Volatile
@@ -119,15 +122,17 @@ class OpdsEngine(
     }
 
     private suspend fun listing(startUrl: String, page: Int): PagedResult<TitleSummary> {
-        val targetUrl = chainMutex.withLock {
+        val safePage = page.coerceAtLeast(1)
+        val mutex = chainMutexes.computeIfAbsent(startUrl) { Mutex() }
+        val targetUrl = mutex.withLock {
             val chain = chains.getOrPut(startUrl) { CopyOnWriteArrayList(listOf(startUrl)) }
-            while (chain.size < page) {
-                val next = fetchFeed(chain.last()).next ?: return PagedResult(emptyList(), page, false)
+            while (chain.size < safePage) {
+                val next = fetchFeed(chain.last()).next ?: return PagedResult(emptyList(), safePage, false)
                 chain.add(next)
             }
-            chain[page - 1]
+            chain[safePage - 1]
         }
-        return summaries(fetchFeed(targetUrl), page)
+        return summaries(fetchFeed(targetUrl), safePage)
     }
 
     internal fun summaries(feed: OpdsFeed, page: Int): PagedResult<TitleSummary> {
@@ -278,7 +283,7 @@ class OpdsEngine(
             )
         }
 
-    private suspend fun downloadedPages(url: String, ext: String): List<ComicPage> {
+    private suspend fun downloadedPages(url: String, ext: String): List<ComicPage> = withContext(Dispatchers.IO) {
         val dir = cacheDir ?: throw SourceFetchException("OPDS: downloads are not available")
         val file = downloadBook(File(dir, "opds_dl"), url, ext)
         if (ArchiveReaders.isPdf(file.name)) {
@@ -289,7 +294,7 @@ class OpdsEngine(
             } catch (e: SecurityException) {
                 throw SourceFetchException(appString(R.string.error_pdf_unreadable))
             }
-            return (0 until count).map { ComicPage(it, PdfPageUrl.build(file.absolutePath, it)) }
+            return@withContext (0 until count).map { ComicPage(it, PdfPageUrl.build(file.absolutePath, it)) }
         }
         val outDir = File(dir, "opds_zip/${ArchiveCache.dirKey(file)}")
         val images = ComicArchives.open(file).use { reader ->
@@ -297,29 +302,40 @@ class OpdsEngine(
         }
         ArchiveCache.touch(outDir)
         ArchiveCache.trim(outDir.parentFile ?: outDir, keep = outDir)
-        return images.mapIndexed { i, f -> ComicPage(i, f.absolutePath) }
+        images.mapIndexed { i, f -> ComicPage(i, f.absolutePath) }
     }
 
     /** Downloads [url] once; later calls reuse the file. Old downloads are removed past the cache limit. */
-    private fun downloadBook(folder: File, url: String, ext: String): File {
-        folder.mkdirs()
-        val target = File(folder, sha1(url) + "." + ext)
-        if (target.isFile && target.length() > 0) {
-            target.setLastModified(System.currentTimeMillis())
-            return target
+    private suspend fun downloadBook(folder: File, url: String, ext: String): File {
+        val name = sha1(url) + "." + ext
+        val mutex = downloadMutexes.computeIfAbsent(name) { Mutex() }
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                folder.mkdirs()
+                val target = File(folder, name)
+                if (target.isFile && target.length() > 0) {
+                    target.setLastModified(System.currentTimeMillis())
+                    return@withContext target
+                }
+                val part = File.createTempFile(target.name + ".", ".part", folder)
+                try {
+                    val request = Request.Builder().url(url).header("User-Agent", http.userAgent).build()
+                    http.okHttp.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw SourceHttpException(response.code, url)
+                        response.body.byteStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+                    }
+                    if (!part.renameTo(target)) {
+                        part.copyTo(target, overwrite = true)
+                        part.delete()
+                    }
+                } catch (e: Throwable) {
+                    part.delete()
+                    throw e
+                }
+                trimDownloads(folder, keep = target)
+                target
+            }
         }
-        val part = File(folder, target.name + ".part")
-        val request = Request.Builder().url(url).header("User-Agent", http.userAgent).build()
-        http.okHttp.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw SourceHttpException(response.code, url)
-            response.body.byteStream().use { input -> part.outputStream().use { input.copyTo(it) } }
-        }
-        if (!part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
-        }
-        trimDownloads(folder, keep = target)
-        return target
     }
 
     private fun trimDownloads(folder: File, keep: File) {
