@@ -34,6 +34,8 @@ import com.lume.app.domain.TitleSummary
 import com.lume.app.domain.SourceManifest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +59,8 @@ class SourceRegistry(
     private val modules: List<ContentModule>,
     private val hosts: SourceHosts? = null,
 ) {
-    private val bundledIds = mutableSetOf<String>()
+    private val bundledIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val loadMutex = Mutex()
 
     /** Manifests as installed, before per-source settings are merged in. */
     private val baseManifests = java.util.concurrent.ConcurrentHashMap<String, SourceManifest>()
@@ -118,7 +121,7 @@ class SourceRegistry(
         }
     }
 
-    suspend fun load() {
+    suspend fun load() = loadMutex.withLock {
         hosts?.loadCached()
         http.hostFallback.set(activeHosts().fallbacks)
         try {
@@ -219,8 +222,8 @@ class SourceRegistry(
         require(SourceEngines.isServer(engine)) { "Not a server engine: $engine" }
         val baseUrl = ServerAuth.normalizeUrl(url) ?: error(context.getString(R.string.server_error_url))
         val manifest = ServerAuth.manifest(ServerAuth.newId(), engine, name, baseUrl)
-        credentials?.put(manifest.id, sign)
         saveServerManifest(manifest)
+        credentials?.put(manifest.id, sign)
         val engine = createEngine(manifest)
         _sources.update { current -> current.toMutableList().also { upsert(it, engine) } }
         return manifest

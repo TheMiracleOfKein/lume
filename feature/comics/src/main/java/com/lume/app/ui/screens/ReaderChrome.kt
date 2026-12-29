@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
@@ -290,7 +291,7 @@ internal fun ReaderTopBar(
                     )
                 }
             }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(4.dp))
             IconButton(onClick = onSettings) {
                 Icon(Icons.Outlined.Tune, stringResource(R.string.cd_settings), tint = Color.White)
             }

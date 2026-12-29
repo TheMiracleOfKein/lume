@@ -172,6 +172,7 @@ class ReadAloudEngine(
         } else if (status == ReadAloudStatus.Playing) {
             applyVoice()
             enqueueFrom(index)
+            publishState()
         }
     }
 
@@ -222,7 +223,12 @@ class ReadAloudEngine(
 
     private fun applyVoice() {
         val ok = speaker?.configure(settings.speed, settings.voiceName, textLocale) ?: return
-        if (!ok && warnedLocale != textLocale) {
+        if (ok) {
+            if (problem == ReadAloudProblem.NoVoiceForLanguage) {
+                problem = null
+                warnedLocale = null
+            }
+        } else if (warnedLocale != textLocale) {
             warnedLocale = textLocale
             problem = ReadAloudProblem.NoVoiceForLanguage
         }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,9 @@ import com.lume.app.ui.components.SheetHeader
 import com.lume.app.ui.components.SliderRow
 import com.lume.app.ui.components.SwitchRow
 import com.lume.app.ui.theme.AppColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 // Novel reader settings sheet organized into Text, Display, and Controls tabs with live preview.
@@ -198,16 +202,19 @@ internal fun NovelFontControls(
     item: @Composable (id: String, content: @Composable () -> Unit) -> Unit = { _, content -> content() },
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var customFonts by remember { mutableStateOf(NovelFonts.listCustomFonts(context)) }
     val importFailedMsg = stringResource(R.string.novel_font_import_failed)
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val imported = NovelFonts.importFont(context, uri)
-        if (imported != null) {
-            customFonts = NovelFonts.listCustomFonts(context)
-            onCommit(latest[0].copy(customFont = imported))
-        } else {
-            Toast.makeText(context, importFailedMsg, Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val imported = withContext(Dispatchers.IO) { NovelFonts.importFont(context, uri) }
+            if (imported != null) {
+                customFonts = withContext(Dispatchers.IO) { NovelFonts.listCustomFonts(context) }
+                onCommit(latest[0].copy(customFont = imported))
+            } else {
+                Toast.makeText(context, importFailedMsg, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

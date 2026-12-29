@@ -207,9 +207,24 @@ private fun WordItem(w: SavedWordEntity, showTitle: Boolean, onDelete: () -> Uni
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(w.word, color = AppColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    w.word,
+                    color = AppColors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 w.translation?.let {
-                    Text(" — $it", color = AppColors.accentText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        " — $it",
+                        color = AppColors.accentText,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                 }
             }
             if (w.sentence.isNotBlank()) {

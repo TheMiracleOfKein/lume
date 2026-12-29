@@ -66,6 +66,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import com.lume.app.data.db.GLOSSARY_CONFIRMED
+import com.lume.app.data.db.GlossaryTermEntity
 import com.lume.app.data.db.SavedWordEntity
 import com.lume.app.domain.WordStudy
 import com.lume.app.translate.TranslationEngine
@@ -131,7 +133,19 @@ class NovelReaderViewModel(
         private set
 
     val cleanupTitleKey: String = "$sourceId:$titleId"
-    val cleanupStore: TextCleanupStore = TextCleanupStore(app.app.filesDir.resolve("text_cleanup_rules.json"))
+    val cleanupStore: TextCleanupStore = TextCleanupStore(
+        app.app.filesDir.resolve("text_cleanup_rules.json"),
+        initialRules = emptyList(),
+    )
+
+    init {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { cleanupStore.reload() }
+            if (loaded.isNotEmpty() && cleanupStore.rules.value.any { it.enabled }) {
+                items = buildItems()
+            }
+        }
+    }
 
     /** The rows of the list: every loaded chapter's title and blocks. */
     var items by mutableStateOf<List<NovelItem>>(emptyList())
@@ -141,8 +155,9 @@ class NovelReaderViewModel(
         illustrations = collectIllustrations(loaded)
         val rules = cleanupStore.rules.value
         displayLoaded = if (rules.none { it.enabled }) loaded else loaded.map { lc ->
-            val cleaned = TextCleanup.apply(lc.blocks, rules, cleanupTitleKey)
-            if (cleaned === lc.blocks) lc else LoadedNovelChapter(lc.chapter, cleaned, lc.original, lc.translatedTitle)
+            val aligned = TextCleanup.applyAligned(lc.blocks, rules, cleanupTitleKey)
+            val cleaned = aligned.map { it ?: NovelBlock.Paragraph(emptyList()) }
+            LoadedNovelChapter(lc.chapter, cleaned, lc.original, lc.translatedTitle)
         }
         return buildNovelItems(displayLoaded, settings.showChapterTitle)
     }
@@ -902,10 +917,15 @@ class NovelReaderViewModel(
     suspend fun mentionContext(mention: StoryMention) = storyLookup.context(sourceId, titleId, mention)
 
     /** Saves (or changes) a codex entry of this title, then looks the term up again so the sheet shows it. */
-    fun saveCodex(existing: CodexEntryEntity?, name: String, kind: String, note: String, aliases: List<String>) {
+    fun saveCodex(existing: CodexEntryEntity?, name: String, kind: String, note: String, aliases: List<String>, translation: String = "") {
         val term = lookupState?.term
         viewModelScope.launch {
-            saveCodexEntry(dao, sourceId, titleId, existing, name, kind, note, aliases)
+            saveCodexEntry(dao, sourceId, titleId, existing, name, kind, note, aliases, displayName = translation)
+            if (translation.isNotBlank()) {
+                dao.upsertGlossaryTerm(
+                    GlossaryTermEntity(sourceId, titleId, name, translation.trim(), System.currentTimeMillis(), GLOSSARY_CONFIRMED, kind),
+                )
+            }
             if (term != null) lookupTerm(name.takeIf { term.equals(existing?.name, true) || existing == null } ?: term)
         }
     }

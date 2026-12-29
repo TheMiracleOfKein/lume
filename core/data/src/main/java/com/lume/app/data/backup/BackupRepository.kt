@@ -387,20 +387,7 @@ class BackupRepository(
         val tmp = File(dir, "$prefix$stamp.json.tmp")
         try {
             tmp.writeText(backupJson())
-            if (!tmp.renameTo(file)) {
-                val backup = File(dir, "${file.name}.bak")
-                backup.delete()
-                val backedUp = file.exists() && file.renameTo(backup)
-                try {
-                    if (!tmp.renameTo(file)) {
-                        tmp.copyTo(file, overwrite = true)
-                    }
-                    if (backedUp) backup.delete()
-                } catch (e: Throwable) {
-                    if (backedUp && !file.exists()) backup.renameTo(file)
-                    throw e
-                }
-            }
+            com.lume.app.data.atomicReplace(tmp, file)
         } finally {
             tmp.delete()
         }
@@ -735,7 +722,10 @@ class BackupRepository(
                     permits.withPermit {
                         val ok = runCatching { applyMihonChapters(item.sourceId, item.titleId, item.manga) }
                         ok.onSuccess { synchronized(this@BackupRepository) { marked += it } }
-                            .onFailure { synchronized(this@BackupRepository) { failed++ } }
+                            .onFailure {
+                                if (it is kotlinx.coroutines.CancellationException) throw it
+                                synchronized(this@BackupRepository) { failed++ }
+                            }
                         onProgress(done.incrementAndGet(), pending.size)
                     }
                 }

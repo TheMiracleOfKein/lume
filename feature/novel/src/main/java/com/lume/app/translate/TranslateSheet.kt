@@ -58,7 +58,7 @@ import java.util.Locale
 /** A language's name in the app's language, capitalised ("Russian", "Русский"). */
 internal fun languageName(code: String): String {
     val locale = Locale.getDefault()
-    return Locale(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+    return Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
 }
 
 /**
@@ -294,8 +294,6 @@ fun TranslateSheet(
         }
         GlossaryAdd(onAdd = translation::addTerm)
     }
-    // Keeps the add-on updater alive with the sheet.
-    remember(container) { TranslateAddon.updater(container) }
 }
 
 @Composable

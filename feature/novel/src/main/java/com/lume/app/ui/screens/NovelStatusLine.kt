@@ -8,10 +8,18 @@ import android.os.BatteryManager
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material3.Icon
@@ -39,6 +47,7 @@ import java.util.Date
  * estimated reading time left, and the battery, as in paper-like readers. Screen readers skip it;
  * the bars say the same.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NovelStatusLine(
     percent: Int,
@@ -88,6 +97,9 @@ internal fun NovelStatusLine(
             .fillMaxWidth()
             .background(palette.background)
             .then(modifier)
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.union(WindowInsets.navigationBarsIgnoringVisibility).only(WindowInsetsSides.Horizontal),
+            )
             .padding(horizontal = 20.dp, vertical = 4.dp)
             .clearAndSetSemantics {},
         verticalAlignment = Alignment.CenterVertically,

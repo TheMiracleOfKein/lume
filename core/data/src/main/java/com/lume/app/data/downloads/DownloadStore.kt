@@ -207,7 +207,7 @@ class DownloadStore(
                         ok = false
                     }
                 } else {
-                    single?.takeIf { it.endsWith(".cbz") }?.let { cbz ->
+                    single?.takeIf { it.endsWith(".cbz", ignoreCase = true) }?.let { cbz ->
                         File(cbz).takeIf(File::isFile)?.let { return@withContext pagesFromCbz(it) }
                     }
                 }
@@ -850,11 +850,13 @@ class DownloadStore(
         web: String?,
         text: Boolean = false,
     ) {
-        writeChapterMeta(dir, chapter)
-        val names = if (!text && prefs?.downloadsAsCbz?.value == true) {
-            listOf(packCbz(dir, files, title, chapter, web).name)
-        } else {
-            files.map { it.name }
+        val names = withContext(Dispatchers.IO) {
+            writeChapterMeta(dir, chapter)
+            if (!text && prefs?.downloadsAsCbz?.value == true) {
+                listOf(packCbz(dir, files, title, chapter, web).name)
+            } else {
+                files.map { it.name }
+            }
         }
         val paths = if (tree != null) {
             withContext(Dispatchers.IO) {
@@ -866,25 +868,11 @@ class DownloadStore(
                 }
             }.also { dir.deleteRecursively() }
         } else {
-            val finalDir = chapterDirPath(sourceId, titleId, chapter.id)
-            val backupDir = File(finalDir.parentFile, finalDir.name + BAK_SUFFIX)
-            backupDir.deleteRecursively()
-            val hadExisting = finalDir.exists()
-            val backedUp = hadExisting && finalDir.renameTo(backupDir)
-            if (dir.renameTo(finalDir)) {
-                if (backedUp) backupDir.deleteRecursively()
-            } else {
-                try {
-                    if (hadExisting && !backedUp) finalDir.deleteRecursively()
-                    dir.copyRecursively(finalDir, overwrite = true)
-                    dir.deleteRecursively()
-                    if (backedUp) backupDir.deleteRecursively()
-                } catch (e: Throwable) {
-                    if (backedUp && !finalDir.exists()) backupDir.renameTo(finalDir)
-                    throw e
-                }
+            withContext(Dispatchers.IO) {
+                val finalDir = chapterDirPath(sourceId, titleId, chapter.id)
+                com.lume.app.data.atomicReplace(dir, finalDir, BAK_SUFFIX)
+                names.map { File(finalDir, it).absolutePath }
             }
-            names.map { File(finalDir, it).absolutePath }
         }
         dao.upsertDownload(
             DownloadEntity(

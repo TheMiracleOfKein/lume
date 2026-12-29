@@ -36,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -355,18 +356,27 @@ private fun ContinueButton(onClick: () -> Unit, small: Boolean, modifier: Modifi
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(if (small) 28.dp else 36.dp)
-            .clip(CircleShape)
-            .background(AppColors.accent)
-            .clickable(onClickLabel = label, onClick = onClick)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = label,
+                onClick = onClick,
+            )
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            Icons.Outlined.PlayArrow,
-            contentDescription = null,
-            tint = AppColors.onAccent,
-            modifier = Modifier.size(if (small) 18.dp else 22.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(if (small) 28.dp else 36.dp)
+                .clip(CircleShape)
+                .background(AppColors.accent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.PlayArrow,
+                contentDescription = null,
+                tint = AppColors.onAccent,
+                modifier = Modifier.size(if (small) 18.dp else 22.dp),
+            )
+        }
     }
 }

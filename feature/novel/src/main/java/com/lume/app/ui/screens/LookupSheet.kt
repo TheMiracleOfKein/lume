@@ -139,7 +139,7 @@ internal fun LookupSheet(
     state: LookupState,
     onSearch: (String) -> Unit,
     loadContext: suspend (StoryMention) -> List<BlockText>,
-    onSaveCodex: (existing: CodexEntryEntity?, name: String, kind: String, note: String, aliases: List<String>) -> Unit,
+    onSaveCodex: (existing: CodexEntryEntity?, name: String, kind: String, note: String, aliases: List<String>, translation: String) -> Unit,
     onDeleteCodex: (CodexEntryEntity) -> Unit,
     onShowOriginal: (() -> Unit)?,
     onAllEntries: () -> Unit,
@@ -353,9 +353,9 @@ internal fun LookupSheet(
             initial = context?.codexEntry,
             initialName = state.term,
             initialTranslation = context?.glossaryTarget.orEmpty(),
-            onSave = { name, kind, note, aliases, _ ->
+            onSave = { name, kind, note, aliases, translation ->
                 editing = false
-                onSaveCodex(context?.codexEntry?.entry, name, kind, note, aliases)
+                onSaveCodex(context?.codexEntry?.entry, name, kind, note, aliases, translation)
             },
             onDelete = context?.codexEntry?.let { e ->
                 {

@@ -145,7 +145,8 @@ class LibSocialEngine(
                 val buffer = source.buffer
                 buffer.readByteArray(minOf(buffer.size, IMAGE_HEAD_BYTES.toLong()))
             }
-        }.getOrNull()
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()
     }
 
     private fun absolutizePageUrl(raw: String, server: String): String {

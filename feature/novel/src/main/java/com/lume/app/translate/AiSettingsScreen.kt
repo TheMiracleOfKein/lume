@@ -99,7 +99,7 @@ internal fun AiSettingsScreen() {
             try {
                 block()
             } finally {
-                checking = null
+                if (checking == id) checking = null
             }
         }
     }

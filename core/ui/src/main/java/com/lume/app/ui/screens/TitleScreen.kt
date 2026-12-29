@@ -154,7 +154,6 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
     val skipUpdates by vm.skipUpdates.collectAsState()
     val keepAhead by vm.keepAhead.collectAsState()
     val keepAheadDefault by vm.keepAheadDefault.collectAsState()
-    val autoDownloadMode by vm.autoDownloadMode.collectAsState()
     val progressState by vm.progress.collectAsState()
     val links by vm.trackerLinks.collectAsState()
     val pageBookmarks by vm.pageBookmarks.collectAsState()
@@ -580,6 +579,7 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
             dismissButton = {
                 TextButton(onClick = vm::addDespiteDuplicate) { Text(stringResource(R.string.title_duplicate_add)) }
             },
+            containerColor = AppColors.surface,
         )
     }
 }

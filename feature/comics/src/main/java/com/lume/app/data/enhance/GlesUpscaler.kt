@@ -71,40 +71,45 @@ class GlesUpscaler private constructor(
         val w = source.width
         val h = source.height
         val out = createBitmap(w * 2, h * 2)
-        val bandRows = tile + 2 * margin
-        val inPixels = IntArray(w * bandRows)
-        val input = ByteBuffer.allocateDirect(w * bandRows * 4).order(ByteOrder.nativeOrder())
-        val output = ByteBuffer.allocateDirect(w * 2 * tile * 2 * 4).order(ByteOrder.nativeOrder())
-        val outPixels = IntArray(w * 2 * tile * 2)
-        val tiles = ((w + tile - 1) / tile) * ((h + tile - 1) / tile)
-        var done = 0
-        makeCurrent()
+        try {
+            val bandRows = tile + 2 * margin
+            val inPixels = IntArray(w * bandRows)
+            val input = ByteBuffer.allocateDirect(w * bandRows * 4).order(ByteOrder.nativeOrder())
+            val output = ByteBuffer.allocateDirect(w * 2 * tile * 2 * 4).order(ByteOrder.nativeOrder())
+            val outPixels = IntArray(w * 2 * tile * 2)
+            val tiles = ((w + tile - 1) / tile) * ((h + tile - 1) / tile)
+            var done = 0
+            makeCurrent()
 
-        for (ty in 0 until h step tile) {
-            val y0 = maxOf(0, ty - margin)
-            val y1 = minOf(h, ty + tile + margin)
-            val coreRows = minOf(tile, h - ty)
-            source.getPixels(inPixels, 0, w, 0, y0, w, y1 - y0)
-            val inCount = w * (y1 - y0)
-            for (i in 0 until inCount) inPixels[i] = swapRedBlue(inPixels[i])
-            input.clear()
-            input.asIntBuffer().put(inPixels, 0, inCount)
-            for (tx in 0 until w step tile) {
-                val ok = upscaleTile(input, output, w, tx, ty, y0, y1) { part -> step((done + part) / tiles) }
-                if (!ok) {
-                    out.recycle()
-                    return null
+            for (ty in 0 until h step tile) {
+                val y0 = maxOf(0, ty - margin)
+                val y1 = minOf(h, ty + tile + margin)
+                val coreRows = minOf(tile, h - ty)
+                source.getPixels(inPixels, 0, w, 0, y0, w, y1 - y0)
+                val inCount = w * (y1 - y0)
+                for (i in 0 until inCount) inPixels[i] = swapRedBlue(inPixels[i])
+                input.clear()
+                input.asIntBuffer().put(inPixels, 0, inCount)
+                for (tx in 0 until w step tile) {
+                    val ok = upscaleTile(input, output, w, tx, ty, y0, y1) { part -> step((done + part) / tiles) }
+                    if (!ok) {
+                        out.recycle()
+                        return null
+                    }
+                    done++
                 }
-                done++
+                output.position(0)
+                val n = w * 2 * coreRows * 2
+                output.asIntBuffer().get(outPixels, 0, n)
+                for (i in 0 until n) outPixels[i] = swapRedBlue(outPixels[i]) or OPAQUE
+                out.setPixels(outPixels, 0, w * 2, 0, ty * 2, w * 2, coreRows * 2)
             }
-            output.position(0)
-            val n = w * 2 * coreRows * 2
-            output.asIntBuffer().get(outPixels, 0, n)
-            for (i in 0 until n) outPixels[i] = swapRedBlue(outPixels[i]) or OPAQUE
-            out.setPixels(outPixels, 0, w * 2, 0, ty * 2, w * 2, coreRows * 2)
+            checkGl("upscale")
+            return out
+        } catch (e: Throwable) {
+            out.recycle()
+            throw e
         }
-        checkGl("upscale")
-        return out
     }
 
     /**

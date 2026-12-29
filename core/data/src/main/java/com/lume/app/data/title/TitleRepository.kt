@@ -160,6 +160,7 @@ class TitleRepository(
                     val recent = (System.currentTimeMillis() - (refreshedAt[k] ?: 0L)) < FRESH_FOR_MS
                     if (forceLinks || !recent || ownCached(link.linkSourceId, link.linkTitleId) == null) {
                         runCatching { refreshOwn(link.linkSourceId, link.linkTitleId) }
+                            .onFailure { if (it is CancellationException) throw it }
                     }
                 }
             }.awaitAll()

@@ -86,9 +86,10 @@ fun HomeScreen(nav: NavHostController) {
     var removeKey by rememberSaveable { mutableStateOf<String?>(null) }
     val online by container.network.online.collectAsState()
     val activeMode by container.prefs.activeMode.collectAsState()
+    val sources by container.sources.sources.collectAsState()
     val downloads by container.dao.observeDownloads().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    val offlineTitles = remember(downloads, activeMode) {
+    val offlineTitles = remember(downloads, activeMode, sources) {
         downloads
             .filter { (container.titles.kindOf(it.sourceId) ?: com.lume.app.domain.MediaKind.Comics) == activeMode }
             .groupBy { it.sourceId to it.titleId }

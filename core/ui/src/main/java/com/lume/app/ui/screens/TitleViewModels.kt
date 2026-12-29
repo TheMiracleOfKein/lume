@@ -31,7 +31,6 @@ import com.lume.app.data.locale.appString
 import com.lume.app.data.userMessage
 import com.lume.app.data.title.TitleLoad
 import com.lume.app.domain.AdaptationHint
-import com.lume.app.domain.AutoDownloadMode
 import com.lume.app.domain.BridgeAnchor
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ChapterListOptions
@@ -370,7 +369,6 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
 
     /** The bell: update checks look at this title (and download its new chapters for subscribed titles). */
     val subscribed: StateFlow<Boolean> = dao.observeTitlePrefs(sourceId, titleId).map { it?.autoDownload == true }.state(false)
-    val autoDownloadMode: StateFlow<AutoDownloadMode> = app.prefs.autoDownloadMode
 
     /** Automatic library updates leave this title out; "Update now" on this screen still checks it. */
     val skipUpdates: StateFlow<Boolean> = dao.observeTitlePrefs(sourceId, titleId).map { it?.skipUpdates == true }.state(false)

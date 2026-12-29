@@ -81,6 +81,7 @@ object PageEnhancer {
 
     private val pauseLock = Object()
     private val pauses = AtomicInteger(0)
+    private val sessions = AtomicInteger(0)
 
     /** Pages checked once and left as they are (too big, unreadable). */
     private val skipped: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -140,7 +141,20 @@ object PageEnhancer {
         }
     }
 
-    /** Drops every waiting page and stops the one in progress (the reader was closed). */
+    /** Registers an active reader using the enhancer so another reader closing won't tear it down. */
+    fun acquireSession() {
+        sessions.incrementAndGet()
+    }
+
+    /** Releases an active reader; cancels and frees GPU resources only when the last reader closes. */
+    fun releaseSession() {
+        if (sessions.updateAndGet { maxOf(0, it - 1) } == 0) {
+            cancelAll()
+            release()
+        }
+    }
+
+    /** Drops every waiting page and stops the one in progress (the last reader was closed). */
     fun cancelAll() {
         val dropped = synchronized(lock) {
             current?.cancelled = true

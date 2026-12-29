@@ -152,6 +152,7 @@ fun MainMenu(
             darkTheme = darkTheme,
             incognito = incognito,
             activeName = activeName,
+            activeMode = activeMode,
             modeName = modeName,
             onClose = onClose,
             onNavigate = onNavigate,
@@ -194,6 +195,7 @@ private fun MenuPanel(
     darkTheme: Boolean,
     incognito: Boolean,
     activeName: String,
+    activeMode: MediaKind,
     modeName: String?,
     onClose: () -> Unit,
     onNavigate: (String) -> Unit,
@@ -204,7 +206,6 @@ private fun MenuPanel(
     val container = LocalAppContainer.current
     val prefs = container.prefs
     val hasNovels = remember(container) { container.installedModules.any { it.kind == MediaKind.Novel } }
-    val activeMode by prefs.activeMode.collectAsState()
     Column(
         modifier = modifier
             .fillMaxHeight()

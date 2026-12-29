@@ -79,6 +79,7 @@ private class PageLoad {
     var attempt by mutableIntStateOf(0)
     var failed by mutableStateOf(false)
     var loading by mutableStateOf(true)
+    var enhanceFailed by mutableStateOf(false)
 
     /** The bitmap on screen, kept as the placeholder while an enhanced copy decodes. */
     var shownKey: MemoryCache.Key? = null
@@ -95,7 +96,7 @@ private fun rememberPageRequest(
     val load = remember(page.imageUrl) { PageLoad() }
     val aspectCallback by rememberUpdatedState(onAspect)
     // The enhanced copy replaces the page once it is ready (and the page isn't zoomed in).
-    val url = rememberEnhancedUrl(page.imageUrl, enhance, hold = zoomed)
+    val url = rememberEnhancedUrl(page.imageUrl, enhance && !load.enhanceFailed, hold = zoomed)
     val request = remember(url, load.attempt) {
         ImageRequest.Builder(context)
             .data(pageData(url))
@@ -113,8 +114,12 @@ private fun rememberPageRequest(
                     if (image.width > 0 && image.height > 0) aspectCallback(image.width.toFloat() / image.height)
                 },
                 onError = { _, _ ->
-                    load.failed = true
-                    load.loading = false
+                    if (url != page.imageUrl) {
+                        load.enhanceFailed = true
+                    } else {
+                        load.failed = true
+                        load.loading = false
+                    }
                 },
             )
             .build()

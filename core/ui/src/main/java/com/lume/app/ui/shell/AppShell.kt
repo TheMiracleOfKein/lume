@@ -35,9 +35,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -540,6 +542,7 @@ private fun BottomNavBar(
 
 /** The bottom bar's destinations, stacked on the left for wide screens. */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun NavRail(currentRoute: String?, onSelect: (String?) -> Unit, onHomeLongClick: (() -> Unit)?) {
     Row(Modifier.fillMaxHeight()) {
         BoxWithConstraints(
@@ -549,8 +552,8 @@ private fun NavRail(currentRoute: String?, onSelect: (String?) -> Unit, onHomeLo
                 .windowInsetsPadding(LumeInsets.sides.only(WindowInsetsSides.Start))
                 .width(LumeInsets.RailWidth - 1.dp)
                 .windowInsetsPadding(
-                    WindowInsets.statusBars.only(WindowInsetsSides.Top)
-                        .union(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+                    WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)
+                        .union(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)),
                 ),
             contentAlignment = Alignment.Center,
         ) {

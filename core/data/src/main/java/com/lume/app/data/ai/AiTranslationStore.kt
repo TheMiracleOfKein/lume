@@ -57,20 +57,7 @@ class AiTranslationStore(context: Context, private val dao: LibraryDao) {
                 GZIPOutputStream(tmp.outputStream().buffered()).use { gz ->
                     gz.write(blocksJson.toByteArray(Charsets.UTF_8))
                 }
-                if (!tmp.renameTo(target)) {
-                    val backup = File(dir, "${target.name}.bak")
-                    backup.delete()
-                    val backedUp = target.exists() && target.renameTo(backup)
-                    try {
-                        if (!tmp.renameTo(target)) {
-                            tmp.copyTo(target, overwrite = true)
-                        }
-                        if (backedUp) backup.delete()
-                    } catch (e: Throwable) {
-                        if (backedUp && !target.exists()) backup.renameTo(target)
-                        throw e
-                    }
-                }
+                com.lume.app.data.atomicReplace(tmp, target)
             } finally {
                 tmp.delete()
             }

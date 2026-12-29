@@ -62,7 +62,14 @@ object TextCleanup {
     }
 
     /** Applies all enabled rules matching [titleKey] (or global rules) to [blocks], preserving span styles. */
-    fun apply(blocks: List<NovelBlock>, rules: List<TextCleanupRule>, titleKey: String): List<NovelBlock> {
+    fun apply(blocks: List<NovelBlock>, rules: List<TextCleanupRule>, titleKey: String): List<NovelBlock> =
+        applyAligned(blocks, rules, titleKey).filterNotNull()
+
+    /**
+     * Like [apply], but returns a list of the exact same size as [blocks] with `null` in place of
+     * blocks emptied by cleanup, so callers can keep block indices aligned with originals and TTS.
+     */
+    internal fun applyAligned(blocks: List<NovelBlock>, rules: List<TextCleanupRule>, titleKey: String): List<NovelBlock?> {
         val active = rules.filter { it.enabled && it.pattern.isNotEmpty() && (it.titleKey == null || it.titleKey == titleKey) }
         if (active.isEmpty() || blocks.isEmpty()) return blocks
         val transformers: List<(String) -> String> = active.mapNotNull { rule ->
@@ -75,7 +82,7 @@ object TextCleanup {
             }
         }
         if (transformers.isEmpty()) return blocks
-        return blocks.mapNotNull { block ->
+        return blocks.map { block ->
             when (block) {
                 is NovelBlock.Paragraph -> {
                     val spans = transformSpans(block.spans, transformers)
@@ -102,9 +109,28 @@ object TextCleanup {
 }
 
 /** Persists [TextCleanupRule]s in a small JSON file inside app storage. */
-class TextCleanupStore(private val file: File) {
-    private val _rules = MutableStateFlow(load())
+class TextCleanupStore(
+    private val file: File,
+    initialRules: List<TextCleanupRule> = loadRules(file),
+) {
+    private val lock = Any()
+    private val _rules = MutableStateFlow(initialRules)
     val rules: StateFlow<List<TextCleanupRule>> = _rules.asStateFlow()
+
+    private data class RuleKey(
+        val pattern: String,
+        val replacement: String,
+        val isRegex: Boolean,
+        val ignoreCase: Boolean,
+        val titleKey: String?,
+    )
+
+    private fun TextCleanupRule.dedupKey() = RuleKey(pattern, replacement, isRegex, ignoreCase, titleKey)
+
+    fun reload() {
+        val loaded = loadRules(file)
+        synchronized(lock) { _rules.value = loaded }
+    }
 
     fun add(rule: TextCleanupRule) {
         update { it + rule }
@@ -112,8 +138,8 @@ class TextCleanupStore(private val file: File) {
 
     fun addAll(newRules: List<TextCleanupRule>) {
         update { current ->
-            val existingKeys = current.map { Triple(it.pattern, it.replacement, it.titleKey) }.toSet()
-            val toAdd = newRules.filter { Triple(it.pattern, it.replacement, it.titleKey) !in existingKeys }
+            val existingKeys = current.map { it.dedupKey() }.toSet()
+            val toAdd = newRules.filter { it.dedupKey() !in existingKeys }
             current + toAdd
         }
     }
@@ -127,35 +153,16 @@ class TextCleanupStore(private val file: File) {
     }
 
     private fun update(transform: (List<TextCleanupRule>) -> List<TextCleanupRule>) {
-        val next = transform(_rules.value)
-        _rules.value = next
-        save(next)
-    }
-
-    private fun load(): List<TextCleanupRule> {
-        if (!file.isFile) return emptyList()
-        return runCatching {
-            val arr = Json.parseToJsonElement(file.readText()) as? JsonArray ?: return emptyList()
-            arr.mapNotNull { el ->
-                val o = el as? JsonObject ?: return@mapNotNull null
-                val pattern = (o["pattern"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                if (pattern.isEmpty()) return@mapNotNull null
-                TextCleanupRule(
-                    id = (o["id"] as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } ?: UUID.randomUUID().toString(),
-                    pattern = pattern,
-                    replacement = (o["replacement"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
-                    isRegex = (o["isRegex"] as? JsonPrimitive)?.booleanOrNull ?: false,
-                    ignoreCase = (o["ignoreCase"] as? JsonPrimitive)?.booleanOrNull ?: true,
-                    enabled = (o["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
-                    titleKey = (o["titleKey"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() },
-                )
-            }
-        }.getOrDefault(emptyList())
+        synchronized(lock) {
+            val updated = transform(_rules.value)
+            _rules.value = updated
+            save(updated)
+        }
     }
 
     private fun save(rules: List<TextCleanupRule>) {
         runCatching {
-            file.parentFile?.mkdirs()
+            val dir = file.parentFile?.apply { mkdirs() } ?: return@runCatching
             val arr = buildJsonArray {
                 for (r in rules) {
                     addJsonObject {
@@ -169,7 +176,38 @@ class TextCleanupStore(private val file: File) {
                     }
                 }
             }
-            file.writeText(arr.toString())
+            val tmp = File.createTempFile("cleanup_", ".tmp", dir)
+            try {
+                tmp.writeText(arr.toString())
+                if (!tmp.renameTo(file)) {
+                    tmp.copyTo(file, overwrite = true)
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
+        }
+    }
+
+    companion object {
+        internal fun loadRules(file: File): List<TextCleanupRule> {
+            if (!file.isFile) return emptyList()
+            return runCatching {
+                val arr = Json.parseToJsonElement(file.readText()) as? JsonArray ?: return emptyList()
+                arr.mapNotNull { el ->
+                    val o = el as? JsonObject ?: return@mapNotNull null
+                    val pattern = (o["pattern"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    if (pattern.isEmpty()) return@mapNotNull null
+                    TextCleanupRule(
+                        id = (o["id"] as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } ?: UUID.randomUUID().toString(),
+                        pattern = pattern,
+                        replacement = (o["replacement"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                        isRegex = (o["isRegex"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                        ignoreCase = (o["ignoreCase"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                        enabled = (o["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                        titleKey = (o["titleKey"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() },
+                    )
+                }
+            }.getOrDefault(emptyList())
         }
     }
 }

@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lume.app.R
 import com.lume.app.data.enhance.PageEnhancer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -40,12 +42,13 @@ import kotlin.math.roundToInt
 @Composable
 internal fun rememberEnhancedUrl(imageUrl: String, enabled: Boolean, hold: Boolean = false): String {
     val context = LocalContext.current
-    var ready by remember(imageUrl, enabled) {
-        mutableStateOf(if (enabled) PageEnhancer.cachedPath(context, imageUrl) else null)
-    }
-    var shown by remember(imageUrl, enabled) { mutableStateOf(ready) }
+    var ready by remember(imageUrl, enabled) { mutableStateOf<String?>(null) }
+    var shown by remember(imageUrl, enabled) { mutableStateOf<String?>(null) }
     LaunchedEffect(imageUrl, enabled) {
-        if (enabled && ready == null) ready = PageEnhancer.enhance(context, imageUrl)
+        if (enabled && ready == null) {
+            ready = withContext(Dispatchers.IO) { PageEnhancer.cachedPath(context, imageUrl) }
+                ?: PageEnhancer.enhance(context, imageUrl)
+        }
     }
     LaunchedEffect(ready, hold) {
         if (!hold) shown = ready

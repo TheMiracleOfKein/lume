@@ -171,7 +171,7 @@ private fun ReadingTab(
     ReaderSettingsCard(title = stringResource(R.string.reader_group_layout)) {
         if (settings.mode == ReaderMode.Webtoon) {
             SliderRow(
-                label = stringResource(R.string.reader_gap, settings.gap.toInt()),
+                label = stringResource(R.string.reader_gap, settings.gap.roundToInt()),
                 valueText = "",
                 value = settings.gap,
                 range = 0f..32f,

@@ -211,7 +211,7 @@ object TranslateAddon {
             }
 
             override fun onBindingDied(name: ComponentName?) {
-                service = null
+                unbindLocked()
                 val err = IOException("The translation add-on stopped")
                 ready.completeExceptionally(err)
                 failActiveCalls(err)

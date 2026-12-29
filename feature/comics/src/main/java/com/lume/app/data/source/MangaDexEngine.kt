@@ -82,11 +82,11 @@ class MangaDexEngine(
         val order = if (orderKey == "relevance" && query.isBlank()) "followedCount" else orderKey
         val q = buildString {
             append("limit=$PAGE_SIZE&offset=$offset")
-            if (query.isNotBlank()) append("&title=${enc(query.trim())}")
+            if (query.isNotBlank()) append("&title=${urlEncode(query.trim())}")
             append("&order[$order]=${if (ascending) "asc" else "desc"}")
             append("&includes[]=cover_art")
             for (rating in ratings) append("&contentRating[]=$rating")
-            for (lang in langs) append("&availableTranslatedLanguage[]=${enc(lang)}")
+            for (lang in langs) append("&availableTranslatedLanguage[]=${urlEncode(lang)}")
             for (status in filters.checked("status")) append("&status[]=$status")
             for (demo in filters.checked("demographic")) append("&publicationDemographic[]=$demo")
             for (origin in filters.checked("origin")) append("&originalLanguage[]=$origin")
@@ -328,7 +328,7 @@ class MangaDexEngine(
                 append("limit=$limit&offset=$offset")
                 append("&order[chapter]=desc&order[volume]=desc")
                 append("&includeEmptyPages=0&includeFuturePublishAt=0&includeExternalUrl=0")
-                for (lang in languages) append("&translatedLanguage[]=${enc(lang)}")
+                for (lang in languages) append("&translatedLanguage[]=${urlEncode(lang)}")
                 for (rating in ALL_RATINGS) append("&contentRating[]=$rating")
             }
             val response = http.get(
@@ -446,25 +446,23 @@ class MangaDexEngine(
         return "https://uploads.mangadex.org/covers/$mangaId/$file.256.jpg"
     }
 
-    private fun pickTitle(obj: JsonObject?): String? {
+    private fun pickTitle(obj: JsonObject?): String? =
+        pickByLang(obj, TITLE_FALLBACK_LANGS)
+
+    private fun pickLocalized(obj: JsonObject?): String? =
+        pickByLang(obj, DESCRIPTION_FALLBACK_LANGS)
+
+    private fun pickByLang(obj: JsonObject?, fallbackLangs: List<String>): String? {
         if (obj == null) return null
-        for (lang in languages + listOf("en", "ja-ro", "ja", "ko-ro", "zh")) {
+        for (lang in languages + fallbackLangs) {
             obj[lang]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { return it }
         }
         return obj.values.firstOrNull()?.jsonPrimitive?.contentOrNull
     }
-
-    private fun pickLocalized(obj: JsonObject?): String? {
-        if (obj == null) return null
-        for (lang in languages + listOf("en")) {
-            obj[lang]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { return it }
-        }
-        return obj.values.firstOrNull()?.jsonPrimitive?.contentOrNull
-    }
-
-    private fun enc(value: String): String = urlEncode(value)
 
     companion object {
+        private val TITLE_FALLBACK_LANGS = listOf("en", "ja-ro", "ja", "ko-ro", "zh")
+        private val DESCRIPTION_FALLBACK_LANGS = listOf("en")
         private val OTHER_NAME_LANGS = listOf("en", "ru", "ja-ro", "ko-ro", "zh-ro", "uk")
         private const val MAX_OTHER_NAMES = 15
         private const val PAGE_SIZE = 20

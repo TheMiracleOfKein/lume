@@ -2,6 +2,7 @@ package com.lume.app.translate
 
 import com.lume.app.data.novel.NovelBlock
 import com.lume.app.data.novel.Span
+import com.lume.app.data.novel.isCjk
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -125,23 +126,14 @@ internal class GlossaryMatcher(glossary: List<GlossaryEntry>) {
         Regex(
             list.joinToString("|") { indexed ->
                 val s = indexed.value.source.trim()
-                val left = if (isCjkStartOrEnd(s.first())) "" else "(?<![\\p{L}\\p{N}])"
-                val right = if (isCjkStartOrEnd(s.last())) "" else "(?![\\p{L}\\p{N}])"
+                val left = if (s.first().isCjk()) "" else "(?<![\\p{L}\\p{N}])"
+                val right = if (s.last().isCjk()) "" else "(?![\\p{L}\\p{N}])"
                 left + Regex.escape(s) + right
             },
             setOf(RegexOption.IGNORE_CASE),
         )
     }
     private val bySource = terms.associate { it.value.source.trim().lowercase() to it.index }
-
-    private fun isCjkStartOrEnd(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
-        Character.UnicodeScript.HAN,
-        Character.UnicodeScript.HIRAGANA,
-        Character.UnicodeScript.KATAKANA,
-        Character.UnicodeScript.HANGUL,
-        -> true
-        else -> false
-    }
 
     fun mark(text: String, out: StringBuilder) {
         val r = regex

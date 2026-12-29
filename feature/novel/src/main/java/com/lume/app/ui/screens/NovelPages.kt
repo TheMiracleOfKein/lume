@@ -121,7 +121,7 @@ fun sliceHit(page: NovelPage, measures: List<PageMeasure>, y: Float): SliceHit? 
             is PageMeasure.Whole -> return SliceHit(slice.item, 0f)
             null -> return null
         }
-        if (y >= top && y < top + height) return SliceHit(slice.item, y - top + (m as PageMeasure.Lines).lineTops[slice.from])
+        if (y >= top && y < top + height) return SliceHit(slice.item, y - top + m.lineTops[slice.from])
         top += height
     }
     return null

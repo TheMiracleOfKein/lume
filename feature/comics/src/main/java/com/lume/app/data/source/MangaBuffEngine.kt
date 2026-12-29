@@ -86,8 +86,7 @@ class MangaBuffEngine(
 
     /** `https://mangabuff.ru/manga/<slug>` → slug; null for other pages and collections. */
     private fun slugOf(href: String): String? {
-        if (!href.startsWith(siteBase)) return null
-        val parts = href.removePrefix(siteBase).substringBefore('?').substringBefore('#').trim('/').split('/')
+        val parts = com.lume.app.domain.SourceLinks.segments(href, siteBase) ?: return null
         if (parts.size != 2 || parts[0] != "manga") return null
         val slug = parts[1]
         return slug.takeIf { it.isNotBlank() && it !in RESERVED_PATHS }
@@ -148,7 +147,7 @@ class MangaBuffEngine(
             val slug = obj["slug"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val title = obj["name"]?.jsonPrimitive?.contentOrNull ?: slug
             val image = obj["image"]?.jsonPrimitive?.contentOrNull
-            val cover = image?.let { if (it.startsWith("http")) it else "$siteBase$it" }
+            val cover = image?.takeIf { it.isNotBlank() }?.let { resolveUrl(siteBase, it).toString() }
             val type = (obj["type"] as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
             TitleSummary(id = slug, title = title, coverUrl = cover, typeLabel = type)
         }
@@ -247,11 +246,10 @@ class MangaBuffEngine(
             val frag = Jsoup.parseBodyFragment(html, siteBase)
             frag.select("a.chapters__item, a[href*=/manga/$slug/]").forEach { a ->
                 val href = a.attr("abs:href")
-                val path = href.substringAfter(siteBase)
-                if (!path.contains("/manga/$slug/")) return@forEach
-                val parts = path.trim('/').split('/')
+                val parts = com.lume.app.domain.SourceLinks.segments(href, siteBase) ?: return@forEach
                 // manga / slug / volume / chapter
-                if (parts.size < 4) return@forEach
+                if (parts.size < 4 || parts[0] != "manga" || parts[1] != slug) return@forEach
+                val path = "/${parts.joinToString("/")}"
                 val volume = parts[2]
                 val number = parts[3]
                 val id = "$slug/$volume/$number"

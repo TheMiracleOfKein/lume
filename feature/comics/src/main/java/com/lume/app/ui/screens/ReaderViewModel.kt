@@ -203,6 +203,7 @@ class ReaderViewModel(
     private val routeHasTarget = routePage != null
 
     init {
+        PageEnhancer.acquireSession()
         // Back from process death: the chapter and spot you were really in.
         val savedChapter = savedState.get<String>(KEY_CHAPTER)
         if (savedChapter != null) {
@@ -399,7 +400,7 @@ class ReaderViewModel(
             if (cached) continue
             val result = loader.execute(
                 ImageRequest.Builder(app.app)
-                    .data(url)
+                    .data(pageData(url))
                     // Small decode: the point is the bytes on disk (and the page's shape).
                     .size(width / 2, MAX_DRAW_PX / 2)
                     .memoryCachePolicy(CachePolicy.DISABLED)
@@ -872,6 +873,7 @@ class ReaderViewModel(
         if (layoutChanged(old, next)) rebuildStrip()
         if (commit) viewModelScope.launch { app.prefs.setReaderSettings(next) }
         if (turnedSeamlessOn) viewModelScope.launch { prefetchNextChapter() }
+        if (next.enhancePages && !old.enhancePages) warmAhead()
         if (next.preloadChapters != old.preloadChapters) preloadChaptersAhead(force = true)
     }
 
@@ -906,8 +908,7 @@ class ReaderViewModel(
 
     override fun onCleared() {
         flush()
-        PageEnhancer.cancelAll()
-        PageEnhancer.release()
+        PageEnhancer.releaseSession()
         // "Delete after reading": chapters finished in this session lose their download.
         if (app.prefs.deleteAfterRead.value && markedRead.isNotEmpty()) {
             val finished = markedRead.toList()
