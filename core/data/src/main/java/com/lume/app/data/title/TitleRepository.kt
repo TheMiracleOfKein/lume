@@ -247,7 +247,9 @@ class TitleRepository(
             val linked = links.map { link ->
                 async {
                     val fetched = sources.sourceById(link.linkSourceId)?.let { s ->
-                        runCatching { s.getChapters(link.linkTitleId) }.getOrNull()?.takeIf { it.isNotEmpty() }
+                        runCatching { s.getChapters(link.linkTitleId) }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrNull()?.takeIf { it.isNotEmpty() }
                     }
                     if (fetched != null) {
                         updateChapters(link.linkSourceId, link.linkTitleId, fetched)

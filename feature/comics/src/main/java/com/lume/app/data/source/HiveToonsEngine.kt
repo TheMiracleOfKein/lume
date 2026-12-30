@@ -114,7 +114,7 @@ class HiveToonsEngine(
         val order = filters.selected("orderBy") ?: "totalViews"
         val extra = buildString {
             val genres = filters.checked("genres").map { it.substringAfter(':') }
-            if (genres.isNotEmpty()) append("&genreIds=${genres.joinToString(",")}")
+            if (genres.isNotEmpty()) append("&genreIds=${genres.joinToString(",") { urlEncode(it) }}")
             filters.selected("seriesType")?.takeIf { it.isNotEmpty() }?.let { append("&seriesType=$it") }
             filters.selected("seriesStatus")?.takeIf { it.isNotEmpty() }?.let { append("&seriesStatus=$it") }
         }
@@ -255,17 +255,11 @@ class HiveToonsEngine(
     }
 
     private suspend fun apiBody(url: String): String =
-        http.get(URI(url), source = manifest, headers = apiHeaders(), checkCloudflare = false).body
+        fetchJsonApiBody(http, url, manifest, siteBase)
 
-    private fun parseObject(body: String): JsonObject = json.parseToJsonElement(body).jsonObject
+    private fun parseObject(body: String): JsonObject = json.parseObject(body)
 
     private fun slugOf(id: String): String = id.trim('/').removePrefix("series/").substringBefore('/')
-
-    private fun apiHeaders(): Map<String, String> = mapOf(
-        "Accept" to "application/json",
-        "Origin" to siteBase,
-        "Referer" to "$siteBase/",
-    )
 
     private companion object {
         const val PAGE_SIZE = 24

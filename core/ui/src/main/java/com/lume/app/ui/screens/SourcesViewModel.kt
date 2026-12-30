@@ -275,7 +275,7 @@ class SourcesViewModel(private val app: AppContainer) : ViewModel() {
                     app.sources.addServer(draft.engine, draft.name, draft.url, sign ?: ServerCredentials())
                 } else {
                     app.sources.updateServer(draft.editId, draft.name, draft.url, sign)
-                    app.sources.serverManifest(draft.editId)!!
+                    app.sources.serverManifest(draft.editId) ?: error(appString(R.string.error_source_not_found))
                 }
             }.onSuccess { manifest ->
                 serverDraft = null

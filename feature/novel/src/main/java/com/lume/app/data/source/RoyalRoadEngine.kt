@@ -182,12 +182,13 @@ class RoyalRoadEngine(
             return fromScript.mapIndexedNotNull { index, el ->
                 val item = el.obj() ?: return@mapIndexedNotNull null
                 if (item["isUnlocked"].bool() == false) return@mapIndexedNotNull null
-                val url = item.str("url") ?: return@mapIndexedNotNull null
+                val rawUrl = item.str("url") ?: return@mapIndexedNotNull null
+                val fullUrl = resolveUrl(siteBase, rawUrl).toString()
                 val order = (item["order"] as? JsonPrimitive)?.intOrNull ?: index
                 Chapter(
-                    id = url,
+                    id = rawUrl,
                     title = item.str("title")?.trim().orEmpty().ifEmpty { "Chapter ${order + 1}" },
-                    url = siteBase + url,
+                    url = fullUrl,
                     number = (order + 1).toString(),
                     dateLabel = item.str("date")?.take(10),
                 )

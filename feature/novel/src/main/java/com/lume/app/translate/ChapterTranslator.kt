@@ -28,15 +28,7 @@ class ChapterTranslator(private val context: Context) {
 
     /** The translated blocks, from the cache only; null when this chapter wasn't translated yet. */
     suspend fun cached(blocks: List<NovelBlock>, route: TranslationRoute, glossary: List<GlossaryEntry>): List<NovelBlock>? =
-        withContext(Dispatchers.IO) {
-            val file = cacheFile(blocks, route, glossary)
-            val stored = runCatching { json.decodeFromString(listSerializer, file.readText()) }.getOrNull() ?: return@withContext null
-            if (stored.size != blocks.size) return@withContext null
-            file.setLastModified(System.currentTimeMillis())
-            val effectiveGlossary = if (route.provider.usesGlossaryMarks) glossary else emptyList()
-            val raw = if (route.provider.glossaryInCacheKey || !route.provider.usesGlossaryMarks) stored else stored.map { it?.let { h -> TranslationMarkup.sourcesToMarks(h, glossary) } }
-            render(blocks, raw, effectiveGlossary)
-        }
+        cachedWithRaw(blocks, route, glossary)?.blocks
 
     /** Drops this chapter's cached translation, so the next [translate] asks the engine again. */
     suspend fun forget(blocks: List<NovelBlock>, route: TranslationRoute, glossary: List<GlossaryEntry>) {

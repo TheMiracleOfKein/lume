@@ -252,8 +252,5 @@ class WeebCentralEngine(
         return resolved.takeIf { it.startsWith("http") } ?: manifest.baseUri.resolve(resolved).toString()
     }
 
-    private fun abs(pathOrUrl: String): URI {
-        val parsed = URI(pathOrUrl)
-        return if (parsed.scheme != null) parsed else manifest.baseUri.resolve(pathOrUrl.trimStart('/'))
-    }
+    private fun abs(pathOrUrl: String): URI = resolveAbsUri(manifest.baseUri, pathOrUrl, trimLeadingSlash = true)
 }

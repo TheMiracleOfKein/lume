@@ -1,5 +1,7 @@
 package com.lume.app.data.source
 
+import com.lume.app.R
+import com.lume.app.data.locale.appString
 import com.lume.app.data.network.AppHttp
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ComicPage
@@ -105,7 +107,7 @@ class DemonicEngine(
             }
             url
         }.distinct().mapIndexed { index, url -> ComicPage(index = index, imageUrl = url) }
-        if (pages.isEmpty()) throw SourceFetchException("DemonicScans: пустые страницы")
+        if (pages.isEmpty()) throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         return pages
     }
 
@@ -134,12 +136,6 @@ class DemonicEngine(
             .trim()
     }
 
-    private fun abs(pathOrUrl: String): URI {
-        val parsed = runCatching { URI(pathOrUrl) }.getOrNull()
-        return when {
-            parsed?.scheme != null -> parsed
-            pathOrUrl.startsWith("?") -> manifest.baseUri.resolve("/chaptered.php$pathOrUrl")
-            else -> manifest.baseUri.resolve(pathOrUrl.trimStart('/'))
-        }
-    }
+    private fun abs(pathOrUrl: String): URI =
+        resolveAbsUri(manifest.baseUri, pathOrUrl, trimLeadingSlash = true, queryPrefix = "/chaptered.php", lenient = true)
 }

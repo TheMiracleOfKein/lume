@@ -74,13 +74,6 @@ object Motion {
     val barExitToTop: ExitTransition =
         slideOutVertically(tween(MEDIUM, easing = EmphasizedAccelerate)) { -it } + fadeOut(tween(SHORT))
 
-    val scrimEnter: EnterTransition = fadeIn(tween(LONG, easing = Standard))
-    val scrimExit: ExitTransition = fadeOut(tween(MEDIUM, easing = Standard))
-    val drawerEnterFromEnd: EnterTransition =
-        slideInHorizontally(tween(LONG, easing = EmphasizedDecelerate)) { it }
-    val drawerExitToEnd: ExitTransition =
-        slideOutHorizontally(tween(MEDIUM, easing = EmphasizedAccelerate)) { it }
-
     // --- Content ------------------------------------------------------------------------
 
     /** Loading → content → error swaps inside a screen. */

@@ -130,15 +130,20 @@ internal fun PagedReader(
     // outlives the step: seekbar jumps, pages recomposed off screen, rotation).
     LaunchedEffect(pagerState) {
         var shown: String? = null
-        snapshotFlow { vm.strip.getOrNull(pagerState.settledPage)?.key() }
+        var wasGuided = vm.settings.guidedPanels
+        snapshotFlow { vm.strip.getOrNull(pagerState.settledPage)?.key() to vm.settings.guidedPanels }
             .distinctUntilChanged()
-            .collect { key ->
+            .collect { (key, guided) ->
                 val left = shown
                 shown = key
-                val guided = vm.settings.guidedPanels
+                val turnedOff = wasGuided && !guided
+                wasGuided = guided
                 if (left != null && left != key) {
                     steps.remove(left)
-                    if (guided) zoomStates[left]?.let { interruptible { it.resetZoom(withAnimation = false) } }
+                    if (guided || turnedOff) zoomStates[left]?.let { interruptible { it.resetZoom(withAnimation = false) } }
+                }
+                if (turnedOff && key != null && steps.remove(key) != null) {
+                    zoomStates[key]?.let { interruptible { it.resetZoom(withAnimation = false) } }
                 }
                 if (guided && key != null && steps[key] == null) {
                     zoomStates[key]?.let { interruptible { it.resetZoom(withAnimation = false) } }

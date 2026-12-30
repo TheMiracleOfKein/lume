@@ -143,6 +143,7 @@ class NovelReaderViewModel(
             withContext(Dispatchers.IO) { cleanupStore.reload() }
             if (loaded.isNotEmpty() && cleanupStore.rules.value.any { it.enabled }) {
                 items = buildItems()
+                textVersion++
             }
         }
     }
@@ -162,25 +163,21 @@ class NovelReaderViewModel(
         return buildNovelItems(displayLoaded, settings.showChapterTitle)
     }
 
-    fun addCleanupRule(rule: TextCleanupRule) {
-        cleanupStore.add(rule)
-        items = buildItems()
+    private fun updateCleanup(action: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { action() }
+            items = buildItems()
+            textVersion++
+        }
     }
 
-    fun addCleanupPreset(preset: TextCleanupPreset) {
-        cleanupStore.addAll(TextCleanup.presetRules(preset))
-        items = buildItems()
-    }
+    fun addCleanupRule(rule: TextCleanupRule) = updateCleanup { cleanupStore.add(rule) }
 
-    fun toggleCleanupRule(id: String) {
-        cleanupStore.toggle(id)
-        items = buildItems()
-    }
+    fun addCleanupPreset(preset: TextCleanupPreset) = updateCleanup { cleanupStore.addAll(TextCleanup.presetRules(preset)) }
 
-    fun deleteCleanupRule(id: String) {
-        cleanupStore.delete(id)
-        items = buildItems()
-    }
+    fun toggleCleanupRule(id: String) = updateCleanup { cleanupStore.toggle(id) }
+
+    fun deleteCleanupRule(id: String) = updateCleanup { cleanupStore.delete(id) }
 
     /**
      * Changes whenever the list is rebuilt from scratch (first load, retry, another chapter). The
@@ -543,31 +540,34 @@ class NovelReaderViewModel(
     /** The title's cover, for read aloud's notification. */
     val coverUrl: String? get() = book.coverUrl
 
+    /** Appends [next] after [lastId] inside [appendMutex]; returns false if loading failed. */
+    private suspend fun appendLocked(forSession: Int, lastId: String, next: Chapter): Boolean =
+        appendMutex.withLock {
+            if (forSession != session || loaded.lastOrNull()?.chapter?.id != lastId) return@withLock true
+            runCatching { book.loadChapter(next) }
+                .onSuccess { chapter ->
+                    if (forSession != session) return@onSuccess
+                    loaded = loaded + chapter
+                    items = buildItems()
+                    translation.onChapterLoaded(chapter)
+                }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    // Not shown: the reader asks again after the next scroll step; the chapter
+                    // buttons still work.
+                    appendFailedFor = next.id
+                    appendFailedAt = System.currentTimeMillis()
+                }
+                .isSuccess
+        }
+
     /** Adds the chapter after the last loaded one to the list (no-op at the end or while one loads). */
     private fun appendNextChapter() {
         val last = loaded.lastOrNull()?.chapter ?: return
         val next = chapterNeighbours(chapters, last.id).next ?: return
         if (appendFailedFor == next.id && System.currentTimeMillis() - appendFailedAt < APPEND_RETRY_MS) return
         val forSession = session
-        viewModelScope.launch {
-            appendMutex.withLock {
-                if (forSession != session || loaded.lastOrNull()?.chapter?.id != last.id) return@launch
-                runCatching { book.loadChapter(next) }
-                    .onSuccess { chapter ->
-                        if (forSession != session) return@onSuccess
-                        loaded = loaded + chapter
-                        items = buildItems()
-                        translation.onChapterLoaded(chapter)
-                    }
-                    .onFailure { e ->
-                        if (e is CancellationException) throw e
-                        // Not shown: the reader asks again after the next scroll step; the chapter
-                        // buttons still work.
-                        appendFailedFor = next.id
-                        appendFailedAt = System.currentTimeMillis()
-                    }
-            }
-        }
+        viewModelScope.launch { appendLocked(forSession, last.id, next) }
     }
 
     private var preloadJob: Job? = null
@@ -596,22 +596,7 @@ class NovelReaderViewModel(
                 val next = chapterNeighbours(chapters, last.id).next ?: return@launch
                 if (appendFailedFor == next.id && System.currentTimeMillis() - appendFailedAt < APPEND_RETRY_MS) return@launch
                 kotlinx.coroutines.delay(PRELOAD_DELAY_MS)
-                appendMutex.withLock {
-                    if (forSession != session || loaded.lastOrNull()?.chapter?.id != last.id) return@withLock
-                    runCatching { book.loadChapter(next) }
-                        .onSuccess { chapter ->
-                            if (forSession != session) return@onSuccess
-                            loaded = loaded + chapter
-                            items = buildItems()
-                            translation.onChapterLoaded(chapter)
-                        }
-                        .onFailure { e ->
-                            if (e is CancellationException) throw e
-                            appendFailedFor = next.id
-                            appendFailedAt = System.currentTimeMillis()
-                            return@launch
-                        }
-                }
+                if (!appendLocked(forSession, last.id, next)) return@launch
             }
         }
     }
@@ -1267,14 +1252,17 @@ class NovelReaderViewModel(
     fun flush() {
         book.recorder.finish()
         if (!dirty) return
-        dirty = false
         val a = anchor
         val atEnd = atChapterEnd
         savedState[KEY_CHAPTER] = a.chapterId
         savedState[KEY_BLOCK] = a.block
         savedState[KEY_FRACTION] = a.fraction
-        if (app.prefs.incognito.value || readAloudKeepsProgress()) return
+        if (app.prefs.incognito.value || readAloudKeepsProgress()) {
+            dirty = false
+            return
+        }
         val lc = loaded.firstOrNull { it.chapter.id == a.chapterId } ?: return
+        dirty = false
         app.appScope.launch {
             withContext(NonCancellable) {
                 book.saveProgress(a, lc, completed = atEnd)

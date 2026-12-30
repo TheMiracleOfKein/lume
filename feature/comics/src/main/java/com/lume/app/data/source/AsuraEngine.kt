@@ -236,11 +236,11 @@ class AsuraEngine(
     }
 
     private suspend fun apiBody(url: String): String =
-        http.get(URI(url), source = manifest, headers = apiHeaders(), checkCloudflare = false).body
+        fetchJsonApiBody(http, url, manifest, siteBase)
 
     private suspend fun apiObject(url: String): JsonObject = parseObject(apiBody(url))
 
-    private fun parseObject(body: String): JsonObject = json.parseToJsonElement(body).jsonObject
+    private fun parseObject(body: String): JsonObject = json.parseObject(body)
 
     private fun pageQuery(page: Int) = "limit=$PAGE_SIZE&offset=${(page - 1).coerceAtLeast(0) * PAGE_SIZE}"
 
@@ -252,12 +252,6 @@ class AsuraEngine(
             else -> trimmed.substringBefore('/')
         }
     }
-
-    private fun apiHeaders(): Map<String, String> = mapOf(
-        "Accept" to "application/json",
-        "Origin" to siteBase,
-        "Referer" to "$siteBase/",
-    )
 
     private companion object {
         const val PAGE_SIZE = 20

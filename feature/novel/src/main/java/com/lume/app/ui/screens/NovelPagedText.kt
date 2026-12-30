@@ -11,11 +11,19 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -23,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -140,6 +149,7 @@ private fun startsChapter(items: List<NovelItem>, index: Int): Boolean {
  * Restores [NovelReaderViewModel.anchor] once per session (and after the layout changes), then
  * reports the first row on the page like the scrolling list does.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NovelPagedText(
     vm: NovelReaderViewModel,
@@ -168,7 +178,14 @@ internal fun NovelPagedText(
     val fontFamily = novelFontFamily(settings)
     val body = novelBodyStyle(settings, palette, fontFamily)
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background)) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.union(WindowInsets.navigationBarsIgnoringVisibility).only(WindowInsetsSides.Horizontal),
+            ),
+    ) {
         val widthPx = constraints.maxWidth
         val pageTop = topPad + 16.dp
         val pageBottom = bottomPad + 48.dp
@@ -332,31 +349,37 @@ internal fun NovelPagedText(
             val slices = pages.getOrNull(page)?.slices.orEmpty()
             Column(Modifier.fillMaxSize().padding(top = pageTop, bottom = pageBottom)) {
                 for (slice in slices) {
-                    val row = rows.getOrNull(slice.item) ?: continue
-                    val measure = measures.getOrNull(slice.item)
-                    if (slice.gap > 0) Spacer(Modifier.height(with(density) { slice.gap.toDp() }))
-                    when (row) {
-                        is PagedRow.Picture -> AsyncImage(
-                            model = row.src,
-                            contentDescription = stringResource(R.string.novel_illustration),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(if (onImageClick != null) Modifier.clickable { onImageClick(row.src) } else Modifier),
-                        )
-                        is PagedRow.Text -> {
-                            val lines = measure as? PageMeasure.Lines ?: continue
-                            // The highlight only adds a background/tint, so the measured lines still fit.
-                            val item = items.getOrNull(slice.item) as? NovelItem.Block
-                            val text = if (item != null) {
-                                val codexAnnotated = remember(item.key, row.text, codexMatcher, palette) {
-                                    row.text.withCodexHighlights(codexMatcher, palette)
+                    key(slice.item, slice.from) {
+                        val row = rows.getOrNull(slice.item)
+                        if (row != null) {
+                            val measure = measures.getOrNull(slice.item)
+                            if (slice.gap > 0) Spacer(Modifier.height(with(density) { slice.gap.toDp() }))
+                            when (row) {
+                                is PagedRow.Picture -> AsyncImage(
+                                    model = row.src,
+                                    contentDescription = stringResource(R.string.novel_illustration),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(if (onImageClick != null) Modifier.clickable { onImageClick(row.src) } else Modifier),
+                                )
+                                is PagedRow.Text -> {
+                                    val lines = measure as? PageMeasure.Lines
+                                    if (lines != null) {
+                                        // The highlight only adds a background/tint, so the measured lines still fit.
+                                        val item = items.getOrNull(slice.item) as? NovelItem.Block
+                                        val text = if (item != null) {
+                                            val codexAnnotated = remember(item.key, row.text, codexMatcher, palette) {
+                                                row.text.withCodexHighlights(codexMatcher, palette)
+                                            }
+                                            codexAnnotated.withSpoken(spoken, item.chapterId, item.index, spokenColor)
+                                        } else {
+                                            row.text
+                                        }
+                                        TextSlice(row, text, lines, slice, settings.sideMargin.dp)
+                                    }
                                 }
-                                codexAnnotated.withSpoken(spoken, item.chapterId, item.index, spokenColor)
-                            } else {
-                                row.text
                             }
-                            TextSlice(row, text, lines, slice, settings.sideMargin.dp)
                         }
                     }
                 }

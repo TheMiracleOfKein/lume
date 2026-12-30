@@ -127,8 +127,9 @@ class TrackerListImport(
     ): TrackerListImportResult {
         sources.awaitLoaded()
         // Entries already in the library: a title linked to the same remote id.
+        val bookmarked = dao.allBookmarks().mapTo(HashSet()) { it.sourceId to it.titleId }
         val linked = dao.allTrackerLinks()
-            .filter { it.tracker == trackerId && dao.getBookmark(it.sourceId, it.titleId) != null }
+            .filter { it.tracker == trackerId && (it.sourceId to it.titleId) in bookmarked }
             .mapTo(HashSet()) { it.remoteId }
 
         val added = AtomicInteger()

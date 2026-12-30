@@ -7,8 +7,8 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.lume.app.util.urlEncode
 import java.net.URLDecoder
-import java.net.URLEncoder
 
 /**
  * The sender's address as a link in a QR code: `lume-nearby://host:port?name=Device`. IPv6 hosts are
@@ -24,7 +24,7 @@ object NearbyQr {
 
     fun encode(host: String, port: Int, name: String): String {
         val h = if (':' in host && !host.startsWith("[")) "[$host]" else host
-        val query = URLEncoder.encode(name.take(MAX_NAME), "UTF-8")
+        val query = urlEncode(name.take(MAX_NAME))
         return "$PREFIX$h:$port?name=$query"
     }
 

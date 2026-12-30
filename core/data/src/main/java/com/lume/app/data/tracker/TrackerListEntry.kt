@@ -181,6 +181,10 @@ fun isShikimoriRanobe(kind: String?): Boolean = kind == "novel" || kind == "ligh
  */
 fun parseShikimoriReadingList(json: Json, text: String, kind: MediaKind, baseUrl: String): List<TrackerListEntry> {
     val rates = json.parseToJsonElement(text) as? JsonArray ?: return emptyList()
+    return parseShikimoriReadingList(rates, kind, baseUrl)
+}
+
+internal fun parseShikimoriReadingList(rates: JsonArray, kind: MediaKind, baseUrl: String): List<TrackerListEntry> {
     return rates.mapNotNull { el ->
         val rate = el as? JsonObject ?: return@mapNotNull null
         val manga = rate["manga"] as? JsonObject ?: return@mapNotNull null

@@ -222,7 +222,7 @@ class KomgaEngine(
             Chapter(
                 id = id,
                 title = meta.str("title") ?: b.str("name") ?: id,
-                url = "$base/book/$id",
+                url = "$base/book/${pathSegment(id)}",
                 number = number,
                 dateLabel = (meta.str("releaseDate") ?: b.str("created"))?.take(10),
             )

@@ -265,4 +265,25 @@ class ReadAloudEngineTest {
         quietEngine.stop(publishStop = false)
         assertTrue(!sawNull)
     }
+
+    @Test
+    fun nextParagraphAtEndWhilePlayingMarksChapterReadAndAdvances() {
+        start()
+        speaker.ready()
+        engine.nextParagraph()
+        engine.nextParagraph()
+        engine.nextParagraph()
+        assertEquals(listOf("c1"), store.read)
+        assertEquals("c2", state?.chapterId)
+        assertEquals(ReadAloudStatus.Playing, state?.status)
+    }
+
+    @Test
+    fun switchingEngineClearsPriorProblem() {
+        start()
+        speaker.listener?.onInitFailed()
+        assertEquals(ReadAloudProblem.NoEngine, state?.problem)
+        engine.applySettings(ReadAloudSettings(engine = "com.other.tts"))
+        assertNull(state?.problem)
+    }
 }

@@ -55,7 +55,7 @@ class ShikimoriTracker(
             .add("code", code)
             .build()
         val text = http.okHttp.fetchText(tokenRequest(body)) ?: return@withContext false
-        val obj = json.parseToJsonElement(text).jsonObject
+        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return@withContext false
         val token = obj["access_token"]?.jsonPrimitive?.content ?: return@withContext false
         val refresh = obj["refresh_token"]?.jsonPrimitive?.content
         prefs.setShikimoriTokens(token, refresh)
@@ -108,7 +108,7 @@ class ShikimoriTracker(
                 if (response.code in 400..401) prefs.setShikimoriTokens(null, null)
                 return@use null
             }
-            val obj = json.parseToJsonElement(text).jsonObject
+            val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return@use null
             val token = obj["access_token"]?.jsonPrimitive?.content ?: return@use null
             prefs.setShikimoriTokens(token, obj["refresh_token"]?.jsonPrimitive?.content ?: refresh)
             token
@@ -206,9 +206,9 @@ class ShikimoriTracker(
                 build = { t -> apiRequest("$API_URL/users/$userId/manga_rates?status=watching&limit=$LIST_PAGE&page=$page", t) },
                 read = { it.textOrNull() },
             ) ?: return null
-            val rows = runCatching { json.parseToJsonElement(text).jsonArray.size }.getOrNull() ?: return null
-            all += runCatching { parseShikimoriReadingList(json, text, kind, BASE_URL) }.getOrNull() ?: return null
-            if (rows < LIST_PAGE) break
+            val rates = runCatching { json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonArray }.getOrNull() ?: return null
+            all += parseShikimoriReadingList(rates, kind, BASE_URL)
+            if (rates.size < LIST_PAGE) break
         }
         return all
     }
@@ -302,7 +302,7 @@ class ShikimoriTracker(
 
     private suspend fun fetchAndStoreUserId(token: String): String? {
         val text = http.okHttp.fetchText(apiRequest("$API_URL/users/whoami", token)) ?: return null
-        val id = json.parseToJsonElement(text).jsonObject["id"]?.jsonPrimitive?.content ?: return null
+        val id = runCatching { json.parseToJsonElement(text).jsonObject["id"]?.jsonPrimitive?.content }.getOrNull() ?: return null
         prefs.setShikimoriUserId(id)
         return id
     }

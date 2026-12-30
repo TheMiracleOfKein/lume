@@ -449,15 +449,15 @@ class ComXEngine(
 
     internal fun parsePages(html: String): List<ComicPage> {
         if ("adult__header" in html) {
-            throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name).ifBlank { "Com-X: 18+ age check" })
+            throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         }
         val raw = extractAssignedJson(html, "window.__DATA__")
-            ?: throw SourceFetchException(appString(R.string.error_source_changed, manifest.name).ifBlank { "Com-X: reader data missing" })
+            ?: throw SourceFetchException(appString(R.string.error_source_changed, manifest.name))
         val data = runCatching { json.parseToJsonElement(raw).obj() }.getOrNull()
-            ?: throw SourceFetchException(appString(R.string.error_source_changed, manifest.name).ifBlank { "Com-X: reader data invalid" })
+            ?: throw SourceFetchException(appString(R.string.error_source_changed, manifest.name))
         val images = data["images"].arr().orEmpty().mapNotNull { it.str() }
         if (images.isEmpty()) {
-            throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name).ifBlank { "Com-X: no pages" })
+            throw SourceFetchException(appString(R.string.error_pages_failed_named, manifest.name))
         }
         val defaultHost = data.str("host") ?: DEFAULT_IMG_HOST
         val ruHost = data.str("host_ru") ?: RU_IMG_HOST
@@ -476,9 +476,9 @@ class ComXEngine(
     override fun settings(): List<SourceSetting> = listOf(
         SourceSetting.Choice(
             key = SETTING_IMAGE_HOST,
-            title = appString(R.string.source_setting_image_server).ifBlank { "Image server" },
+            title = appString(R.string.source_setting_image_server),
             options = listOf(
-                IMAGE_HOST_AUTO to appString(R.string.source_setting_auto).ifBlank { "Auto" },
+                IMAGE_HOST_AUTO to appString(R.string.source_setting_auto),
                 DEFAULT_IMG_HOST to DEFAULT_IMG_HOST,
                 RU_IMG_HOST to RU_IMG_HOST,
             ),

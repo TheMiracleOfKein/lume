@@ -86,10 +86,11 @@ class ErrorLog(
         val target = file ?: return
         runCatching {
             val tmp = File(target.parentFile, target.name + ".tmp")
-            tmp.writeText(json.encodeToString(serializer, list))
-            if (!tmp.renameTo(target)) {
-                target.delete()
-                tmp.renameTo(target)
+            try {
+                tmp.writeText(json.encodeToString(serializer, list))
+                atomicReplace(tmp, target)
+            } finally {
+                tmp.delete()
             }
         }
     }

@@ -73,7 +73,7 @@ private fun schemeOf(colors: LumeColors, dark: Boolean): ColorScheme {
 /** Lume colours taken from the wallpaper (Material You, Android 12+). */
 private fun fromDynamic(scheme: ColorScheme, dark: Boolean, pureBlack: Boolean): LumeColors = LumeColors(
     background = if (pureBlack && dark) Color.Black else scheme.background,
-    surface = if (pureBlack && dark) Color(0xFF0D0D0D) else scheme.surfaceContainer,
+    surface = if (pureBlack && dark) AmoledLumeColors.surface else scheme.surfaceContainer,
     card = scheme.surfaceContainerHigh,
     cardHigh = scheme.surfaceContainerHighest,
     accent = scheme.primary,

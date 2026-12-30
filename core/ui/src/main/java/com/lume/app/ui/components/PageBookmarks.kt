@@ -52,7 +52,6 @@ import coil3.compose.AsyncImage
 import com.lume.app.R
 import com.lume.app.data.db.PageBookmarkEntity
 import com.lume.app.ui.theme.AppColors
-import kotlinx.coroutines.flow.first
 
 /**
  * The bookmarked spot: the panel (or webtoon band) it is in, found on the page; else a slice of
@@ -131,8 +130,12 @@ fun PageBookmarkRow(
     val currentOnDelete by rememberUpdatedState(onDelete)
     LaunchedEffect(dismiss) {
         snapshotFlow { dismiss.currentValue }
-            .first { it != SwipeToDismissBoxValue.Settled }
-        currentOnDelete()
+            .collect { value ->
+                if (value != SwipeToDismissBoxValue.Settled) {
+                    currentOnDelete()
+                    dismiss.snapTo(SwipeToDismissBoxValue.Settled)
+                }
+            }
     }
     SwipeToDismissBox(
         state = dismiss,

@@ -674,24 +674,15 @@ class BackupRepository(
                 continue
             }
             val categories = manga.categories.mapNotNull { categoryByOrder[it] }.toSet()
-            val current = dao.getBookmark(source.manifest.id, titleId)
-            if (current != null) {
-                already++
-                val merged = com.lume.app.data.library.parseCategoryIds(current.categoryIdsJson) + categories
-                dao.upsertBookmark(current.copy(categoryIdsJson = com.lume.app.data.library.encodeCategoryIds(merged)))
-            } else {
-                added++
-                dao.upsertBookmark(
-                    BookmarkEntity(
-                        sourceId = source.manifest.id,
-                        titleId = titleId,
-                        titleName = manga.title.ifBlank { titleId },
-                        coverUrl = manga.thumbnailUrl,
-                        createdAt = manga.dateAdded.takeIf { it > 0 } ?: System.currentTimeMillis(),
-                        categoryIdsJson = com.lume.app.data.library.encodeCategoryIds(categories),
-                    ),
-                )
-            }
+            val isNew = upsertImportedBookmark(
+                sourceId = source.manifest.id,
+                titleId = titleId,
+                titleName = manga.title.ifBlank { titleId },
+                coverUrl = manga.thumbnailUrl,
+                createdAt = manga.dateAdded,
+                categories = categories,
+            )
+            if (isNew) added++ else already++
             for (track in manga.tracking) {
                 val tracker = MihonBackupFormat.trackerId(track.syncId) ?: continue
                 val remoteId = (track.mediaId.takeIf { it > 0 } ?: track.mediaIdInt.toLong().takeIf { it > 0 })?.toString() ?: continue
@@ -734,6 +725,34 @@ class BackupRepository(
         return MihonImportResult(added, already, unmatched, marked, failed)
     }
 
+    /** Inserts a new bookmark or merges [categories] into the existing one. Returns true if newly added. */
+    private suspend fun upsertImportedBookmark(
+        sourceId: String,
+        titleId: String,
+        titleName: String,
+        coverUrl: String?,
+        createdAt: Long,
+        categories: Set<Long>,
+    ): Boolean {
+        val current = dao.getBookmark(sourceId, titleId)
+        if (current != null) {
+            val merged = com.lume.app.data.library.parseCategoryIds(current.categoryIdsJson) + categories
+            dao.upsertBookmark(current.copy(categoryIdsJson = com.lume.app.data.library.encodeCategoryIds(merged)))
+            return false
+        }
+        dao.upsertBookmark(
+            BookmarkEntity(
+                sourceId = sourceId,
+                titleId = titleId,
+                titleName = titleName,
+                coverUrl = coverUrl,
+                createdAt = createdAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                categoryIdsJson = com.lume.app.data.library.encodeCategoryIds(categories),
+            ),
+        )
+        return true
+    }
+
     /** The id of the category called [name] (case-insensitive); creates it when it's new. */
     private suspend fun categoryIdByName(name: String, existing: MutableList<CategoryEntity>): Long {
         existing.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it.id }
@@ -768,24 +787,15 @@ class BackupRepository(
                 continue
             }
             val categories = title.categoryNames.map { categoryIdByName(it, existing) }.toSet()
-            val current = dao.getBookmark(source.manifest.id, titleId)
-            if (current != null) {
-                already++
-                val merged = com.lume.app.data.library.parseCategoryIds(current.categoryIdsJson) + categories
-                dao.upsertBookmark(current.copy(categoryIdsJson = com.lume.app.data.library.encodeCategoryIds(merged)))
-            } else {
-                added++
-                dao.upsertBookmark(
-                    BookmarkEntity(
-                        sourceId = source.manifest.id,
-                        titleId = titleId,
-                        titleName = manga.title.ifBlank { titleId },
-                        coverUrl = (manga.coverUrl ?: manga.largeCoverUrl)?.takeIf { it.isNotBlank() },
-                        createdAt = title.createdAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
-                        categoryIdsJson = com.lume.app.data.library.encodeCategoryIds(categories),
-                    ),
-                )
-            }
+            val isNew = upsertImportedBookmark(
+                sourceId = source.manifest.id,
+                titleId = titleId,
+                titleName = manga.title.ifBlank { titleId },
+                coverUrl = (manga.coverUrl ?: manga.largeCoverUrl)?.takeIf { it.isNotBlank() },
+                createdAt = title.createdAt,
+                categories = categories,
+            )
+            if (isNew) added++ else already++
         }
         return MihonImportResult(added, already, unmatched, chaptersMarkedRead = 0, readMarksFailed = 0)
     }

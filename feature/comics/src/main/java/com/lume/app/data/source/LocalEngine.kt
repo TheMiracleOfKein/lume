@@ -270,34 +270,13 @@ class LocalEngine(
             file.isDirectory -> imageFiles(file).mapIndexed { i, img ->
                 ComicPage(index = i, imageUrl = img.absolutePath)
             }
-            file.isFile && isArchive(file) -> pagesFromArchive(file)
-            file.isFile && isPdf(file) -> pagesFromPdf(file)
-            else -> {
-                // Fallback: resolve via title folder + chapter id
-                emptyList()
-            }
+            file.isFile && isArchive(file) -> pagesFromArchiveFile(
+                file,
+                File(context.cacheDir, "local_zip/${ArchiveCache.dirKey(file)}"),
+            )
+            file.isFile && isPdf(file) -> pagesFromPdfFile(file)
+            else -> emptyList()
         }
-    }
-
-    private suspend fun pagesFromPdf(pdf: File): List<ComicPage> {
-        val count = try {
-            PdfRendererPool.pageCount(pdf)
-        } catch (e: SecurityException) {
-            error(com.lume.app.data.locale.appString(com.lume.app.R.string.error_pdf_unreadable))
-        } catch (e: java.io.IOException) {
-            error(com.lume.app.data.locale.appString(com.lume.app.R.string.error_pdf_unreadable))
-        }
-        return (0 until count).map { ComicPage(index = it, imageUrl = PdfPageUrl.build(pdf.absolutePath, it)) }
-    }
-
-    private fun pagesFromArchive(archive: File): List<ComicPage> {
-        val outDir = File(context.cacheDir, "local_zip/${ArchiveCache.dirKey(archive)}")
-        val files = ComicArchives.open(archive).use { reader ->
-            ArchiveReaders.extractImages(reader, outDir) { i, name -> "%04d_%s".format(i, name.ifBlank { "page_$i" }) }
-        }
-        ArchiveCache.touch(outDir)
-        ArchiveCache.trim(outDir.parentFile ?: outDir, keep = outDir)
-        return files.mapIndexed { i, file -> ComicPage(index = i, imageUrl = file.absolutePath) }
     }
 
     private companion object {

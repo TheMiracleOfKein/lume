@@ -2,6 +2,7 @@ package com.lume.app.data.network
 
 import com.lume.app.data.backup.readCapped
 import com.lume.app.domain.ImageBytes
+import com.lume.app.util.urlEncode
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Response
@@ -20,7 +21,7 @@ object ImageDecrypt {
     fun tag(url: String, key: String?): String {
         if (key.isNullOrEmpty()) return url
         val sep = if ('?' in url) '&' else '?'
-        return "$url$sep$KEY_PARAM=${java.net.URLEncoder.encode(key, "UTF-8")}"
+        return "$url$sep$KEY_PARAM=${urlEncode(key)}"
     }
 
     /** [bytes] XOR-ed with the repeating [key]; the same call masks and unmasks. */

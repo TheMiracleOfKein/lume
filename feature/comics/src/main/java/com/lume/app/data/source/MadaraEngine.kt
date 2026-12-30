@@ -232,10 +232,7 @@ class MadaraEngine(
     private val useAjax get() = manifest.configBool("useAjaxLoadMore", fallback = true)
     private val chapterSuffix get() = manifest.configString("chapterUrlSuffix") ?: "?style=list"
 
-    private fun abs(pathOrUrl: String): URI {
-        val parsed = URI(pathOrUrl)
-        return if (parsed.scheme != null) parsed else manifest.baseUri.resolve(pathOrUrl)
-    }
+    private fun abs(pathOrUrl: String): URI = resolveAbsUri(manifest.baseUri, pathOrUrl)
 
     override suspend fun getLatest(page: Int) =
         browse(page = page, orderBy = "latest", ajaxMetaKey = "_latest_update")

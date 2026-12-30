@@ -38,14 +38,49 @@ internal object NovelHtml {
      * Class names a page's own stylesheets hide (`.x { display: none }`). Royal Road hides an
      * anti-copy line in every chapter this way; the reader has no CSS, so it must go.
      */
-    fun hiddenClasses(styles: List<String>): Set<String> = styles.flatMap { css ->
+    fun hiddenClasses(styles: List<String>): Set<String> = styles.flatMap { rawCss ->
+        val css = stripCommentsAndMedia(rawCss)
         HIDDEN_RULE.findAll(css).flatMap { rule ->
-            CLASS_NAME.findAll(rule.groupValues[1]).map { it.groupValues[1] }
+            rule.groupValues[1].split(',').mapNotNull { selector ->
+                // Only inspect the rightmost compound selector so ancestor classes like
+                // `.chapter-content` in `.chapter-content .watermark { display: none }` are safe.
+                val subject = selector.trim().split(COMBINATOR).lastOrNull()?.trim().orEmpty()
+                if (subject.isEmpty() || subject.contains(':')) return@mapNotNull null
+                CLASS_NAME.findAll(subject).lastOrNull()?.groupValues?.get(1)
+            }
         }
     }.toSet()
 
+    private fun stripCommentsAndMedia(raw: String): String {
+        val noComments = CSS_COMMENT.replace(raw, "")
+        val out = StringBuilder(noComments.length)
+        var i = 0
+        while (i < noComments.length) {
+            if (noComments.startsWith("@media", i, ignoreCase = true)) {
+                val open = noComments.indexOf('{', i)
+                if (open < 0) break
+                var depth = 1
+                var j = open + 1
+                while (j < noComments.length && depth > 0) {
+                    when (noComments[j]) {
+                        '{' -> depth++
+                        '}' -> depth--
+                    }
+                    j++
+                }
+                i = j
+            } else {
+                out.append(noComments[i])
+                i++
+            }
+        }
+        return out.toString()
+    }
+
     // Every brace escaped: Android's ICU regex rejects a bare `}` that the JVM accepts, and a
     // failing pattern here breaks the whole object (every Royal Road / Scribble Hub chapter).
+    private val CSS_COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
+    private val COMBINATOR = Regex("""[\s>+~]+""")
     private val HIDDEN_RULE = Regex("""([^\{\}]+)\{[^\}]*display\s*:\s*none[^\}]*\}""", RegexOption.IGNORE_CASE)
     private val CLASS_NAME = Regex("""\.([A-Za-z0-9_-]+)""")
 }

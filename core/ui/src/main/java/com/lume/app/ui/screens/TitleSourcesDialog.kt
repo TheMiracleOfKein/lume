@@ -26,12 +26,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.lume.app.ui.components.ActionSheetDivider
 import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.TooltipIconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -100,12 +100,8 @@ fun TitleSourcesDialog(vm: TitleViewModel, titleName: String, onDismiss: () -> U
                         LinkedSourceRow(sourceName(row.linkSourceId), row.linkTitleName) {
                             // Order only matters with two or more.
                             if (linked.size > 1) {
-                                SmallIconButton(Icons.Outlined.ArrowUpward, stringResource(R.string.cd_move_up), enabled = index > 0 && !vm.busy) {
-                                    vm.moveSource(row, -1)
-                                }
-                                SmallIconButton(Icons.Outlined.ArrowDownward, stringResource(R.string.cd_move_down), enabled = index < linked.lastIndex && !vm.busy) {
-                                    vm.moveSource(row, 1)
-                                }
+                                TooltipIconButton(Icons.Outlined.ArrowUpward, stringResource(R.string.cd_move_up), onClick = { vm.moveSource(row, -1) }, tint = AppColors.textSecondary, enabled = index > 0 && !vm.busy)
+                                TooltipIconButton(Icons.Outlined.ArrowDownward, stringResource(R.string.cd_move_down), onClick = { vm.moveSource(row, 1) }, tint = AppColors.textSecondary, enabled = index < linked.lastIndex && !vm.busy)
                             }
                             MoreMenu(
                                 enabled = !vm.busy,
@@ -127,12 +123,8 @@ fun TitleSourcesDialog(vm: TitleViewModel, titleName: String, onDismiss: () -> U
                     SectionLabel(stringResource(R.string.sources_suggested))
                     suggested.forEach { row ->
                         LinkedSourceRow(sourceName(row.linkSourceId), row.linkTitleName) {
-                            SmallIconButton(Icons.Outlined.Close, stringResource(R.string.action_not_now), enabled = !vm.busy) {
-                                vm.dismiss(row)
-                            }
-                            SmallIconButton(Icons.Outlined.AddLink, stringResource(R.string.action_link), enabled = !vm.busy, tint = AppColors.accentText) {
-                                vm.linkSuggestion(row)
-                            }
+                            TooltipIconButton(Icons.Outlined.Close, stringResource(R.string.action_not_now), onClick = { vm.dismiss(row) }, tint = AppColors.textSecondary, enabled = !vm.busy)
+                            TooltipIconButton(Icons.Outlined.AddLink, stringResource(R.string.action_link), onClick = { vm.linkSuggestion(row) }, tint = AppColors.accentText, enabled = !vm.busy)
                         }
                     }
                 }
@@ -172,9 +164,7 @@ fun TitleSourcesDialog(vm: TitleViewModel, titleName: String, onDismiss: () -> U
                                     .size(20.dp),
                             )
                         } else {
-                            SmallIconButton(Icons.Outlined.AddLink, stringResource(R.string.action_link), enabled = !vm.busy, tint = AppColors.accentText) {
-                                vm.link(candidate)
-                            }
+                            TooltipIconButton(Icons.Outlined.AddLink, stringResource(R.string.action_link), onClick = { vm.link(candidate) }, tint = AppColors.accentText, enabled = !vm.busy)
                             MoreMenu(
                                 enabled = !vm.busy,
                                 items = listOf(
@@ -268,24 +258,6 @@ private fun LinkedSourceRow(
     }
 }
 
-@Composable
-private fun SmallIconButton(
-    icon: ImageVector,
-    description: String,
-    enabled: Boolean = true,
-    tint: Color = AppColors.textSecondary,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick, enabled = enabled) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = if (enabled) tint else AppColors.textTertiary.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
 private class MenuAction(
     val label: String,
     val icon: ImageVector,
@@ -297,7 +269,7 @@ private class MenuAction(
 @Composable
 private fun MoreMenu(enabled: Boolean, items: List<MenuAction>) {
     var open by remember { mutableStateOf(false) }
-    SmallIconButton(Icons.Outlined.MoreVert, stringResource(R.string.source_action_more), enabled = enabled) { open = true }
+    TooltipIconButton(Icons.Outlined.MoreVert, stringResource(R.string.source_action_more), onClick = { open = true }, tint = AppColors.textSecondary, enabled = enabled)
     if (open) {
         val regular = items.filter { !it.danger }
         val destructive = items.filter { it.danger }
