@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lume.app.LocalAppContainer
@@ -184,17 +185,29 @@ private fun ModeRow(module: ContentModule, selected: Boolean, onClick: () -> Uni
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(12.dp))
-        Text(stringResource(module.labelRes), color = AppColors.textPrimary, fontSize = 15.sp)
-        if (module.preview) {
-            Spacer(Modifier.width(8.dp))
-            LumeBadge(
-                text = stringResource(R.string.mode_preview),
-                containerColor = AppColors.surface,
-                contentColor = AppColors.textSecondary,
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(module.labelRes),
+                color = AppColors.textPrimary,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (module.preview) {
+                Spacer(Modifier.width(8.dp))
+                LumeBadge(
+                    text = stringResource(R.string.mode_preview),
+                    containerColor = AppColors.surface,
+                    contentColor = AppColors.textSecondary,
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
         if (selected) {
+            Spacer(Modifier.width(8.dp))
             Icon(Icons.Outlined.Check, contentDescription = null, tint = AppColors.accentText, modifier = Modifier.size(20.dp))
         }
     }

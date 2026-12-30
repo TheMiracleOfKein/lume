@@ -65,7 +65,7 @@ internal fun TrackersDialog(
     val kind = remember(sourceId) { container.titles.kindOf(sourceId) ?: com.lume.app.domain.MediaKind.Comics }
     val trackers = remember(kind) { container.trackers.forKind(kind) }
     if (trackers.isEmpty()) {
-        onDismiss()
+        LaunchedEffect(Unit) { onDismiss() }
         return
     }
     var selectedTrackerId by rememberSaveable { mutableStateOf(trackers.first().id) }

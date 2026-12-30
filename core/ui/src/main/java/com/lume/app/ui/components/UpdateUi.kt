@@ -245,9 +245,10 @@ private fun DownloadBar(fraction: Float?) {
         if (fraction == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.accentText)
         } else {
-            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = AppColors.accentText)
+            val clamped = fraction.coerceIn(0f, 1f)
+            LinearProgressIndicator(progress = { clamped }, modifier = Modifier.fillMaxWidth(), color = AppColors.accentText)
             Text(
-                "${(fraction * 100).toInt()}%",
+                "${(clamped * 100).toInt()}%",
                 color = AppColors.textSecondary,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp),

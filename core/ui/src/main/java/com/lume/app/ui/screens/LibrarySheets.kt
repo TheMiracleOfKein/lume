@@ -5,6 +5,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -269,15 +271,17 @@ internal fun CategoryAssignDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    selected = if (cat.id in selected) selected - cat.id else selected + cat.id
-                                },
+                                .toggleable(
+                                    value = cat.id in selected,
+                                    role = Role.Checkbox,
+                                    onValueChange = { checked ->
+                                        selected = if (checked) selected + cat.id else selected - cat.id
+                                    },
+                                ),
                         ) {
                             Checkbox(
                                 checked = cat.id in selected,
-                                onCheckedChange = { checked ->
-                                    selected = if (checked) selected + cat.id else selected - cat.id
-                                },
+                                onCheckedChange = null,
                             )
                             Text(cat.name, color = AppColors.textPrimary)
                         }

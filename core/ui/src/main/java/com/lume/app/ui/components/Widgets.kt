@@ -552,13 +552,25 @@ fun EmptyBox(
 /** An icon-only action whose label also shows as a tooltip on long press or hover. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TooltipIconButton(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = AppColors.textPrimary) {
+fun TooltipIconButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = AppColors.textPrimary,
+    enabled: Boolean = true,
+) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        IconButton(onClick = onClick) { Icon(icon, contentDescription = label, tint = tint) }
+        IconButton(onClick = onClick, enabled = enabled) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (enabled) tint else AppColors.textTertiary.copy(alpha = 0.5f),
+            )
+        }
     }
 }
 
@@ -578,9 +590,12 @@ fun SheetHeader(title: String, modifier: Modifier = Modifier, onClose: (() -> Un
             color = AppColors.textPrimary,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 8.dp),
+                .padding(vertical = 8.dp)
+                .semantics { heading() },
         )
         if (onClose != null) {
             TooltipIconButton(Icons.Outlined.Close, stringResource(R.string.action_close), onClose)

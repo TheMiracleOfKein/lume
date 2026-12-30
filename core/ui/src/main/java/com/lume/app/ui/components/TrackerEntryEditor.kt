@@ -135,8 +135,12 @@ fun TrackerEntryDialog(
             }
         },
         confirmButton = {
+            val datesValid = !tracker.supportsDates || (
+                (start.isEmpty() || cleanDate(start) != null) &&
+                    (finish.isEmpty() || cleanDate(finish) != null)
+                )
             TextButton(
-                enabled = entry != null && !saving,
+                enabled = entry != null && !saving && datesValid,
                 onClick = {
                     val next = entry?.copy(
                         chaptersRead = chapters.toIntOrNull() ?: 0,

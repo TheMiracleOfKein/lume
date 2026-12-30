@@ -502,11 +502,10 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
     }
 
     // "Similar titles": a finished lookup opens the title or the source's search, once.
-    vm.similarRoute?.let { route ->
-        LaunchedEffect(route) {
-            vm.similarRouteTaken()
-            nav.navigate(route)
-        }
+    LaunchedEffect(vm.similarRoute) {
+        val route = vm.similarRoute ?: return@LaunchedEffect
+        nav.navigate(route)
+        vm.similarRouteTaken()
     }
     // Leaving the screen drops a lookup still running, so it can't navigate from elsewhere.
     DisposableEffect(vm) { onDispose { vm.cancelSimilar() } }
