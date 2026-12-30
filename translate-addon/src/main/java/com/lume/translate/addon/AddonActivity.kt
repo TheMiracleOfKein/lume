@@ -2,10 +2,12 @@ package com.lume.translate.addon
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -44,10 +46,15 @@ class AddonActivity : Activity() {
             },
         )
         val scroll = ScrollView(this).apply { addView(column) }
-        // Edge to edge (target SDK 35+): keep the content clear of the system bars.
+        // Edge to edge (target SDK 35+): keep the content clear of the system bars and cutouts.
         scroll.setOnApplyWindowInsetsListener { v, insets ->
-            @Suppress("DEPRECATION")
-            v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
             insets
         }
         setContentView(scroll)
@@ -73,9 +80,12 @@ class AddonActivity : Activity() {
             packs.addView(
                 Button(this).apply {
                     text = getString(R.string.addon_delete_pack)
-                    setOnClickListener {
-                        store.delete(pair)
-                        showPacks()
+                    setOnClickListener { btn ->
+                        btn.isEnabled = false
+                        Thread {
+                            store.delete(pair)
+                            runOnUiThread { showPacks() }
+                        }.start()
                     }
                 },
             )
