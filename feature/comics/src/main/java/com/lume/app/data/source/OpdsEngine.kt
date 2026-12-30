@@ -286,23 +286,9 @@ class OpdsEngine(
     private suspend fun downloadedPages(url: String, ext: String): List<ComicPage> = withContext(Dispatchers.IO) {
         val dir = cacheDir ?: throw SourceFetchException("OPDS: downloads are not available")
         val file = downloadBook(File(dir, "opds_dl"), url, ext)
-        if (ArchiveReaders.isPdf(file.name)) {
-            val count = try {
-                PdfRendererPool.pageCount(file)
-            } catch (e: IOException) {
-                throw SourceFetchException(appString(R.string.error_pdf_unreadable))
-            } catch (e: SecurityException) {
-                throw SourceFetchException(appString(R.string.error_pdf_unreadable))
-            }
-            return@withContext (0 until count).map { ComicPage(it, PdfPageUrl.build(file.absolutePath, it)) }
-        }
+        if (ArchiveReaders.isPdf(file.name)) return@withContext pagesFromPdfFile(file)
         val outDir = File(dir, "opds_zip/${ArchiveCache.dirKey(file)}")
-        val images = ComicArchives.open(file).use { reader ->
-            ArchiveReaders.extractImages(reader, outDir) { i, name -> "%04d_%s".format(i, name.ifBlank { "page_$i" }) }
-        }
-        ArchiveCache.touch(outDir)
-        ArchiveCache.trim(outDir.parentFile ?: outDir, keep = outDir)
-        images.mapIndexed { i, f -> ComicPage(i, f.absolutePath) }
+        pagesFromArchiveFile(file, outDir)
     }
 
     /** Downloads [url] once; later calls reuse the file. Old downloads are removed past the cache limit. */
