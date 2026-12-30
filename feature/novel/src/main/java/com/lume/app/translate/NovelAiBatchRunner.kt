@@ -170,12 +170,7 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
                                 codexCharacters = if (polish) codexCharacterLines(codex) else emptyList(),
                                 onTerms = { suggested ->
                                     if (!polish && prefs.aiGlossaryAuto) {
-                                        val now = System.currentTimeMillis()
-                                        dao.insertGlossaryTermsIfNew(
-                                            suggested.map {
-                                                GlossaryTermEntity(sourceId, titleId, it.source, it.target, now, GLOSSARY_SUGGESTED, it.kind)
-                                            },
-                                        )
+                                        saveGlossarySuggestions(dao, sourceId, titleId, suggested)
                                     }
                                 },
                             )
@@ -342,15 +337,7 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
         sourceId: String,
         titleId: String,
         codex: List<com.lume.app.data.db.CodexEntryWithAliases>,
-    ): List<GlossaryTermEntity> {
-        val list = dao.glossaryOnce(sourceId, titleId)
-        val scores = codex.associate { nameKey(it.entry.name) to it.entry.importanceScore }
-        return list.sortedWith(
-            compareByDescending<GlossaryTermEntity> { it.status == GLOSSARY_CONFIRMED }
-                .thenByDescending { scores[nameKey(it.source)] ?: 0.0 }
-                .thenBy { it.source.lowercase() },
-        )
-    }
+    ): List<GlossaryTermEntity> = sortGlossaryByPriority(dao.glossaryOnce(sourceId, titleId), codex)
 
     private fun defaultTargetLang(from: String): String = when (from.lowercase()) {
         "en" -> "ru"

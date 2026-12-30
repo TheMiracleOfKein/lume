@@ -142,10 +142,11 @@ class ReadAloudEngine(
         if (target >= 0) {
             jumpTo(target)
         } else if (chapterNeighbours(chapters, chapter?.chapter?.id ?: return).next != null) {
-            pendingNext = true
             if (wantPlay) {
-                halt()
-                goNext()
+                chapterEnd()
+            } else {
+                pendingNext = false
+                publishState()
             }
         }
     }
@@ -165,6 +166,8 @@ class ReadAloudEngine(
         settings = next
         if (engineChanged) {
             halt()
+            problem = null
+            warnedLocale = null
             speaker?.release()
             speaker = speakerFactory(settings.engine).also { it.listener = this }
             if (wantPlay) status = ReadAloudStatus.Loading

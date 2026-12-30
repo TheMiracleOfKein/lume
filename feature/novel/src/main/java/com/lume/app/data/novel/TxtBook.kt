@@ -61,15 +61,7 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
             val bytes = file.inputStream().use { input ->
                 val read = input.read(sample).coerceAtLeast(0)
                 val first = if (read == sample.size) sample else sample.copyOf(read)
-                if (first.size >= 3 && first[0] == 0xEF.toByte() && first[1] == 0xBB.toByte() && first[2] == 0xBF.toByte()) {
-                    return Charsets.UTF_8 to 3
-                }
-                if (first.size >= 2 && first[0] == 0xFF.toByte() && first[1] == 0xFE.toByte()) {
-                    return Charsets.UTF_16LE to 2
-                }
-                if (first.size >= 2 && first[0] == 0xFE.toByte() && first[1] == 0xFF.toByte()) {
-                    return Charsets.UTF_16BE to 2
-                }
+                detectBom(first)?.let { return it }
                 // If the initial 64KB is pure ASCII, scan ahead for the first chunk containing non-ASCII bytes.
                 if (read == sample.size && first.all { it >= 0 }) {
                     val next = ByteArray(SAMPLE_BYTES)
@@ -90,13 +82,27 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
             if (strictPrefix(bytes, Charsets.UTF_8)) return Charsets.UTF_8 to 0
             val cp1251 = Charset.forName("windows-1251")
             strict(bytes, cp1251)?.let { cyrillic ->
-                val letters = cyrillic.count { it.isLetter() }
-                if (letters > 0 && cyrillic.count { it in 'Ѐ'..'ӿ' } * 2 >= letters) return cp1251 to 0
+                if (isLikelyCyrillic(cyrillic)) return cp1251 to 0
             }
             return Charsets.ISO_8859_1 to 0
         }
 
         private const val MAX_CHARSET_SCAN_BYTES = 1L * 1024 * 1024
+
+        private fun detectBom(bytes: ByteArray): Pair<Charset, Int>? = when {
+            bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
+                Charsets.UTF_8 to 3
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+                Charsets.UTF_16LE to 2
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+                Charsets.UTF_16BE to 2
+            else -> null
+        }
+
+        private fun isLikelyCyrillic(text: String): Boolean {
+            val letters = text.count { it.isLetter() }
+            return letters > 0 && text.count { it in 'Ѐ'..'ӿ' } * 2 >= letters
+        }
 
         /** Checks UTF-8 validity ignoring up to 3 trailing bytes that may be a split multi-byte char. */
         private fun strictPrefix(bytes: ByteArray, charset: Charset): Boolean {
@@ -108,19 +114,12 @@ class TxtBook(val title: String, val chapters: List<TxtChapter>) {
 
         /** UTF-8 (with or without a BOM), UTF-16 with a BOM, else windows-1251 for Cyrillic text, else ISO-8859-1. */
         fun decode(bytes: ByteArray): String {
-            if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
-                return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
-            }
-            if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
-                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
-            }
-            if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
-                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            detectBom(bytes)?.let { (charset, bom) ->
+                return String(bytes, bom, bytes.size - bom, charset)
             }
             strict(bytes, Charsets.UTF_8)?.let { return it }
             strict(bytes, Charset.forName("windows-1251"))?.let { cyrillic ->
-                val letters = cyrillic.count { it.isLetter() }
-                if (letters > 0 && cyrillic.count { it in 'Ѐ'..'ӿ' } * 2 >= letters) return cyrillic
+                if (isLikelyCyrillic(cyrillic)) return cyrillic
             }
             return String(bytes, Charsets.ISO_8859_1)
         }

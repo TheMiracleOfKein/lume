@@ -47,17 +47,7 @@ class EpubBook private constructor(
                 val target = File(dir, "%08x_%s".format(path.hashCode(), safeFileName(path.substringAfterLast('/'))))
                 if (!target.isFile || target.length() == 0L) {
                     dir.mkdirs()
-                    val partial = File.createTempFile("img_", ".part", dir)
-                    try {
-                        zip.getInputStream(imageEntry).use { input ->
-                            partial.outputStream().use { out -> copyCapped(input, out, MAX_IMAGE_BYTES) }
-                        }
-                        if (!partial.renameTo(target) && !target.isFile) {
-                            partial.copyTo(target, overwrite = true)
-                        }
-                    } finally {
-                        if (partial.exists()) partial.delete()
-                    }
+                    extractEntryTo(zip, imageEntry, dir, target, "img_")
                 }
                 if (target.isFile) img.attr(key, fileUri(target))
             }
@@ -74,17 +64,7 @@ class EpubBook private constructor(
                 dir.mkdirs()
                 val ext = cover.substringAfterLast('.', "jpg").lowercase().filter { it.isLetterOrDigit() }.ifEmpty { "jpg" }
                 val target = File(dir, "cover.$ext")
-                val partial = File.createTempFile("cover_", ".part", dir)
-                try {
-                    zip.getInputStream(entry).use { input ->
-                        partial.outputStream().use { out -> copyCapped(input, out, MAX_IMAGE_BYTES) }
-                    }
-                    if (!partial.renameTo(target) && !target.isFile) {
-                        partial.copyTo(target, overwrite = true)
-                    }
-                } finally {
-                    if (partial.exists()) partial.delete()
-                }
+                extractEntryTo(zip, entry, dir, target, "cover_")
                 target
             }
         }.getOrNull()
@@ -102,6 +82,20 @@ class EpubBook private constructor(
         private const val MAX_ENTRY_BYTES = 16L * 1024 * 1024
         private const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
         private val IMAGE_ATTRS = listOf("src", "xlink:href", "href")
+
+        private fun extractEntryTo(zip: ZipFile, entry: java.util.zip.ZipEntry, dir: File, target: File, prefix: String) {
+            val partial = File.createTempFile(prefix, ".part", dir)
+            try {
+                zip.getInputStream(entry).use { input ->
+                    partial.outputStream().use { out -> copyCapped(input, out, MAX_IMAGE_BYTES) }
+                }
+                if (!partial.renameTo(target) && !target.isFile) {
+                    partial.copyTo(target, overwrite = true)
+                }
+            } finally {
+                if (partial.exists()) partial.delete()
+            }
+        }
 
         private fun copyCapped(input: java.io.InputStream, output: java.io.OutputStream, maxBytes: Long) {
             val buffer = ByteArray(8 * 1024)

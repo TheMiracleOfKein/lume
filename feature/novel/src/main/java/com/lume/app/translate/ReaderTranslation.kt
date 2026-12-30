@@ -330,22 +330,14 @@ class ReaderTranslation(
     /** New terms from AI translation go to the glossary as suggestions, used from the next chapter part on. */
     private suspend fun saveSuggestions(terms: List<SuggestedTerm>) {
         if (!titlePrefs.aiGlossaryAuto) return
-        val now = System.currentTimeMillis()
-        dao.insertGlossaryTermsIfNew(
-            terms.map { GlossaryTermEntity(sourceId, titleId, it.source, it.target, now, GLOSSARY_SUGGESTED, it.kind) },
-        )
+        saveGlossarySuggestions(dao, sourceId, titleId, terms)
     }
 
     /** Refreshes [prioritizedGlossary] and [codexCharacterContext] for the cached system prompt. */
     private suspend fun refreshPrioritizedGlossary(list: List<GlossaryTermEntity>) {
         val codex = runCatching { dao.codexOnce(sourceId, titleId) }.getOrNull().orEmpty()
         codexCharacterContext = codexCharacterLines(codex)
-        val scores = codex.associate { nameKey(it.entry.name) to it.entry.importanceScore }
-        prioritizedGlossary = list.sortedWith(
-            compareByDescending<GlossaryTermEntity> { it.status == GLOSSARY_CONFIRMED }
-                .thenByDescending { scores[nameKey(it.source)] ?: 0.0 }
-                .thenBy { it.source.lowercase() },
-        )
+        prioritizedGlossary = sortGlossaryByPriority(list, codex)
     }
 
     /**
@@ -549,6 +541,7 @@ class ReaderTranslation(
         jobs[id] = scope.launch {
             app.aiTranslations.delete(sourceId, titleId, id)
             translator.forget(original, route, glossaryNow)
+            jobs.remove(id)
             if (target != null && loaded().any { it.chapter.id == id }) {
                 translate(lc)
             }
@@ -789,6 +782,32 @@ class ReaderTranslation(
 
 /** The active AI service from the settings, or null when its key, URL or model is missing. */
 fun llmConfig(app: AppContainer): LlmConfig? = AiServices.config(app)
+
+/** Confirmed glossary entries first, then by codex importance score, then alphabetically. */
+internal fun sortGlossaryByPriority(
+    list: List<GlossaryTermEntity>,
+    codex: List<com.lume.app.data.db.CodexEntryWithAliases>,
+): List<GlossaryTermEntity> {
+    val scores = codex.associate { nameKey(it.entry.name) to it.entry.importanceScore }
+    return list.sortedWith(
+        compareByDescending<GlossaryTermEntity> { it.status == GLOSSARY_CONFIRMED }
+            .thenByDescending { scores[nameKey(it.source)] ?: 0.0 }
+            .thenBy { it.source.lowercase() },
+    )
+}
+
+/** Inserts AI-suggested glossary terms if they are not already known for the title. */
+internal suspend fun saveGlossarySuggestions(
+    dao: com.lume.app.data.db.LibraryDao,
+    sourceId: String,
+    titleId: String,
+    terms: List<SuggestedTerm>,
+) {
+    val now = System.currentTimeMillis()
+    dao.insertGlossaryTermsIfNew(
+        terms.map { GlossaryTermEntity(sourceId, titleId, it.source, it.target, now, GLOSSARY_SUGGESTED, it.kind) },
+    )
+}
 
 /**
  * The last title left while translated, kept in memory: coming back to it within [RESUME_MS]

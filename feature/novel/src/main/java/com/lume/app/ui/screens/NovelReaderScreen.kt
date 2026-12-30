@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -97,6 +99,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the list shows right now, for reporting the position. */
 private data class Viewport(val index: Int, val offset: Int, val size: Int, val last: Int)
@@ -168,7 +171,7 @@ fun NovelReaderScreen(
     val lookupOpen = vm.lookupState != null
     val recapOpen = vm.recapOpen
     val hideSystemBars = !chromeVisible && !settingsOpen && !chaptersOpen && !translationsOpen && !readAloudOpen && !translateOpen &&
-        !titleAiOpen && !galleryOpen && lightboxIndex == null && !cleanupOpen && !lookupOpen && !recapOpen && !exiting
+        !titleAiOpen && !galleryOpen && lightboxIndex == null && !cleanupOpen && !lookupOpen && !recapOpen && originalText == null && !exiting
     LaunchedEffect(insetsController, hideSystemBars) {
         insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (hideSystemBars) {
@@ -651,13 +654,17 @@ private fun NovelReaderContent(
         // Restore: the row first, then (once its height is known) the offset inside it.
         val items = vm.items
         val anchor = vm.anchor
-        val index = novelItemIndex(items, anchor).coerceAtLeast(0)
-        listState.scrollToItem(index)
-        if (anchor.fraction > 0f) {
-            val size = snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size }
-                .filterNotNull()
-                .first()
-            listState.scrollToItem(index, restoreOffsetPx(anchor.fraction, size))
+        if (items.isNotEmpty()) {
+            val index = novelItemIndex(items, anchor).coerceIn(0, items.lastIndex)
+            listState.scrollToItem(index)
+            if (anchor.fraction > 0f) {
+                val size = withTimeoutOrNull(500L) {
+                    snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size }
+                        .filterNotNull()
+                        .first()
+                }
+                if (size != null) listState.scrollToItem(index, restoreOffsetPx(anchor.fraction, size))
+            }
         }
         restored = true
         snapshotFlow {
@@ -713,6 +720,9 @@ private fun NovelReaderContent(
     Box(
         Modifier
             .fillMaxSize()
+            .windowInsetsPadding(
+                WindowInsets.displayCutout.union(WindowInsets.navigationBarsIgnoringVisibility).only(WindowInsetsSides.Horizontal),
+            )
             .pointerInput(Unit) {
                 detectTapGestures(
                     onLongPress = { at ->
