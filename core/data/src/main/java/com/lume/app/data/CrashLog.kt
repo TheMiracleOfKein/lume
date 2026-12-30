@@ -65,10 +65,11 @@ class CrashLog(
         runCatching {
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(json.encodeToString(serializer, list))
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.renameTo(file)
+            try {
+                tmp.writeText(json.encodeToString(serializer, list))
+                atomicReplace(tmp, file)
+            } finally {
+                tmp.delete()
             }
         }
     }

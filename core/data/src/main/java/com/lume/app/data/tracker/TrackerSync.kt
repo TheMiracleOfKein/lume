@@ -89,7 +89,7 @@ class TrackerSync(
                 dao.upsertTrackerLink(
                     link.copy(
                         lastSync = System.currentTimeMillis(),
-                        status = remote?.status ?: "watching",
+                        status = remote?.status ?: link.status ?: "watching",
                     ),
                 )
             }
@@ -273,7 +273,7 @@ class TrackerSync(
                         dao.upsertTrackerLink(
                             link.copy(
                                 lastSync = System.currentTimeMillis(),
-                                status = remote?.status ?: "watching",
+                                status = remote?.status ?: link.status ?: "watching",
                                 score = remote?.score ?: link.score,
                             ),
                         )

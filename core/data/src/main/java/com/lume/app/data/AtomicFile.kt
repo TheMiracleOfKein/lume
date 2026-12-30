@@ -37,7 +37,12 @@ fun atomicReplace(source: File, target: File, backupSuffix: String = ".bak"): Bo
         }
         return true
     } catch (e: Throwable) {
-        if (backedUp && !target.exists()) backup.renameTo(target)
+        if (backedUp) {
+            if (target.exists()) {
+                if (target.isDirectory) target.deleteRecursively() else target.delete()
+            }
+            backup.renameTo(target)
+        }
         throw e
     }
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -217,7 +218,7 @@ class DownloadQueue(
     fun moveToTop(id: Long) = move(id, -Int.MAX_VALUE / 2)
 
     private suspend fun cancelItem(item: DownloadQueueEntity) {
-        active.remove(item.id)?.cancel()
+        active.remove(item.id)?.cancelAndJoin()
         store.abortPartial(item.sourceId, item.titleId, item.chapterId)
         dao.deleteDownloadQueueItem(item.id)
         wake.trySend(Unit)

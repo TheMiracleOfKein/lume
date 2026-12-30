@@ -66,7 +66,7 @@ class AniListTracker(
             .header("Content-Type", "application/json")
             .build()
         val text = http.okHttp.fetchText(jsonRequest) ?: return@withContext false
-        val obj = json.parseToJsonElement(text).jsonObject
+        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return@withContext false
         val token = obj["access_token"]?.jsonPrimitive?.content ?: return@withContext false
         prefs.setAniListAccessToken(token)
         true
@@ -93,7 +93,9 @@ class AniListTracker(
     }
 
     private suspend fun graphql(body: String, token: String?): kotlinx.serialization.json.JsonObject? = withContext(Dispatchers.IO) {
-        graphqlText(body, token)?.let { json.parseToJsonElement(it).jsonObject["data"]?.jsonObject }
+        graphqlText(body, token)?.let { text ->
+            runCatching { json.parseToJsonElement(text).jsonObject["data"]?.jsonObject }.getOrNull()
+        }
     }
 
     override val supportsListImport: Boolean get() = true
