@@ -14,6 +14,21 @@ enum class TriState {
 
 enum class LibraryFilter { Unread, Downloaded, Started, Tracking, Completed }
 
+/** A source present in the library, for the library's source filter. */
+data class SourceOption(val id: String, val label: String, val count: Int)
+
+/** The sources present in [items], sorted by label (case-insensitive). */
+fun collectLibrarySources(items: List<LibraryItem>, nameOf: (String) -> String): List<SourceOption> {
+    if (items.isEmpty()) return emptyList()
+    val counts = LinkedHashMap<String, Int>()
+    for (item in items) {
+        counts[item.sourceId] = (counts[item.sourceId] ?: 0) + 1
+    }
+    return counts.entries
+        .map { (id, count) -> SourceOption(id = id, label = nameOf(id), count = count) }
+        .sortedWith(compareBy({ it.label.lowercase() }, { it.id }))
+}
+
 /** Everything the library sheet controls, stored in preferences. */
 data class LibrarySettings(
     val display: LibraryDisplay = LibraryDisplay.Grid,
@@ -29,6 +44,8 @@ data class LibrarySettings(
     val continueButton: Boolean = false,
     /** Selected genres as normalized keys (see `normalizeGenre`); a title must have all of them. */
     val genres: Set<String> = emptySet(),
+    /** Selected source ids; when non-empty, only titles whose main source is in this set match. */
+    val sources: Set<String> = emptySet(),
 ) {
     fun filter(key: LibraryFilter): TriState = filters[key] ?: TriState.Off
 
@@ -38,7 +55,13 @@ data class LibrarySettings(
     /** The same settings with the genre [key] selected or, if it was, deselected. */
     fun withGenreToggled(key: String): LibrarySettings = copy(genres = if (key in genres) genres - key else genres + key)
 
-    val activeFilterCount: Int get() = filters.count { it.value != TriState.Off } + genres.size
+    /** The same settings with the source [id] selected or, if it was, deselected. */
+    fun withSourceToggled(id: String): LibrarySettings = copy(sources = if (id in sources) sources - id else sources + id)
+
+    /** The same settings with all filters, sources and genres cleared. */
+    fun withFiltersCleared(): LibrarySettings = copy(filters = emptyMap(), genres = emptySet(), sources = emptySet())
+
+    val activeFilterCount: Int get() = filters.count { it.value != TriState.Off } + genres.size + sources.size
 }
 
 /** One title as the library shows it. */
@@ -94,6 +117,7 @@ fun queryLibrary(
         (categoryId == null || categoryId in item.categoryIds) &&
             (needle.isEmpty() || item.title.lowercase().contains(needle) ||
                 item.altTitle?.lowercase()?.contains(needle) == true) &&
+            (settings.sources.isEmpty() || item.sourceId in settings.sources) &&
             hasAllGenres(item, settings.genres) &&
             settings.filters.all { (filter, state) ->
                 when (state) {

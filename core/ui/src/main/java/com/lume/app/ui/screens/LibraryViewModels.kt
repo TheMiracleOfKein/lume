@@ -157,6 +157,12 @@ class LibraryViewModel(private val app: AppContainer) : ViewModel() {
     val genreOptions: StateFlow<List<GenreOption>> = items.map { collectLibraryGenres(it.orEmpty()) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Sources present in the library, sorted by display name. */
+    val sourceOptions: StateFlow<List<com.lume.app.domain.SourceOption>> = combine(items, app.sources.sources) { list, loaded ->
+        val names = loaded.associate { it.manifest.id to it.manifest.name }
+        com.lume.app.domain.collectLibrarySources(list.orEmpty()) { id -> names[id] ?: id }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** False until the first database answer, so an empty library isn't flashed on start. */
     val loaded: StateFlow<Boolean> = items.map { it != null }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 

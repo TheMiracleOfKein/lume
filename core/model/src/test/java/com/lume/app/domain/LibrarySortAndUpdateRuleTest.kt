@@ -53,4 +53,32 @@ class LibrarySortAndUpdateRuleTest {
         assertTrue(skipsAutoUpdate(emptySet(), excludedCategories = emptySet(), skipTitle = true))
         assertTrue(skipsAutoUpdate(setOf(3L), excludedCategories = emptySet(), skipTitle = true))
     }
+
+    @Test
+    fun sourceFilterAndCollectLibrarySourcesWork() {
+        val mixed = listOf(
+            LibraryItem(sourceId = "mangalib", titleId = "1", title = "Alpha"),
+            LibraryItem(sourceId = "mangadex", titleId = "2", title = "Beta"),
+            LibraryItem(sourceId = "mangalib", titleId = "3", title = "Gamma"),
+        )
+        val options = collectLibrarySources(mixed) { if (it == "mangalib") "MangaLib" else "MangaDex" }
+        assertEquals(
+            listOf(SourceOption("mangadex", "MangaDex", 1), SourceOption("mangalib", "MangaLib", 2)),
+            options,
+        )
+
+        val settings = LibrarySettings().withSourceToggled("mangalib")
+        assertEquals(1, settings.activeFilterCount)
+        assertEquals(listOf("Alpha", "Gamma"), queryLibrary(mixed, settings).map { it.title })
+
+        val both = settings.withSourceToggled("mangadex")
+        assertEquals(2, both.activeFilterCount)
+        assertEquals(3, queryLibrary(mixed, both).size)
+
+        val cleared = both.withGenreToggled("action").cycled(LibraryFilter.Unread).withFiltersCleared()
+        assertEquals(0, cleared.activeFilterCount)
+        assertTrue(cleared.sources.isEmpty())
+        assertTrue(cleared.genres.isEmpty())
+        assertTrue(cleared.filters.isEmpty())
+    }
 }

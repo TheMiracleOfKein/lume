@@ -59,6 +59,7 @@ class AppPreferences(
     private val librarySortAscKey = booleanPreferencesKey("library_sort_asc")
     private val libraryFiltersKey = stringPreferencesKey("library_filters")
     private val libraryGenresKey = stringSetPreferencesKey("library_genre_filter")
+    private val librarySourcesKey = stringSetPreferencesKey("library_source_filter")
     private val libraryUnreadBadgeKey = booleanPreferencesKey("library_badge_unread")
     private val libraryDownloadedBadgeKey = booleanPreferencesKey("library_badge_downloaded")
     private val librarySourcesBadgeKey = booleanPreferencesKey("library_badge_sources")
@@ -231,6 +232,7 @@ class AppPreferences(
             filterChips = prefs[libraryFilterChipsKey] ?: true,
             continueButton = prefs[libraryContinueButtonKey] ?: false,
             genres = prefs[libraryGenresKey].orEmpty(),
+            sources = prefs[librarySourcesKey].orEmpty(),
         )
     }
 
@@ -249,6 +251,7 @@ class AppPreferences(
             it[libraryFilterChipsKey] = settings.filterChips
             it[libraryContinueButtonKey] = settings.continueButton
             it[libraryGenresKey] = settings.genres
+            it[librarySourcesKey] = settings.sources
         }
     }
 
