@@ -122,6 +122,23 @@ fun alternativeCopies(chapters: List<Chapter>, chapter: Chapter): List<Chapter> 
         .sortedBy { if (LinkedChapterId.decode(it.id)?.sourceId == origin) 1 else 0 }
 }
 
+/** Unique chapter count and highest chapter number of one source's chapter list. */
+data class SourceChapterSummary(
+    val count: Int,
+    val latestNumber: String? = null,
+)
+
+/**
+ * Counts unique chapters in [chapters] (deduplicating translation teams) and finds the highest
+ * chapter number in reading order, when chapters are numbered.
+ */
+fun summarizeSourceChapters(chapters: List<Chapter>): SourceChapterSummary {
+    if (chapters.isEmpty()) return SourceChapterSummary(0, null)
+    val unique = dedupeChapters(chapters)
+    val latest = unique.inReadingOrder().lastOrNull()?.let(::chapterNumber)
+    return SourceChapterSummary(count = unique.size, latestNumber = latest)
+}
+
 /**
  * Turns a chapter id of the old main title into the id it gets when [newMain] becomes the main
  * source and the old main becomes a linked source: the old main's own chapters become linked

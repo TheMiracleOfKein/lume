@@ -151,4 +151,22 @@ class TitleSourcesTest {
         // This time only the main source answered.
         assertTrue(removedChapterIds(known, listOf(ch("m1", "1"))).isEmpty())
     }
+
+    @Test
+    fun summarizeSourceChaptersDeduplicatesTeamsAndFindsLatest() {
+        assertEquals(SourceChapterSummary(0, null), summarizeSourceChapters(emptyList()))
+        val multiTeam = listOf(
+            ch("3a", "3", branch = "A"),
+            ch("3b", "3", branch = "B"),
+            ch("2a", "2", branch = "A"),
+            ch("1a", "1", branch = "A"),
+        )
+        assertEquals(SourceChapterSummary(3, "3"), summarizeSourceChapters(multiTeam))
+
+        val offset = listOf(ch("10", "10"), ch("15", "15"), ch("12.5", "12.5"))
+        assertEquals(SourceChapterSummary(3, "15"), summarizeSourceChapters(offset))
+
+        val unnumbered = listOf(ch("p", null, title = "Prologue"), ch("e", null, title = "Epilogue"))
+        assertEquals(SourceChapterSummary(2, null), summarizeSourceChapters(unnumbered))
+    }
 }

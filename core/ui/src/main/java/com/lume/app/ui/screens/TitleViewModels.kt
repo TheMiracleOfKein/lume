@@ -35,8 +35,10 @@ import com.lume.app.domain.BridgeAnchor
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ChapterListOptions
 import com.lume.app.domain.ChapterReadState
+import com.lume.app.domain.LinkedChapterId
 import com.lume.app.domain.MediaKind
 import com.lume.app.domain.NovelPosition
+import com.lume.app.domain.SourceChapterSummary
 import com.lume.app.domain.chaptersBefore
 import com.lume.app.domain.chapterNovelPosition
 import com.lume.app.domain.chapterSortKey
@@ -55,6 +57,7 @@ import com.lume.app.domain.SearchPick
 import com.lume.app.domain.pickSearchResult
 import com.lume.app.domain.ReleaseForecast
 import com.lume.app.domain.ReleaseForecasts
+import com.lume.app.domain.summarizeSourceChapters
 import com.lume.app.ui.nav.Routes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +78,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.net.URI
 
 /**
@@ -184,6 +189,16 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
     var finding by mutableStateOf(false)
         private set
 
+    /** Manual search query inside the Sources dialog. */
+    var sourceSearchQuery by mutableStateOf("")
+
+    /** Chapter counts per `(sourceId, titleId)` shown in the Sources dialog. */
+    var sourceChapterCounts by mutableStateOf<Map<Pair<String, String>, SourceChapterCount>>(emptyMap())
+        private set
+
+    private val countPermits = Semaphore(4)
+    private val countJobs = HashMap<Pair<String, String>, Job>()
+
     /** A source change in progress (link, unlink, make main): buttons wait. */
     var busy by mutableStateOf(false)
         private set
@@ -209,6 +224,62 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
         }
     }
 
+    init {
+        viewModelScope.launch {
+            combine(
+                snapshotFlow { chapters },
+                titleSources,
+            ) { list, rows -> list to rows }
+                .collectLatest { (list, rows) ->
+                    val updated = HashMap(sourceChapterCounts)
+                    val own = list.filterNot { LinkedChapterId.isLinked(it.id) }
+                    if (own.isNotEmpty()) {
+                        updated[sourceId to titleId] = SourceChapterCount.Ready(
+                            withContext(Dispatchers.Default) { summarizeSourceChapters(own) },
+                        )
+                    }
+                    val linkedRows = rows.filter { it.state == TitleSourceEntity.LINKED }
+                    for (row in linkedRows) {
+                        val key = row.linkSourceId to row.linkTitleId
+                        val cachedChapters = app.titles.ownCached(row.linkSourceId, row.linkTitleId)?.chapters
+                        val srcChapters = if (!cachedChapters.isNullOrEmpty()) {
+                            cachedChapters
+                        } else {
+                            list.filter { ch ->
+                                LinkedChapterId.decode(ch.id)?.let {
+                                    it.sourceId == row.linkSourceId && it.titleId == row.linkTitleId
+                                } == true
+                            }
+                        }
+                        if (srcChapters.isNotEmpty()) {
+                            updated[key] = SourceChapterCount.Ready(
+                                withContext(Dispatchers.Default) { summarizeSourceChapters(srcChapters) },
+                            )
+                        }
+                    }
+                    sourceChapterCounts = updated
+                }
+        }
+    }
+
+    /** Lazily loads chapter counts for any `(sourceId, titleId)` not yet fetched in this session. */
+    fun ensureSourceCounts(pairs: List<Pair<String, String>>) {
+        for (pair in pairs.distinct()) {
+            if (pair in countJobs) continue
+            val current = sourceChapterCounts[pair]
+            if (current is SourceChapterCount.Ready || current is SourceChapterCount.Loading) continue
+            sourceChapterCounts = sourceChapterCounts + (pair to SourceChapterCount.Loading)
+            countJobs[pair] = viewModelScope.launch {
+                val summary = countPermits.withPermit {
+                    app.titleSources.chapterSummary(pair.first, pair.second)
+                }
+                sourceChapterCounts = sourceChapterCounts + (
+                    pair to (summary?.let { SourceChapterCount.Ready(it) } ?: SourceChapterCount.Unavailable)
+                )
+            }
+        }
+    }
+
     private var findJob: Job? = null
 
     fun findOtherSources() {
@@ -220,6 +291,31 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
             try {
                 app.titleSources.find(sourceId, d) { lookup ->
                     lookups = lookups.filterNot { it.sourceId == lookup.sourceId } + lookup
+                    if (lookup is SourceLookup.Found && lookup.candidates.isNotEmpty()) {
+                        ensureSourceCounts(lookup.candidates.map { it.sourceId to it.titleId })
+                    }
+                }
+            } finally {
+                if (coroutineContext[Job] === findJob) finding = false
+            }
+        }
+    }
+
+    fun searchOtherSources(query: String = sourceSearchQuery) {
+        val d = details ?: return
+        val q = query.trim()
+        if (q.isEmpty()) return
+        sourceSearchQuery = q
+        findJob?.cancel()
+        findJob = viewModelScope.launch {
+            finding = true
+            lookups = emptyList()
+            try {
+                app.titleSources.findByQuery(sourceId, q, d) { lookup ->
+                    lookups = lookups.filterNot { it.sourceId == lookup.sourceId } + lookup
+                    if (lookup is SourceLookup.Found && lookup.candidates.isNotEmpty()) {
+                        ensureSourceCounts(lookup.candidates.map { it.sourceId to it.titleId })
+                    }
                 }
             } finally {
                 if (coroutineContext[Job] === findJob) finding = false
@@ -761,6 +857,13 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
     fun bridgeNavTaken() {
         bridgeNav = null
     }
+}
+
+/** Chapter-count load state for one `(sourceId, titleId)` row in [TitleSourcesDialog]. */
+sealed interface SourceChapterCount {
+    data object Loading : SourceChapterCount
+    data class Ready(val summary: SourceChapterSummary) : SourceChapterCount
+    data object Unavailable : SourceChapterCount
 }
 
 /** Read state, progress and per-title list options loaded together so initial scroll waits for Room. */

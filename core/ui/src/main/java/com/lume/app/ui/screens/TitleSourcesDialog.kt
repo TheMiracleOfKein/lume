@@ -1,5 +1,6 @@
 package com.lume.app.ui.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -31,8 +33,10 @@ import androidx.compose.material3.TextButton
 import com.lume.app.ui.components.ActionSheetDivider
 import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.LumeActionSheet
+import com.lume.app.ui.components.LumeSearchField
 import com.lume.app.ui.components.TooltipIconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,9 +80,14 @@ fun TitleSourcesDialog(vm: TitleViewModel, titleName: String, onDismiss: () -> U
     val linked = rows.filter { it.state == TitleSourceEntity.LINKED }
     val suggested = rows.filter { it.state == TitleSourceEntity.SUGGESTED }
     val linkedKeys = linked.map { it.linkSourceId to it.linkTitleId }.toSet()
+    val counts = vm.sourceChapterCounts
     var confirm by remember { mutableStateOf<SourceConfirm?>(null) }
     fun sourceName(id: String) = container.sources.sourceById(id)?.manifest?.name ?: id
     val mainName = sourceName(vm.sourceId)
+
+    LaunchedEffect(linked, suggested) {
+        vm.ensureSourceCounts((linked + suggested).map { it.linkSourceId to it.linkTitleId })
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -90,14 +99,22 @@ fun TitleSourcesDialog(vm: TitleViewModel, titleName: String, onDismiss: () -> U
                     .verticalScroll(rememberScrollState()),
             ) {
                 SectionLabel(stringResource(R.string.sources_main))
-                LinkedSourceRow(mainName, titleName) {}
+                LinkedSourceRow(
+                    source = mainName,
+                    title = titleName,
+                    note = formatChapterCount(counts[vm.sourceId to vm.titleId]),
+                ) {}
 
                 if (linked.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
                     SectionLabel(stringResource(R.string.sources_linked))
                     Text(stringResource(R.string.sources_linked_hint), color = AppColors.textTertiary, fontSize = 12.sp)
                     linked.forEachIndexed { index, row ->
-                        LinkedSourceRow(sourceName(row.linkSourceId), row.linkTitleName) {
+                        LinkedSourceRow(
+                            source = sourceName(row.linkSourceId),
+                            title = row.linkTitleName,
+                            note = formatChapterCount(counts[row.linkSourceId to row.linkTitleId]),
+                        ) {
                             // Order only matters with two or more.
                             if (linked.size > 1) {
                                 TooltipIconButton(Icons.Outlined.ArrowUpward, stringResource(R.string.cd_move_up), onClick = { vm.moveSource(row, -1) }, tint = AppColors.textSecondary, enabled = index > 0 && !vm.busy)
@@ -122,7 +139,11 @@ fun TitleSourcesDialog(vm: TitleViewModel, titleName: String, onDismiss: () -> U
                     Spacer(Modifier.height(14.dp))
                     SectionLabel(stringResource(R.string.sources_suggested))
                     suggested.forEach { row ->
-                        LinkedSourceRow(sourceName(row.linkSourceId), row.linkTitleName) {
+                        LinkedSourceRow(
+                            source = sourceName(row.linkSourceId),
+                            title = row.linkTitleName,
+                            note = formatChapterCount(counts[row.linkSourceId to row.linkTitleId]),
+                        ) {
                             TooltipIconButton(Icons.Outlined.Close, stringResource(R.string.action_not_now), onClick = { vm.dismiss(row) }, tint = AppColors.textSecondary, enabled = !vm.busy)
                             TooltipIconButton(Icons.Outlined.AddLink, stringResource(R.string.action_link), onClick = { vm.linkSuggestion(row) }, tint = AppColors.accentText, enabled = !vm.busy)
                         }
@@ -138,20 +159,44 @@ fun TitleSourcesDialog(vm: TitleViewModel, titleName: String, onDismiss: () -> U
                 ) {
                     Text(stringResource(if (vm.finding) R.string.sources_finding else R.string.sources_find))
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    LumeSearchField(
+                        value = vm.sourceSearchQuery,
+                        onValueChange = { vm.sourceSearchQuery = it },
+                        placeholder = stringResource(R.string.sources_search_hint),
+                        onSubmit = { if (!vm.finding && vm.details != null) vm.searchOtherSources() },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TooltipIconButton(
+                        icon = Icons.Outlined.Search,
+                        label = stringResource(R.string.cd_search_other_sources),
+                        onClick = { vm.searchOtherSources() },
+                        tint = AppColors.accentText,
+                        enabled = !vm.finding && vm.details != null && vm.sourceSearchQuery.isNotBlank(),
+                    )
+                }
 
                 // Titles found, one line each; sources with nothing to show share a line.
                 val lookups = vm.lookups.sortedBy { it.sourceName.lowercase() }
                 lookups.filterIsInstance<SourceLookup.Found>().flatMap { it.candidates }.forEach { candidate ->
                     val isLinked = (candidate.sourceId to candidate.titleId) in linkedKeys
+                    val matchNote = when {
+                        isLinked -> stringResource(R.string.sources_linked_label)
+                        candidate.match == TitleMatch.Same -> stringResource(R.string.sources_match_same)
+                        candidate.match == TitleMatch.Maybe -> stringResource(R.string.sources_match_maybe)
+                        else -> stringResource(R.string.sources_match_other)
+                    }
+                    val countNote = formatChapterCount(counts[candidate.sourceId to candidate.titleId])
+                    val note = if (countNote != null) "$matchNote · $countNote" else matchNote
                     LinkedSourceRow(
                         source = candidate.sourceName,
                         title = candidate.title,
-                        note = when {
-                            isLinked -> stringResource(R.string.sources_linked_label)
-                            candidate.match == TitleMatch.Same -> stringResource(R.string.sources_match_same)
-                            candidate.match == TitleMatch.Maybe -> stringResource(R.string.sources_match_maybe)
-                            else -> stringResource(R.string.sources_match_other)
-                        },
+                        note = note,
                         noteAccent = isLinked || candidate.match == TitleMatch.Same,
                     ) {
                         if (isLinked) {
@@ -301,6 +346,21 @@ private fun MoreMenu(enabled: Boolean, items: List<MenuAction>) {
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun formatChapterCount(state: SourceChapterCount?): String? = when (state) {
+    null, SourceChapterCount.Unavailable -> null
+    SourceChapterCount.Loading -> "…"
+    is SourceChapterCount.Ready -> {
+        val summary = state.summary
+        val latest = summary.latestNumber
+        if (latest != null && latest != summary.count.toString()) {
+            stringResource(R.string.sources_chapters_up_to, summary.count, latest)
+        } else {
+            stringResource(R.string.chapters_count_short, summary.count)
         }
     }
 }
