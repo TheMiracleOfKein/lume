@@ -17,8 +17,8 @@ One title can come from several sources.
 
 - When you add a title, Lume looks for it on your other sources and shows **Also on …**. Tap **Link** to link them, or **Not now**. Turn this off with **Find titles on other sources**.
 - If your library already has the same title, Lume asks **Already in the library?** and offers **Link to it**, **Open it** or **Add anyway**.
-- Open **Sources** on the title to see the **Main source**, the **Linked sources** and the ones **Found for you**. Use **Find on other sources** to search again.
-- Chapters the main source doesn't have come from the linked sources, in the order shown. When a chapter fails to load, Lume reads it from another source and tells you.
+- Open **Sources** on the title to see the **Main source**, the **Linked sources** and the ones **Found for you**, each with its chapter count. Use **Find on other sources** to search automatically, or enter a custom title in **Search by another title…** when a source uses a different name.
+- Chapters the main source doesn't have come from the linked sources, in the order shown. When a chapter fails to load (in both comics and novels), Lume reads it from another source and tells you. While reading a chapter available on multiple sources or translation teams, tap the switcher in the top bar (**Source / translation**) to change copy without leaving the reader.
 - **Make main** and **Move here** change the main source. Progress, page bookmarks, read chapters, categories, tracker links and downloads move with the title. **Unlink** removes a source; its chapters leave the title.
 
 ## Similar titles

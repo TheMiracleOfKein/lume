@@ -3,7 +3,7 @@
 The **Library** holds the titles you saved.
 
 - Search with **Search library**.
-- **Sort, filter and display** opens a sheet with three tabs: **Filter**, **Sort** and **Display**. See the [reference](settings.md#library-options-sheet).
+- **Sort, filter and display** opens a sheet with three tabs: **Filter** (including per-source and genre filters, plus **Reset filters**), **Sort** and **Display**. See the [reference](settings.md#library-options-sheet).
 - **Pick something** (the shuffle button in the top bar) opens a random title from the list you see now, with the category, filters and search applied.
 - Each title can show chapters read of total, the downloaded count and the number of sources.
 - **Long-press** a title to select several. The bar at the bottom has **Categories**, **Mark as read**, **Download unread**, **Remove**, and a more menu with **Mark as unread**, **Bell on or off**, **Share** and **Delete downloads**. Removing from the library keeps downloads and reading progress. **Delete downloads** asks first, deletes the downloaded chapters of all selected titles and keeps the titles in the library. The top bar can select all or invert the selection.
