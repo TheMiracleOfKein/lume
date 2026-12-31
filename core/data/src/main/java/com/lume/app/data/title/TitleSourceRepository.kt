@@ -15,6 +15,7 @@ import com.lume.app.domain.CatalogSource
 import com.lume.app.domain.CloudflareException
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.LinkedChapterId
+import com.lume.app.domain.SourceChapterSummary
 import com.lume.app.domain.TitleDetails
 import com.lume.app.domain.TitleMatch
 import com.lume.app.domain.chapterIdForNewMain
@@ -24,13 +25,16 @@ import com.lume.app.domain.normalName
 import com.lume.app.domain.allNames
 import com.lume.app.domain.bestNameSimilarity
 import com.lume.app.domain.searchNames
+import com.lume.app.domain.summarizeSourceChapters
 import com.lume.app.domain.worthComparing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** A title found on another source. */
@@ -109,6 +113,95 @@ class TitleSourceRepository(
             }
         }
         found
+    }
+
+    /**
+     * Searches every source in [among] for a user-entered [query] (for titles whose name on
+     * another source differs from [details]). Keeps the top results per source without filtering
+     * by title similarity so the reader can pick the right entry.
+     */
+    suspend fun findByQuery(
+        mainSourceId: String,
+        query: String,
+        details: TitleDetails,
+        among: List<CatalogSource> = searchableSources(mainSourceId),
+        onLookup: (SourceLookup) -> Unit = {},
+    ): List<SourceCandidate> = coroutineScope {
+        val q = query.trim()
+        if (q.isEmpty()) return@coroutineScope emptyList()
+        val permits = Semaphore(MAX_PARALLEL)
+        val found = java.util.Collections.synchronizedList(mutableListOf<SourceCandidate>())
+        among.forEach { onLookup(SourceLookup.Searching(it.manifest.id, it.manifest.name)) }
+        among.forEach { source ->
+            launch {
+                val lookup = permits.withPermit { lookUpByQuery(source, q, details) }
+                if (lookup is SourceLookup.Found) found += lookup.candidates
+                onLookup(lookup)
+            }
+        }
+        found
+    }
+
+    private suspend fun lookUpByQuery(
+        source: CatalogSource,
+        query: String,
+        details: TitleDetails,
+    ): SourceLookup {
+        val id = source.manifest.id
+        val name = source.manifest.name
+        return try {
+            withTimeout(LOOKUP_TIMEOUT_MS) {
+                val names = allNames(details)
+                val results = source.search(query, 1).items.take(MANUAL_RESULTS_PER_SOURCE)
+                val candidates = results.map { result ->
+                    val stub = TitleDetails(id = result.id, title = result.title, coverUrl = result.coverUrl)
+                    SourceCandidate(
+                        sourceId = id,
+                        sourceName = name,
+                        titleId = result.id,
+                        title = result.title,
+                        coverUrl = result.coverUrl,
+                        match = matchTitle(details, stub),
+                    )
+                }.sortedWith(
+                    compareBy<SourceCandidate> { it.match.ordinal }
+                        .thenByDescending { bestNameSimilarity(names, listOf(it.title)) },
+                )
+                SourceLookup.Found(id, name, candidates)
+            }
+        } catch (e: CancellationException) {
+            if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                SourceLookup.Failed(id, name, appString(R.string.search_source_timeout))
+            } else {
+                throw e
+            }
+        } catch (e: CloudflareException) {
+            SourceLookup.Failed(id, name, appString(R.string.error_cloudflare_needed))
+        } catch (e: Exception) {
+            SourceLookup.Failed(id, name, e.message ?: e::class.simpleName.orEmpty())
+        }
+    }
+
+    /**
+     * Unique chapter count and highest chapter number for one source's title. Uses cached chapters
+     * when available; otherwise fetches the chapter list with a short timeout and returns null on
+     * any error.
+     */
+    suspend fun chapterSummary(sourceId: String, titleId: String): SourceChapterSummary? {
+        titles.ownCached(sourceId, titleId)?.chapters?.takeIf { it.isNotEmpty() }?.let {
+            return summarizeSourceChapters(it)
+        }
+        val source = sources.sourceById(sourceId) ?: return null
+        return try {
+            val chapters = withTimeout(CHAPTER_COUNT_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) { source.getChapters(titleId) }
+            }
+            if (chapters.isEmpty()) null else summarizeSourceChapters(chapters)
+        } catch (e: CancellationException) {
+            if (e is kotlinx.coroutines.TimeoutCancellationException) null else throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun lookUp(source: CatalogSource, details: TitleDetails): SourceLookup {
@@ -462,8 +555,10 @@ class TitleSourceRepository(
     private companion object {
         const val MAX_PARALLEL = 4
         const val LOOKUP_TIMEOUT_MS = 25_000L
+        const val CHAPTER_COUNT_TIMEOUT_MS = 10_000L
         const val MAX_QUERIES = 4
         const val RESULTS_PER_QUERY = 8
         const val COMPARE_PER_SOURCE = 3
+        const val MANUAL_RESULTS_PER_SOURCE = 4
     }
 }

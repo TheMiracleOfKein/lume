@@ -320,7 +320,14 @@ fun LibraryScreen(nav: NavHostController) {
     if (sheetOpen) {
         LumeBottomSheet(onDismissRequest = { sheetOpen = false }, containerColor = AppColors.surface) {
             val genres by vm.genreOptions.collectAsState()
-            LibrarySheet(settings = settings, genres = genres, onChange = vm::updateSettings, onReshuffle = vm::reshuffle)
+            val sourceOptions by vm.sourceOptions.collectAsState()
+            LibrarySheet(
+                settings = settings,
+                genres = genres,
+                sources = sourceOptions,
+                onChange = vm::updateSettings,
+                onReshuffle = vm::reshuffle,
+            )
         }
     }
 

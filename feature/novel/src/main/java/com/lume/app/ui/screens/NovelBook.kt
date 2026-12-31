@@ -10,8 +10,8 @@ import com.lume.app.data.title.TitleLoad
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ReadingSessionTracker
 import com.lume.app.domain.dedupeChapters
+import com.lume.app.domain.dedupeKey
 import com.lume.app.domain.inReadingOrder
-import com.lume.app.domain.requireNovel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -67,19 +67,30 @@ class NovelBook(private val app: AppContainer, val sourceId: String, val titleId
             allCopies.inReadingOrder()
         } else {
             val deduped = dedupeChapters(allCopies, branch)
-            (if (opened != null && deduped.none { it.id == opened.id }) deduped + opened else deduped).inReadingOrder()
+            val withOpened = if (opened != null && deduped.none { it.id == opened.id }) {
+                val key = dedupeKey(opened)
+                deduped.filterNot { dedupeKey(it) == key } + opened
+            } else {
+                deduped
+            }
+            withOpened.inReadingOrder()
         }
 
     /**
      * The chapter's text, from its download when there is one (offline, no request), else from its
-     * source; parsed into blocks away from the main thread.
+     * source (resolving linked sources and falling back to other copies on failure); parsed into
+     * blocks away from the main thread.
      */
-    suspend fun loadChapter(ch: Chapter): LoadedNovelChapter {
-        val text = app.downloads.localText(sourceId, titleId, ch.id) ?: withContext(Dispatchers.IO) {
-            val source = app.sources.sourceById(sourceId) ?: error(appString(R.string.error_source_not_found))
-            source.requireNovel().getChapterText(ch)
+    suspend fun loadChapter(ch: Chapter, onFallback: ((String) -> Unit)? = null): LoadedNovelChapter {
+        val local = app.downloads.localText(sourceId, titleId, ch.id)
+        val html = if (local != null) {
+            local.html
+        } else {
+            val served = app.titles.loadText(sourceId, titleId, ch, allCopies)
+            if (served.fallback) onFallback?.invoke(served.source.manifest.name)
+            served.text.html
         }
-        val blocks = withContext(Dispatchers.Default) { NovelBlocks.parse(text.html, null) }
+        val blocks = withContext(Dispatchers.Default) { NovelBlocks.parse(html, null) }
         val lc = LoadedNovelChapter(ch, blocks)
         // Off the reading path: a failed or slow write never holds the chapter back.
         app.appScope.launch { runCatching { storyIndex.index(sourceId, titleId, lc) } }

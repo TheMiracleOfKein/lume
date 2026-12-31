@@ -89,6 +89,30 @@ fun chapterTranslations(all: List<Chapter>, chapter: Chapter): List<Chapter> {
     return copies.sortedBy { rank[it.branchId] ?: Int.MAX_VALUE }
 }
 
+/**
+ * Every copy of [chapter] the reader can switch to: every team's copy on the main source (ordered
+ * like [chapterBranches], most chapters first) plus one copy per linked source (in linked source
+ * order). Empty when there is only one copy or the chapter has no number.
+ */
+fun chapterCopies(all: List<Chapter>, chapter: Chapter): List<Chapter> {
+    val key = dedupeKey(chapter)
+    if (key.startsWith("id:")) return emptyList()
+    val matches = all.filter { dedupeKey(it) == key }
+    val (linked, own) = matches.partition { LinkedChapterId.isLinked(it.id) }
+    val rank = chapterBranches(all).withIndex().associate { (i, b) -> b.id to i }
+    val ownCopies = if (rank.isNotEmpty()) {
+        own.distinctBy { it.branchId ?: it.id }
+            .sortedBy { rank[it.branchId] ?: Int.MAX_VALUE }
+    } else {
+        own.take(1)
+    }
+    val linkedCopies = linked.distinctBy { LinkedChapterId.decode(it.id)?.sourceId ?: it.id }
+    val combined = (ownCopies + linkedCopies).let { list ->
+        if (list.any { it.id == chapter.id }) list else list + chapter
+    }
+    return if (combined.size <= 1) emptyList() else combined
+}
+
 private fun dedupeOwnChapters(chapters: List<Chapter>, preferredBranch: String?): List<Chapter> {
     if (chapters.size <= 1) return chapters
     val branchRank = chapterBranches(chapters).withIndex().associate { (i, b) -> b.id to i }

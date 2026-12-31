@@ -329,6 +329,10 @@ class DownloadQueue(
                     titles.loadPages(item.sourceId, item.titleId, chapter, known?.chapters.orEmpty())
                         .let { it.source to it.pages }
                 },
+                fetchText = {
+                    titles.loadText(item.sourceId, item.titleId, chapter, known?.chapters.orEmpty())
+                        .let { it.source to it.text }
+                },
                 onProgress = { p ->
                     val clamped = p.coerceIn(0f, 1f)
                     val bits = java.lang.Float.floatToIntBits(clamped)

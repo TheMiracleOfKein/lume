@@ -28,15 +28,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lume.app.R
 import com.lume.app.domain.Chapter
+import com.lume.app.domain.LinkedChapterId
 import com.lume.app.ui.theme.AppColors
 import kotlinx.coroutines.launch
 
 /** The team that translated [chapter], for the reader's top bar and the picker. */
 fun translationLabel(chapter: Chapter): String = chapter.branchName?.takeIf { it.isNotBlank() } ?: chapter.branchId.orEmpty()
 
+/** Label for one copy in the reader's source/translation switcher. */
+fun chapterCopyLabel(
+    chapter: Chapter,
+    mainSourceId: String,
+    sourceNameOf: (String) -> String,
+    multiSource: Boolean,
+    showTeam: Boolean = true,
+): String {
+    val team = if (showTeam) translationLabel(chapter) else ""
+    if (!multiSource) return team
+    val sourceName = sourceNameOf(LinkedChapterId.sourceOf(chapter.id, mainSourceId))
+    return if (team.isNotEmpty()) "$sourceName · $team" else sourceName
+}
+
 /**
- * The other translations of the chapter being read (one row per team, the current one checked).
- * Picking a row calls [onPick] and closes the sheet.
+ * The other translations or source copies of the chapter being read (one row per copy, the current
+ * one checked). Picking a row calls [onPick] and closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,13 +60,15 @@ fun TranslationPickerSheet(
     currentId: String,
     onPick: (Chapter) -> Unit,
     onDismiss: () -> Unit,
+    title: String = stringResource(R.string.reader_translation),
+    labelOf: (Chapter) -> String = ::translationLabel,
 ) {
     val sheetState = rememberEasyDismissSheetState()
     val scope = rememberCoroutineScope()
     val close = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }; Unit }
     LumeBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            SheetHeader(stringResource(R.string.reader_translation), onClose = close)
+            SheetHeader(title, onClose = close)
             LazyColumn(modifier = Modifier.padding(bottom = 16.dp)) {
                 items(copies, key = { it.id }) { copy ->
                     val current = copy.id == currentId
@@ -68,7 +85,7 @@ fun TranslationPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = translationLabel(copy),
+                            text = labelOf(copy),
                             color = if (current) AppColors.accentText else AppColors.textPrimary,
                             fontSize = 15.sp,
                             fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,

@@ -57,6 +57,7 @@ import com.lume.app.domain.LibraryDisplay
 import com.lume.app.domain.LibraryFilter
 import com.lume.app.domain.LibrarySettings
 import com.lume.app.domain.LibrarySort
+import com.lume.app.domain.SourceOption
 import com.lume.app.domain.TriState
 import com.lume.app.ui.components.SwitchRow
 import com.lume.app.ui.theme.AppColors
@@ -68,6 +69,7 @@ import com.lume.app.ui.theme.AppColors
 internal fun LibrarySheet(
     settings: LibrarySettings,
     genres: List<GenreOption>,
+    sources: List<SourceOption> = emptyList(),
     onChange: ((LibrarySettings) -> LibrarySettings) -> Unit,
     onReshuffle: () -> Unit = {},
 ) {
@@ -95,6 +97,18 @@ internal fun LibrarySheet(
         Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (settings.activeFilterCount > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { onChange { it.withFiltersCleared() } }) {
+                            Text(stringResource(R.string.library_filter_reset), color = AppColors.accentText)
+                        }
+                    }
+                }
                 LibraryFilter.entries.forEach { filter ->
                     val state = settings.filter(filter)
                     SheetRow(
@@ -111,6 +125,25 @@ internal fun LibrarySheet(
                         },
                         onClick = { onChange { it.cycled(filter) } },
                     )
+                }
+                if (sources.size > 1 || settings.sources.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.library_filter_sources),
+                        color = AppColors.textSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
+                    )
+                    val shownSources = sources + settings.sources.filter { id -> sources.none { it.id == id } }
+                        .map { SourceOption(it, it, 0) }
+                    shownSources.forEach { source ->
+                        val on = source.id in settings.sources
+                        SheetRow(
+                            label = if (source.count > 0) "${source.label} (${source.count})" else source.label,
+                            icon = if (on) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                            iconTint = if (on) AppColors.accentText else AppColors.textSecondary,
+                            onClick = { onChange { it.withSourceToggled(source.id) } },
+                        )
+                    }
                 }
                 if (genres.isNotEmpty() || settings.genres.isNotEmpty()) {
                     Text(

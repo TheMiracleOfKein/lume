@@ -32,8 +32,10 @@ import com.lume.app.domain.CloudflareException
 import com.lume.app.domain.ComicPage
 import com.lume.app.domain.ReaderMode
 import com.lume.app.domain.ReaderTheme
-import com.lume.app.domain.chapterTranslations
+import com.lume.app.domain.chapterBranches
+import com.lume.app.domain.chapterCopies
 import com.lume.app.domain.dedupeChapters
+import com.lume.app.domain.dedupeKey
 import com.lume.app.domain.inReadingOrder
 import com.lume.app.domain.ReadProgressSink
 import kotlinx.coroutines.Dispatchers
@@ -97,9 +99,13 @@ class ReaderViewModel(
     /** The title's chapter list shows every team's copy ("All"), so the reader does too. */
     private var showAllCopies = false
 
-    /** The current chapter's copies by each team (empty when there is only one). */
+    /** The current chapter's copies across teams and linked sources (empty when there is only one). */
     val translations: List<Chapter>
-        get() = currentChapter?.let { chapterTranslations(allCopies, it) }.orEmpty()
+        get() = currentChapter?.let { chapterCopies(allCopies, it) }.orEmpty()
+
+    /** True when the main source has multiple real translation teams (not per-chapter slugs). */
+    val hasMultipleTeams: Boolean
+        get() = chapterBranches(allCopies).isNotEmpty()
 
     /**
      * Set when a chapter came from another source than its own because its own failed
@@ -315,7 +321,13 @@ class ReaderViewModel(
             allCopies.inReadingOrder()
         } else {
             val deduped = dedupeChapters(allCopies, branch)
-            (if (opened != null && deduped.none { it.id == opened.id }) deduped + opened else deduped).inReadingOrder()
+            val withOpened = if (opened != null && deduped.none { it.id == opened.id }) {
+                val key = dedupeKey(opened)
+                deduped.filterNot { dedupeKey(it) == key } + opened
+            } else {
+                deduped
+            }
+            withOpened.inReadingOrder()
         }
 
     /**

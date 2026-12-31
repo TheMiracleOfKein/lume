@@ -67,8 +67,9 @@ import com.lume.app.ui.components.warmColorMatrix
 import com.lume.app.ui.components.ErrorRetryBox
 import com.lume.app.ui.components.LoadingBox
 import com.lume.app.ui.components.LocalNavExiting
+import com.lume.app.domain.LinkedChapterId
 import com.lume.app.ui.components.TranslationPickerSheet
-import com.lume.app.ui.components.translationLabel
+import com.lume.app.ui.components.chapterCopyLabel
 import com.lume.app.ui.nav.openTitleFromReader
 import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.Motion
@@ -214,6 +215,19 @@ fun NovelReaderScreen(
         vm.flush()
         nav.openTitleFromReader(sourceId, titleId)
     }
+    val readerContext = androidx.compose.ui.platform.LocalContext.current
+    val fallbackNotice = vm.fallbackNotice
+    LaunchedEffect(fallbackNotice) {
+        if (fallbackNotice != null) {
+            android.widget.Toast.makeText(readerContext, fallbackNotice, android.widget.Toast.LENGTH_SHORT).show()
+            vm.clearFallbackNotice()
+        }
+    }
+    val hasLinkedCopies = remember(vm.translations) { vm.translations.any { LinkedChapterId.isLinked(it.id) } }
+    val showTeam = remember(vm.chapters) { vm.hasMultipleTeams }
+    val copyLabelOf: (com.lume.app.domain.Chapter) -> String = { ch ->
+        chapterCopyLabel(ch, sourceId, { id -> container.sources.sourceById(id)?.manifest?.name ?: id }, hasLinkedCopies, showTeam)
+    }
     val topBar = @Composable { modifier: Modifier ->
         NovelTopBar(
             titleName = vm.titleName,
@@ -222,7 +236,7 @@ fun NovelReaderScreen(
             onBack = leave,
             onOpenTitle = openTitle,
             modifier = modifier,
-            translation = vm.currentChapter?.takeIf { vm.translations.isNotEmpty() }?.let(::translationLabel),
+            translation = vm.currentChapter?.takeIf { vm.translations.isNotEmpty() }?.let(copyLabelOf),
             onTranslation = { translationsOpen = true },
             onCodex = { nav.navigate(codexRoute(sourceId, titleId, vm.titleName, chapterId = vm.currentChapterId)) },
             onTranslate = { translateOpen = true },
@@ -569,6 +583,8 @@ fun NovelReaderScreen(
             currentId = vm.currentChapterId,
             onPick = vm::switchTranslation,
             onDismiss = { translationsOpen = false },
+            title = stringResource(if (hasLinkedCopies) R.string.reader_source_or_translation else R.string.reader_translation),
+            labelOf = copyLabelOf,
         )
     }
     if (galleryOpen) {

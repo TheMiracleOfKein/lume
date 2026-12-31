@@ -18,7 +18,6 @@ import com.lume.app.data.story.StoryIndex
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.MediaKind
 import com.lume.app.domain.inReadingOrder
-import com.lume.app.domain.requireNovel
 import com.lume.app.llm.AiServices
 import com.lume.app.llm.nameKey
 import com.lume.app.ui.screens.LoadedNovelChapter
@@ -326,11 +325,14 @@ class NovelAiBatchRunner(private val app: AppContainer) : NovelAiBatchController
     }
 
     private suspend fun loadChapterBlocks(sourceId: String, titleId: String, ch: Chapter): List<NovelBlock> {
-        val text = app.downloads.localText(sourceId, titleId, ch.id) ?: withContext(Dispatchers.IO) {
-            val source = app.sources.sourceById(sourceId) ?: error(appString(R.string.error_source_not_found))
-            source.requireNovel().getChapterText(ch)
+        val local = app.downloads.localText(sourceId, titleId, ch.id)
+        val html = if (local != null) {
+            local.html
+        } else {
+            val copies = app.titles.cached(sourceId, titleId)?.chapters.orEmpty()
+            app.titles.loadText(sourceId, titleId, ch, copies).text.html
         }
-        return withContext(Dispatchers.Default) { NovelBlocks.parse(text.html, null) }
+        return withContext(Dispatchers.Default) { NovelBlocks.parse(html, null) }
     }
 
     private suspend fun prioritizedGlossary(

@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,14 +68,15 @@ import com.lume.app.data.db.UpdateRow
 import com.lume.app.domain.LinkedChapterId
 import com.lume.app.domain.ReleaseForecast
 import com.lume.app.ui.components.CoverImage
+import com.lume.app.ui.components.dayLabel
 import com.lume.app.ui.components.releaseForecastText
+import com.lume.app.ui.components.startOfDay
 import com.lume.app.ui.components.LocalShellBottomPadding
 import com.lume.app.ui.components.LumeInsets
 import com.lume.app.ui.nav.Routes
 import com.lume.app.ui.nav.openReader
 import com.lume.app.ui.theme.AppColors
 import com.lume.app.ui.theme.animatedItem
-import java.util.Calendar
 
 /** Which titles a check looks at: the ones with the bell, or the last read ones when none has it. */
 @Composable
@@ -349,32 +349,4 @@ private fun UpdateRowItem(
             }
         }
     }
-}
-
-private fun startOfDay(time: Long): Long = Calendar.getInstance().run {
-    timeInMillis = time
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
-    timeInMillis
-}
-
-@Composable
-private fun dayLabel(day: Long): String {
-    val today = startOfDay(System.currentTimeMillis())
-    return when {
-        day == today -> stringResource(R.string.updates_today)
-        today - day in 1..DateUtils.DAY_IN_MILLIS + DateUtils.HOUR_IN_MILLIS -> stringResource(R.string.updates_yesterday)
-        else -> DateUtils.formatDateTime(
-            LocalContext.current,
-            day,
-            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR.takeIf { Calendar.getInstance().get(Calendar.YEAR) == yearOf(day) }.let { it ?: 0 },
-        )
-    }
-}
-
-private fun yearOf(time: Long): Int = Calendar.getInstance().run {
-    timeInMillis = time
-    get(Calendar.YEAR)
 }

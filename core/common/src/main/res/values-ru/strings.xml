@@ -73,6 +73,8 @@
     <string name="dialog_categories">Категории</string>
     <string name="categories_empty_hint">Сначала создайте категорию</string>
     <string name="history_empty">История пуста</string>
+    <string name="history_search_hint">Поиск в истории…</string>
+    <string name="history_no_results">В истории ничего не найдено</string>
     <string name="history_clear">Очистить историю</string>
     <string name="history_remove">Убрать из истории</string>
     <string name="history_remove_confirm_title">Убрать из истории?</string>
@@ -510,6 +512,8 @@
     <string name="library_selected">Выбрано: %d</string>
     <string name="library_tab_filter">Фильтр</string>
     <string name="library_filter_genres">Жанры (у тайтла должны быть все выбранные)</string>
+    <string name="library_filter_sources">Источники</string>
+    <string name="library_filter_reset">Сбросить фильтры</string>
     <string name="library_tab_sort">Сортировка</string>
     <string name="library_tab_display">Вид</string>
     <string name="library_filter_unread">Есть непрочитанное</string>
@@ -1069,6 +1073,9 @@
     <string name="shortcut_continue_long">Продолжить: %s</string>
     <string name="sources_searching_list">Идёт поиск: %s</string>
     <string name="sources_not_found_list">Не найдено: %s</string>
+    <string name="sources_chapters_up_to">%1$d гл. · до #%2$s</string>
+    <string name="sources_search_hint">Поиск по другому названию…</string>
+    <string name="cd_search_other_sources">Искать на других источниках</string>
 
     <!-- Settings sections, explanations and search (v0.6.2) -->
     <string name="settings_section_appearance">Оформление</string>
@@ -1350,6 +1357,7 @@
     <string name="panel_share_text">%1$s, %2$s — через Lume</string>
     <string name="reader_page_save">Сохранить страницу в «Изображения»</string>
     <string name="reader_translation">Перевод</string>
+    <string name="reader_source_or_translation">Источник / перевод</string>
     <string name="reader_translation_switch">Перевод: %1$s. Сменить перевод</string>
     <string name="cd_open_title">Открыть страницу тайтла</string>
     <string name="reader_page_saved">Страница сохранена в Pictures/Lume</string>
