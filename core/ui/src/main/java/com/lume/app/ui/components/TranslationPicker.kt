@@ -41,8 +41,9 @@ fun chapterCopyLabel(
     mainSourceId: String,
     sourceNameOf: (String) -> String,
     multiSource: Boolean,
+    showTeam: Boolean = true,
 ): String {
-    val team = translationLabel(chapter)
+    val team = if (showTeam) translationLabel(chapter) else ""
     if (!multiSource) return team
     val sourceName = sourceNameOf(LinkedChapterId.sourceOf(chapter.id, mainSourceId))
     return if (team.isNotEmpty()) "$sourceName · $team" else sourceName

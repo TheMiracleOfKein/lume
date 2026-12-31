@@ -44,6 +44,7 @@ import com.lume.app.data.prefs.NovelTheme
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ChapterNeighbours
 import com.lume.app.domain.CloudflareException
+import com.lume.app.domain.chapterBranches
 import com.lume.app.domain.chapterNeighbours
 import com.lume.app.domain.chapterCopies
 import com.lume.app.domain.inReadingOrder
@@ -118,6 +119,10 @@ class NovelReaderViewModel(
     /** The current chapter's copies across teams and linked sources (empty when there is only one). */
     var translations by mutableStateOf<List<Chapter>>(emptyList())
         private set
+
+    /** True when the main source has multiple real translation teams. */
+    val hasMultipleTeams: Boolean
+        get() = chapterBranches(allCopies).isNotEmpty()
 
     /** Set when a chapter loaded from a fallback source after its own failed. */
     var fallbackNotice by mutableStateOf<String?>(null)

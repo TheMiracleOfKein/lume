@@ -143,8 +143,9 @@ fun ReaderScreen(
     var noteFor by rememberSaveable { mutableStateOf<Long?>(null) }
     val translations = remember(vm.currentChapterId, vm.chapters) { vm.translations }
     val hasLinkedCopies = remember(translations) { translations.any { LinkedChapterId.isLinked(it.id) } }
+    val showTeam = remember(vm.chapters) { vm.hasMultipleTeams }
     val copyLabelOf: (com.lume.app.domain.Chapter) -> String = { ch ->
-        chapterCopyLabel(ch, sourceId, { id -> container.sources.sourceById(id)?.manifest?.name ?: id }, hasLinkedCopies)
+        chapterCopyLabel(ch, sourceId, { id -> container.sources.sourceById(id)?.manifest?.name ?: id }, hasLinkedCopies, showTeam)
     }
     val translationLabelOrNull = vm.currentChapter?.takeIf { translations.isNotEmpty() }?.let(copyLabelOf)
     val inLibrary by vm.inLibrary.collectAsState()

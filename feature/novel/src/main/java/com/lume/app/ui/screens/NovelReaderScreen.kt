@@ -224,8 +224,9 @@ fun NovelReaderScreen(
         }
     }
     val hasLinkedCopies = remember(vm.translations) { vm.translations.any { LinkedChapterId.isLinked(it.id) } }
+    val showTeam = remember(vm.chapters) { vm.hasMultipleTeams }
     val copyLabelOf: (com.lume.app.domain.Chapter) -> String = { ch ->
-        chapterCopyLabel(ch, sourceId, { id -> container.sources.sourceById(id)?.manifest?.name ?: id }, hasLinkedCopies)
+        chapterCopyLabel(ch, sourceId, { id -> container.sources.sourceById(id)?.manifest?.name ?: id }, hasLinkedCopies, showTeam)
     }
     val topBar = @Composable { modifier: Modifier ->
         NovelTopBar(
