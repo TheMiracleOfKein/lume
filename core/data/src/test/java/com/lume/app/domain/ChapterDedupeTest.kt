@@ -119,4 +119,31 @@ class ChapterDedupeTest {
         assertEquals(listOf("c1"), removedChapterIds(before, (2..10).map { ch("c$it", "$it") }))
         assertTrue(removedChapterIds(before, listOf(ch("c10", "10"))).isEmpty())
     }
+
+    @Test
+    fun chapterCopiesCombinesMainTeamsAndLinkedSources() {
+        val own = listOf(
+            ch("2a", "2", "A", "Team A"),
+            ch("2b", "2", "B", "Team B"),
+            ch("1a", "1", "A", "Team A"),
+        )
+        val merged = mergeSourceChapters(
+            own,
+            listOf(
+                SourceChapters("dex", "t1", listOf(ch("d2", "2"), ch("d3", "3"))),
+                SourceChapters("comx", "t2", listOf(ch("c3", "3"))),
+            ),
+        )
+        val ch2Copies = chapterCopies(merged, merged.first { it.id == "2a" })
+        assertEquals(3, ch2Copies.size)
+        assertEquals(listOf("2a", "2b"), ch2Copies.take(2).map { it.id })
+        assertEquals("dex", LinkedChapterId.decode(ch2Copies[2].id)!!.sourceId)
+
+        // Chapter 3 exists on two linked sources only: both are selectable.
+        val ch3Copies = chapterCopies(merged, merged.first { LinkedChapterId.decode(it.id)?.sourceId == "dex" && it.number == "3" })
+        assertEquals(listOf("dex", "comx"), ch3Copies.map { LinkedChapterId.decode(it.id)!!.sourceId })
+
+        // Chapter 1 exists only once: nothing to switch to.
+        assertTrue(chapterCopies(merged, merged.first { it.id == "1a" }).isEmpty())
+    }
 }

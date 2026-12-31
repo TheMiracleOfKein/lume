@@ -21,7 +21,7 @@ import com.lume.app.ui.components.LocalNavExiting
 import com.lume.app.ui.components.PageBookmarkRow
 import com.lume.app.ui.components.SheetHeader
 import com.lume.app.ui.components.TranslationPickerSheet
-import com.lume.app.ui.components.translationLabel
+import com.lume.app.ui.components.chapterCopyLabel
 import com.lume.app.ui.nav.openTitleFromReader
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.collectLatest
@@ -100,6 +100,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavHostController
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
+import com.lume.app.domain.LinkedChapterId
 import com.lume.app.domain.ReaderMode
 import com.lume.app.domain.ReaderTheme
 import com.lume.app.ui.components.AnimatedLoadState
@@ -141,7 +142,11 @@ fun ReaderScreen(
     var translationsOpen by rememberSaveable { mutableStateOf(false) }
     var noteFor by rememberSaveable { mutableStateOf<Long?>(null) }
     val translations = remember(vm.currentChapterId, vm.chapters) { vm.translations }
-    val translationLabelOrNull = vm.currentChapter?.takeIf { translations.isNotEmpty() }?.let(::translationLabel)
+    val hasLinkedCopies = remember(translations) { translations.any { LinkedChapterId.isLinked(it.id) } }
+    val copyLabelOf: (com.lume.app.domain.Chapter) -> String = { ch ->
+        chapterCopyLabel(ch, sourceId, { id -> container.sources.sourceById(id)?.manifest?.name ?: id }, hasLinkedCopies)
+    }
+    val translationLabelOrNull = vm.currentChapter?.takeIf { translations.isNotEmpty() }?.let(copyLabelOf)
     val inLibrary by vm.inLibrary.collectAsState()
     val pageBookmarks by vm.pageBookmarks.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -483,6 +488,8 @@ fun ReaderScreen(
             currentId = vm.currentChapterId,
             onPick = vm::switchTranslation,
             onDismiss = { translationsOpen = false },
+            title = stringResource(if (hasLinkedCopies) R.string.reader_source_or_translation else R.string.reader_translation),
+            labelOf = copyLabelOf,
         )
     }
 

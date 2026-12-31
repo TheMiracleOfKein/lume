@@ -45,7 +45,7 @@ import com.lume.app.domain.Chapter
 import com.lume.app.domain.ChapterNeighbours
 import com.lume.app.domain.CloudflareException
 import com.lume.app.domain.chapterNeighbours
-import com.lume.app.domain.chapterTranslations
+import com.lume.app.domain.chapterCopies
 import com.lume.app.domain.inReadingOrder
 import com.lume.app.readaloud.ReadAloud
 import com.lume.app.readaloud.ReadAloudState
@@ -115,9 +115,17 @@ class NovelReaderViewModel(
     /** Every copy of every chapter (all teams), for switching translation. */
     private val allCopies: List<Chapter> get() = book.allCopies
 
-    /** The current chapter's copies by each team (empty when there is only one). */
+    /** The current chapter's copies across teams and linked sources (empty when there is only one). */
     var translations by mutableStateOf<List<Chapter>>(emptyList())
         private set
+
+    /** Set when a chapter loaded from a fallback source after its own failed. */
+    var fallbackNotice by mutableStateOf<String?>(null)
+        private set
+
+    fun clearFallbackNotice() {
+        fallbackNotice = null
+    }
 
     // ---- Load state -----------------------------------------------------------------------
     var loading by mutableStateOf(true)
@@ -489,7 +497,9 @@ class NovelReaderViewModel(
                 if (chapters.isEmpty()) loadTitle()
                 val ch = chapters.firstOrNull { it.id == target.chapterId }
                     ?: error(appString(R.string.error_chapter_not_found))
-                val chapter = book.loadChapter(ch)
+                val chapter = book.loadChapter(ch) { fallbackSourceName ->
+                    fallbackNotice = appString(R.string.reader_loaded_from, fallbackSourceName)
+                }
                 if (chapter.blocks.isEmpty()) error(appString(R.string.novel_no_text))
                 val saved = book.chapterProgress(ch.id)
                 val start = when {
@@ -508,7 +518,7 @@ class NovelReaderViewModel(
                 refreshCodexMatcher()
                 translation.currentChapterId = start.chapterId
                 translation.onChapterLoaded(first)
-                translations = chapterTranslations(allCopies, first.chapter)
+                translations = chapterCopies(allCopies, first.chapter)
                 currentBlock = start.block
                 atChapterEnd = false
                 appendFailedFor = null
@@ -618,7 +628,7 @@ class NovelReaderViewModel(
             currentChapterId = next.chapterId
             refreshCodexMatcher()
             translation.onCurrentChapterChanged(next.chapterId)
-            translations = currentChapter?.let { chapterTranslations(allCopies, it) }.orEmpty()
+            translations = currentChapter?.let { chapterCopies(allCopies, it) }.orEmpty()
             preloadChaptersAhead()
         }
         if (currentBlock != next.block) currentBlock = next.block
