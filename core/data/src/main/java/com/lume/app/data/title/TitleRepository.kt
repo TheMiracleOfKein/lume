@@ -10,9 +10,11 @@ import com.lume.app.data.offline.OfflineTitleCache
 import com.lume.app.data.source.SourceRegistry
 import com.lume.app.domain.CatalogSource
 import com.lume.app.domain.requireComic
+import com.lume.app.domain.requireNovel
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.ComicPage
 import com.lume.app.domain.LinkedChapterId
+import com.lume.app.domain.NovelChapter
 import com.lume.app.domain.SourceChapters
 import com.lume.app.domain.alternativeCopies
 import com.lume.app.domain.cleanGenres
@@ -52,6 +54,15 @@ data class ServedPages(
     val source: CatalogSource,
     val chapter: Chapter,
     val pages: List<ComicPage>,
+    /** True when [chapter] is another copy than the one asked for. */
+    val fallback: Boolean,
+)
+
+/** Text of a novel chapter and where it really came from (another copy when the chapter failed). */
+data class ServedText(
+    val source: CatalogSource,
+    val chapter: Chapter,
+    val text: NovelChapter,
     /** True when [chapter] is another copy than the one asked for. */
     val fallback: Boolean,
 )
@@ -304,6 +315,29 @@ class TitleRepository(
                 val pages = withContext(Dispatchers.IO) { source.requireComic().getPages(original) }
                 if (pages.isEmpty()) error(appString(R.string.error_no_pages_offline))
                 return ServedPages(source, candidate, pages, fallback = index > 0)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (firstError == null) firstError = e
+            }
+        }
+        throw firstError ?: IllegalStateException(appString(R.string.error_source_not_found))
+    }
+
+    /**
+     * Text of a novel [chapter]. Resolves linked chapters to their real source; when a source
+     * fails, tries the other copies in [copies] in order. Throws the first error if all fail.
+     */
+    suspend fun loadText(sourceId: String, titleId: String, chapter: Chapter, copies: List<Chapter>): ServedText {
+        val candidates = listOf(chapter) + alternativeCopies(copies, chapter)
+        var firstError: Throwable? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            val (source, original) = resolve(sourceId, titleId, candidate) ?: continue
+            if (source.manifest.kind != com.lume.app.domain.MediaKind.Novel) continue
+            try {
+                val text = withContext(Dispatchers.IO) { source.requireNovel().getChapterText(original) }
+                if (text.html.isBlank()) error(appString(R.string.error_no_pages_offline))
+                return ServedText(source, candidate, text, fallback = index > 0)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

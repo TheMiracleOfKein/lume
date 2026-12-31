@@ -678,6 +678,7 @@ class DownloadStore(
         title: TitleDetails?,
         chapter: Chapter,
         fetchPages: (suspend () -> Pair<CatalogSource, List<ComicPage>>)? = null,
+        fetchText: (suspend () -> Pair<CatalogSource, com.lume.app.domain.NovelChapter>)? = null,
         onProgress: ((Float) -> Unit)? = null,
     ) {
         val sourceId = source.manifest.id
@@ -690,7 +691,7 @@ class DownloadStore(
 
         try {
             if (kind == com.lume.app.domain.MediaKind.Novel) {
-                downloadTextChapter(source, titleId, title, chapter, key, onProgress)
+                downloadTextChapter(source, titleId, title, chapter, key, fetchText, onProgress)
                 return
             }
             val (pageSource, pages) = fetchPages?.invoke() ?: (source to source.requireComic().getPages(chapter))
@@ -769,24 +770,25 @@ class DownloadStore(
         title: TitleDetails?,
         chapter: Chapter,
         key: String,
+        fetchText: (suspend () -> Pair<CatalogSource, com.lume.app.domain.NovelChapter>)?,
         onProgress: ((Float) -> Unit)?,
     ) {
         val sourceId = source.manifest.id
-        val text = source.requireNovel().getChapterText(chapter)
+        val (textSource, text) = fetchText?.invoke() ?: (source to source.requireNovel().getChapterText(chapter))
         val tree = activeTree()
         withContext(Dispatchers.IO) { writeTitleMeta(sourceId, titleId, title, tree) }
         val dir = (if (tree != null) stagedPartDir(sourceId, titleId, chapter.id) else partDirPath(sourceId, titleId, chapter.id)).apply {
             deleteRecursively()
             mkdirs()
         }
-        val referer = source.manifest.headers["Referer"] ?: "${source.manifest.baseUrl.trimEnd('/')}/"
+        val referer = textSource.manifest.headers["Referer"] ?: "${textSource.manifest.baseUrl.trimEnd('/')}/"
         val remote = TextChapterFiles.remoteImages(text.html)
         val saved = HashMap<String, String>()
         val images = mutableListOf<File>()
         for ((i, url) in remote.withIndex()) {
             currentCoroutineContext().ensureActive()
             val bytes = try {
-                http.getBytes(URI(url), source = source.manifest, headers = mapOf("Referer" to referer, "Accept" to "image/*,*/*;q=0.8"))
+                http.getBytes(URI(url), source = textSource.manifest, headers = mapOf("Referer" to referer, "Accept" to "image/*,*/*;q=0.8"))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
