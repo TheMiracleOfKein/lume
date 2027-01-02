@@ -14,7 +14,7 @@ uploaded first, because updaters from before 1.0 take the first APK of a release
 ## Before a release
 
 1. `lume.versionCode` +1 and `lume.versionName` in `gradle.properties`.
-2. Release notes in `docs/releases/vX.Y.Z.md`, roadmap marks in [ROADMAP.md](ROADMAP.md).
+2. Release notes in `docs/releases/vX.Y.Z.md` (full GitHub changelog) and `docs/releases/notes/vX.Y.Z.json` (short, user-facing localized in-app notes in `"en"` and `"ru"`), plus roadmap marks in [ROADMAP.md](ROADMAP.md).
 3. The device check for what changed ([DEVICE_TESTING.md](DEVICE_TESTING.md)).
 4. Merge to `main`, then tag the merge commit: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`.
 
@@ -42,8 +42,10 @@ for f in full manga ranobe; do
   cp app/build/outputs/apk/$f/release/app-$f-release.apk lume-vX.Y.Z-$f.apk
   sha256sum lume-vX.Y.Z-$f.apk > lume-vX.Y.Z-$f.apk.sha256
 done
+python3 .github/scripts/prepare_release_notes.py vX.Y.Z release-notes.md
 gh release create vX.Y.Z lume-vX.Y.Z-full.apk lume-vX.Y.Z-full.apk.sha256 --title "Lume X.Y.Z" \
-  --notes-file docs/releases/vX.Y.Z.md --verify-tag --latest
+  --notes-file release-notes.md --verify-tag --latest
+rm -f release-notes.md
 gh release upload vX.Y.Z lume-vX.Y.Z-manga.apk lume-vX.Y.Z-manga.apk.sha256 \
   lume-vX.Y.Z-ranobe.apk lume-vX.Y.Z-ranobe.apk.sha256
 ```
@@ -109,7 +111,7 @@ The workflow:
    with the key from the secrets, then deletes the keystore file;
 3. checks the signature and certificate, the version and the baseline profile of every APK;
 4. keeps the APKs and their `.sha256` files as a workflow artifact;
-5. creates the GitHub release with the full APK and the notes, then adds the manga and ranobe APKs, **only if
+5. prepares the release notes (validating `docs/releases/notes/$TAG.json` if present and rewriting relative `checks/` links to full tag URLs), creates the GitHub release with the full APK and the notes, then adds the manga and ranobe APKs, **only if
    the tag has no release yet**. An existing release (for example one published from the local build) is never changed.
 
 A manual run for an older tag marks that release as the latest; edit the releases afterwards if

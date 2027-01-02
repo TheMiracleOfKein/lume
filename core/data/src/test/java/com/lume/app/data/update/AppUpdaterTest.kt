@@ -33,6 +33,7 @@ class AppUpdaterTest {
             ),
         )!!
         assertEquals("0.7.5", release.version)
+        assertEquals("v0.7.5", release.tag)
         assertEquals("Notes", release.notes)
         assertEquals("https://e/a.apk", release.apkUrl)
         assertEquals(12345L, release.apkSize)
@@ -159,6 +160,89 @@ class AppUpdaterTest {
         assertEquals("manga", apkFlavor("lume-v1.0.0-rc1-manga.apk"))
         assertNull(apkFlavor("lume-v1.0.0-rc1.apk"))
         assertNull(apkFlavor("lume-v0.9.16.apk"))
+    }
+
+    @Test
+    fun buildsLocalizedNotesUrlOnlyForSafeTags() {
+        assertEquals(
+            "$RAW_NOTES_BASE_URL/v1.34.0.json",
+            localizedNotesUrl("v1.34.0"),
+        )
+        assertEquals(
+            "$RAW_NOTES_BASE_URL/translate-v2.0.3.json",
+            localizedNotesUrl("translate-v2.0.3"),
+        )
+        assertNull(localizedNotesUrl(""))
+        assertNull(localizedNotesUrl("   "))
+        assertNull(localizedNotesUrl("../secret"))
+        assertNull(localizedNotesUrl("v1.0/extra"))
+        assertNull(localizedNotesUrl("v1.0?x=1"))
+    }
+
+    @Test
+    fun parsesLocalizedNotesAndIgnoresInvalidEntries() {
+        val parsed = parseLocalizedNotes(
+            Json.parseToJsonElement(
+                """
+                {
+                  "EN": "  English notes  ",
+                  "ru": "Русские заметки",
+                  "pt_BR": "Notas em português",
+                  "de": "   ",
+                  "fr": 123,
+                  "es": null
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(
+            mapOf(
+                "en" to "English notes",
+                "ru" to "Русские заметки",
+                "pt-br" to "Notas em português",
+            ),
+            parsed,
+        )
+        assertEquals(emptyMap<String, String>(), parseLocalizedNotes(Json.parseToJsonElement("[]")))
+    }
+
+    @Test
+    fun resolvesNotesByAppLocaleWithEnglishAndBodyFallback() {
+        val localized = mapOf(
+            "en" to "Short EN notes",
+            "ru" to "Короткие RU заметки",
+            "pt-br" to "Notas PT-BR",
+        )
+        val fallback = "Full GitHub changelog"
+
+        assertEquals("Короткие RU заметки", resolveReleaseNotes(localized, fallback, "ru"))
+        assertEquals("Короткие RU заметки", resolveReleaseNotes(localized, fallback, "ru-RU"))
+        assertEquals("Короткие RU заметки", resolveReleaseNotes(localized, fallback, "ru_RU"))
+        assertEquals("Notas PT-BR", resolveReleaseNotes(localized, fallback, "pt-BR"))
+        assertEquals("Short EN notes", resolveReleaseNotes(localized, fallback, "en-US"))
+        assertEquals("Short EN notes", resolveReleaseNotes(localized, fallback, "de-DE"))
+        assertEquals("Short EN notes", resolveReleaseNotes(localized, fallback, null))
+        assertEquals("Short EN notes", resolveReleaseNotes(localized, fallback, ""))
+
+        // Missing "en" falls back to GitHub release body (English) for other locales.
+        val ruOnly = mapOf("ru" to "Только русский")
+        assertEquals("Только русский", resolveReleaseNotes(ruOnly, fallback, "ru-RU"))
+        assertEquals(fallback, resolveReleaseNotes(ruOnly, fallback, "de"))
+
+        // Empty localized map falls back to GitHub release body.
+        assertEquals(fallback, resolveReleaseNotes(emptyMap(), fallback, "ru"))
+
+        val release = AppRelease(
+            version = "1.34.0",
+            notes = fallback,
+            pageUrl = "https://github.com/TheMiracleOfKein/lume/releases/tag/v1.34.0",
+            apkUrl = null,
+            apkSize = 0L,
+            tag = "v1.34.0",
+            localizedNotes = localized,
+        )
+        assertEquals("Короткие RU заметки", release.notesForLocale("ru-RU"))
+        assertEquals("Short EN notes", release.notesForLocale("fr"))
     }
 
     private fun json(text: String) = Json.parseToJsonElement(text.trimIndent()).jsonObject

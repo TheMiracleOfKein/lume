@@ -34,6 +34,10 @@ class SmokeTest {
         // Home is the start screen.
         waitForText(text(R.string.search_hint_quick))
 
+        // Multi-mode builds show a one-time mode-switch guide shortly after first launch.
+        // Dismiss it so it doesn't intercept taps on the bottom bar.
+        dismissModeSwitchGuideIfNeeded()
+
         // Library: empty on a fresh install.
         rule.onAllNodesWithText(text(R.string.nav_library)).onFirst().performClick()
         waitForText(text(R.string.library_empty))
@@ -48,5 +52,21 @@ class SmokeTest {
         rule.waitForIdle()
         rule.onNodeWithContentDescription(text(R.string.nav_home)).performClick()
         waitForText(text(R.string.search_hint_quick))
+    }
+
+    private fun dismissModeSwitchGuideIfNeeded() {
+        val container = (rule.activity.application as LumeApp).container
+        if (container.installedModules.size <= 1 || container.prefs.modeSwitchHintSeen.value) return
+        val gotIt = text(R.string.mode_guide_got_it)
+        rule.waitUntil(timeoutMillis = 5_000) {
+            container.prefs.modeSwitchHintSeen.value ||
+                rule.onAllNodesWithText(gotIt).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (rule.onAllNodesWithText(gotIt).fetchSemanticsNodes().isNotEmpty()) {
+            rule.onNodeWithText(gotIt).performClick()
+            rule.waitUntil(timeoutMillis = 5_000) {
+                rule.onAllNodesWithText(gotIt).fetchSemanticsNodes().isEmpty()
+            }
+        }
     }
 }

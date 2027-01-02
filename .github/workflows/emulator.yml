@@ -42,7 +42,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-api34-aosp_atd-x86_64
+          key: avd-api34-aosp_atd-x86_64-v2
 
       # Only on a cache miss: boots once and saves a snapshot, so later runs start in seconds.
       - name: Create the emulator snapshot

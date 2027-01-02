@@ -953,6 +953,7 @@
     <string name="update_current_version">Установлена версия %1$s</string>
     <string name="update_download_install">Скачать и установить</string>
     <string name="update_open_page">Открыть страницу релиза</string>
+    <string name="update_full_changelog">Полный список изменений на GitHub</string>
     <string name="update_skip">Пропустить</string>
     <string name="update_later">Позже</string>
     <string name="update_hide">Скрыть</string>

@@ -932,6 +932,7 @@
     <string name="update_current_version">Installed: %1$s</string>
     <string name="update_download_install">Download and install</string>
     <string name="update_open_page">Open release page</string>
+    <string name="update_full_changelog">Full changelog on GitHub</string>
     <string name="update_skip">Skip</string>
     <string name="update_later">Later</string>
     <string name="update_hide">Hide</string>

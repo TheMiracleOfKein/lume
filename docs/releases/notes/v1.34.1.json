@@ -1,0 +1,4 @@
+{
+  "en": "Clearer, localized update notes inside the app.\n\n- **Localized update notes**: update prompts now show concise, user-friendly release notes in your app language (English or Russian, falling back to English).\n- **Full changelog link**: added a link in the update dialog to open the full technical changelog on GitHub whenever you want the details.",
+  "ru": "Понятные заметки об обновлениях в приложении на нужном языке.\n\n- **Локализованные заметки об обновлениях**: окно обновления теперь показывает краткое и понятное описание изменений на языке приложения (русском или английском, по умолчанию на английском).\n- **Ссылка на полный список изменений**: в диалоге обновления появилась ссылка на полную страницу релиза на GitHub для тех, кому нужны технические подробности."
+}

@@ -1,0 +1,4 @@
+{
+  "en": "Local FB2 book support and EPUB export for novels.\n\n- **Local FB2 books (Ranobe mode)**: import `.fb2` and `.fb2.zip` files from **Settings → Library and updates** or watched folders, complete with covers, illustrations, footnotes, and automatic encoding detection.\n- **EPUB export for novels**: export downloaded chapters or local books to `.epub` from the title screen or chapter list, with optional saved AI translations, cover, and illustrations.",
+  "ru": "Поддержка локальных книг FB2 и экспорт ранобэ в EPUB.\n\n- **Локальные книги FB2 (режим ранобэ)**: импортируйте файлы `.fb2` и `.fb2.zip` через **Настройки → Библиотека и обновления** или отслеживаемые папки — с обложками, иллюстрациями, сносками и автоопределением кодировки.\n- **Экспорт ранобэ в EPUB**: сохраняйте скачанные главы или локальные книги в файл `.epub` со страницы тайтла или из списка глав — по выбору вместе с сохранённым ИИ-переводом, обложкой и иллюстрациями."
+}

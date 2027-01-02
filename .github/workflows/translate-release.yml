@@ -120,7 +120,7 @@ jobs:
             echo "::notice::Release $TAG already exists; left as it is. The APK is in the workflow artifact."
             exit 0
           fi
-          notes="docs/releases/$TAG.md"
-          [ -f "$notes" ] || { echo "::error::No release notes at $notes"; exit 1; }
+          prepared="$RUNNER_TEMP/release-notes.md"
+          python3 .github/scripts/prepare_release_notes.py "$TAG" "$prepared" --repo "${{ github.repository }}"
           gh release create "$TAG" "dist/lume-$TAG.apk" "dist/lume-$TAG.apk.sha256" \
-            --title "Lume Translate ${TAG#translate-v}" --notes-file "$notes" --verify-tag --latest=false
+            --title "Lume Translate ${TAG#translate-v}" --notes-file "$prepared" --verify-tag --latest=false

@@ -34,6 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
+| [v1.34.1](releases/v1.34.1.md) | Localized update notes | pending |
 | [v1.34.0](releases/v1.34.0.md) | FB2 & EPUB export | 2027-01-02 |
 | [v1.33.1](releases/v1.33.1.md) | Mode switch guide | 2027-01-02 |
 | [v1.33.0](releases/v1.33.0.md) | Sources & everyday UX | 2026-12-31 |
@@ -42,7 +43,6 @@ These hold for every release:
 | [v1.32.7](releases/v1.32.7.md) | Stability & cleanup | 2026-12-29 |
 | [v1.32.6](releases/v1.32.6.md) | Webtoon scroll fix | 2026-12-29 |
 | [v1.32.5](releases/v1.32.5.md) | Audit & polish | 2026-12-27 |
-| [v1.32.4](releases/v1.32.4.md) | Codex & lookup UI | 2026-12-21 |
 
 Every older version: [docs/releases/](releases/).
 
