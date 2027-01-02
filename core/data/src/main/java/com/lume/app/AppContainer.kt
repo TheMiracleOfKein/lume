@@ -110,6 +110,9 @@ class AppContainer(
     /** Bulk AI translation and indexing for novels, registered by the novel module when present. */
     var novelAiBatch: com.lume.app.data.ai.NovelAiBatchController? = null
 
+    /** EPUB export for downloaded and local novel chapters, registered by the novel module when present. */
+    var novelEpubExporter: com.lume.app.data.export.NovelEpubExporter? = null
+
     /** Hybrid storage (Room metadata + gzipped files) for saved AI chapter translations. */
     val aiTranslations = com.lume.app.data.ai.AiTranslationStore(app, dao)
 

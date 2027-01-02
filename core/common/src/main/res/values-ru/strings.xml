@@ -828,12 +828,12 @@
     <string name="local_open_library">Открыть локальные тайтлы</string>
     <string name="local_clean_temp">Очистить временные файлы</string>
     <string name="local_folder_hint">Импортированные тайтлы копируются в приложение. В папке могут быть подпапки-серии, папки глав или файлы .cbz, .cbr, .cb7, .zip, .rar, .7z и .pdf; также читаются cover.jpg, ComicInfo.xml и details.json.</string>
-    <string name="local_folder_hint_books">Импортированные тайтлы копируются в приложение. В папке могут быть подпапки-серии, папки глав, файлы .cbz, .cbr, .cb7, .zip, .rar, .7z и .pdf или книги в файлах .epub и .txt; также читаются cover.jpg, ComicInfo.xml и details.json.</string>
+    <string name="local_folder_hint_books">Импортированные тайтлы копируются в приложение. В папке могут быть подпапки-серии, папки глав, файлы .cbz, .cbr, .cb7, .zip, .rar, .7z и .pdf или книги в файлах .epub, .fb2, .fb2.zip и .txt; также читаются cover.jpg, ComicInfo.xml и details.json.</string>
     <string name="local_import_done">Импорт готов. Тайтлов: %1$d · глав: %2$d</string>
     <string name="local_import_empty">В этой папке не найдено глав</string>
     <string name="local_import_failed">Импорт не удался: %1$s</string>
     <string name="local_import_books">Импортировать книги…</string>
-    <string name="local_import_books_hint">Выберите файлы EPUB или TXT: каждый станет книгой в локальной библиотеке ранобэ.</string>
+    <string name="local_import_books_hint">Выберите файлы EPUB, FB2, FB2.ZIP или TXT: каждый станет книгой в локальной библиотеке ранобэ.</string>
     <string name="local_import_books_empty">Нечего импортировать</string>
     <plurals name="local_import_books_done">
         <item quantity="one">Импортирована %d книга</item>
@@ -841,7 +841,7 @@
         <item quantity="many">Импортировано %d книг</item>
         <item quantity="other">Импортировано %d книги</item>
     </plurals>
-    <string name="settings_kw_local_books">импорт, книги, ранобэ, epub, txt, файлы</string>
+    <string name="settings_kw_local_books">импорт, книги, ранобэ, epub, fb2, txt, файлы</string>
     <string name="local_clean_done">Освобождено %1$s</string>
     <string name="error_backup_write">Не удалось записать файл резервной копии</string>
     <string name="backup_save_to">Сохранить копию в…</string>
@@ -2096,7 +2096,7 @@
     <string name="storage_bucket_archives">Распакованные архивы</string>
     <string name="storage_bucket_archives_hint">Временные страницы из CBZ/ZIP/OPDS</string>
     <string name="storage_bucket_media">Обложки и иллюстрации</string>
-    <string name="storage_bucket_media_hint">Извлечённые локальные обложки и картинки из EPUB</string>
+    <string name="storage_bucket_media_hint">Извлечённые локальные обложки и картинки из EPUB/FB2</string>
     <string name="storage_bucket_translate_cache">Кэш переводов и пересказов</string>
     <string name="storage_bucket_translate_cache_hint">Временный кэш переводов глав и ИИ-пересказов</string>
     <string name="storage_bucket_temp">Обновления и временные файлы</string>
@@ -2144,4 +2144,32 @@
     <string name="settings_downloads_compression_compact">Экономия (75%)</string>
     <string name="settings_downloads_compression_hint">Перекодирует тяжёлые PNG и JPEG в WebP при скачивании для экономии места. Небольшие файлы, AVIF и уже сжатый WebP пропускаются автоматически.</string>
     <string name="settings_kw_download_compression">сжатие сжимать webp размер место экономия png jpeg оптимизация</string>
+
+    <!-- Экспорт в EPUB -->
+    <string name="epub_export_title">Экспорт в EPUB</string>
+    <string name="epub_export_action_count">Экспорт в EPUB (%d гл.)</string>
+    <string name="epub_export_downloaded">Экспортировать скачанные в EPUB…</string>
+    <string name="epub_export_selected">Экспортировать выбранные в EPUB…</string>
+    <plurals name="epub_export_chapters_summary">
+        <item quantity="one">%d глава будет собрана в файл EPUB</item>
+        <item quantity="few">%d главы будут собраны в файл EPUB</item>
+        <item quantity="many">%d глав будут собраны в файл EPUB</item>
+        <item quantity="other">%d главы будут собраны в файл EPUB</item>
+    </plurals>
+    <plurals name="epub_export_translated_summary">
+        <item quantity="one">Для %d главы есть сохранённый ИИ-перевод</item>
+        <item quantity="few">Для %d глав есть сохранённый ИИ-перевод</item>
+        <item quantity="many">Для %d глав есть сохранённый ИИ-перевод</item>
+        <item quantity="other">Для %d глав есть сохранённый ИИ-перевод</item>
+    </plurals>
+    <string name="epub_export_offline_note">Используются скачанный текст и локальные иллюстрации, без загрузки новых глав.</string>
+    <string name="epub_export_use_translations">Использовать сохранённые ИИ-переводы</string>
+    <string name="epub_export_use_translations_hint">Для глав без сохранённого перевода останется оригинальный текст</string>
+    <string name="epub_export_include_images">Включить иллюстрации глав</string>
+    <string name="epub_export_include_images_hint">Встраивает скачанные изображения внутрь EPUB</string>
+    <string name="epub_export_include_cover">Включить обложку</string>
+    <string name="epub_export_progress">Сборка главы %1$d из %2$d…</string>
+    <string name="epub_export_save">Сохранить файл…</string>
+    <string name="epub_export_saved">EPUB сохранён</string>
+    <string name="epub_export_failed">Ошибка экспорта</string>
 </resources>

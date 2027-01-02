@@ -157,6 +157,51 @@ class LocalNovelEngineTest {
     }
 
     @Test
+    fun fb2AndFb2ZipBooksProvideMetadataCoverAndChapters() = runBlocking {
+        val png = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        )
+        val b64 = java.util.Base64.getEncoder().encodeToString(png)
+        val xml = """<?xml version="1.0" encoding="utf-8"?>
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+              <description><title-info>
+                <genre>fantasy</genre>
+                <author><first-name>Jane</first-name><last-name>Doe</last-name></author>
+                <book-title>Starfall</book-title>
+                <annotation><p>An epic tale.</p></annotation>
+                <coverpage><image l:href="#c.png"/></coverpage>
+              </title-info></description>
+              <body>
+                <section><title><p>Ch 1</p></title><p>First chapter.</p></section>
+                <section><title><p>Ch 2</p></title><p>Second chapter.</p></section>
+              </body>
+              <binary id="c.png" content-type="image/png">$b64</binary>
+            </FictionBook>"""
+        val zipFile = File(bookDir("Starfall"), "Starfall.fb2.zip")
+        ZipOutputStream(zipFile.outputStream()).use { out ->
+            out.putNextEntry(ZipEntry("starfall.fb2"))
+            out.write(xml.toByteArray(Charsets.UTF_8))
+            out.closeEntry()
+        }
+
+        val summary = engine.getPopular(1).items.single()
+        assertEquals("Starfall", summary.title)
+        assertEquals("FB2", summary.typeLabel)
+        assertNotNull(summary.coverUrl)
+        assertTrue(File(summary.coverUrl!!).isFile)
+
+        val details = engine.getTitle("Starfall")
+        assertEquals(listOf("Jane Doe"), details.authors)
+        assertEquals("An epic tale.", details.description)
+        assertEquals(listOf("fantasy"), details.genres)
+
+        val chapters = engine.getChapters("Starfall")
+        assertEquals(listOf("Ch 2", "Ch 1"), chapters.map { it.title })
+        assertTrue(engine.getChapterText(chapters.last()).html.contains("First chapter."))
+    }
+
+    @Test
     fun badIdsDoNotLeaveTheBooksFolder() {
         val failure = runCatching { runBlocking { engine.getTitle("..") } }.exceptionOrNull()
         assertNotNull(failure)

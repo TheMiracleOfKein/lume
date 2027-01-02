@@ -14,7 +14,7 @@ class NovelModuleTest {
             setOf(SourceEngines.LOCAL_NOVEL, SourceEngines.RANOBELIB, SourceEngines.ROYALROAD, SourceEngines.SCRIBBLEHUB, SourceEngines.NOVELFULL),
             NovelModule.engines.keys,
         )
-        assertEquals(setOf("epub", "txt"), NovelModule.localBookExtensions)
+        assertEquals(setOf("epub", "fb2", "fb2.zip", "txt"), NovelModule.localBookExtensions)
         // Out of preview since RanobeLib and novel downloads (v1.2.0).
         assertFalse(NovelModule.preview)
     }

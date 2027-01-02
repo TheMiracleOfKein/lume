@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RemoveDone
@@ -71,6 +72,7 @@ import androidx.compose.material3.IconButton
 import com.lume.app.ui.components.ActionSheetDivider
 import com.lume.app.ui.components.ActionSheetRow
 import com.lume.app.ui.components.ConfirmDialog
+import com.lume.app.ui.components.EpubExportSheet
 import com.lume.app.ui.components.LumeActionSheet
 import com.lume.app.ui.components.LumeBadge
 import com.lume.app.ui.components.LumeBottomSheet
@@ -181,6 +183,16 @@ fun ChaptersScreen(
     var confirmDeleteAll by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteAllAi by rememberSaveable { mutableStateOf(false) }
     var confirmClearIndexing by rememberSaveable { mutableStateOf(false) }
+    var exportChapters by remember { mutableStateOf<List<Chapter>?>(null) }
+    val canExportEpub = vm.isNovel && container.novelEpubExporter != null
+    val isLocalNovel = sourceId == com.lume.app.data.source.SourceEngines.LOCAL_NOVEL
+    val exportableAll = remember(chapters, downloadedIds, canExportEpub, isLocalNovel) {
+        if (!canExportEpub) emptyList()
+        else {
+            val deduped = com.lume.app.domain.dedupeChapters(chapters)
+            if (isLocalNovel) deduped.reversed() else deduped.filter { it.id in downloadedIds }.reversed()
+        }
+    }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var collapsedVolumes by rememberSaveable(sourceId, titleId) { mutableStateOf(emptyList<String>()) }
@@ -593,6 +605,19 @@ fun ChaptersScreen(
                     vm.aiIndexDownloaded()
                 },
             )
+            if (canExportEpub) {
+                ActionSheetDivider()
+                ActionSheetRow(
+                    icon = Icons.Outlined.IosShare,
+                    label = stringResource(if (isLocalNovel) R.string.epub_export_title else R.string.epub_export_downloaded),
+                    badge = if (exportableAll.isNotEmpty()) exportableAll.size.toString() else null,
+                    enabled = exportableAll.isNotEmpty(),
+                    onClick = {
+                        aiSheetOpen = false
+                        exportChapters = exportableAll
+                    },
+                )
+            }
             ActionSheetDivider()
             ActionSheetRow(
                 icon = Icons.Outlined.Delete,
@@ -643,6 +668,19 @@ fun ChaptersScreen(
                     vm.downloadNext(null, visualOrder)
                 },
             )
+            if (canExportEpub) {
+                ActionSheetDivider()
+                ActionSheetRow(
+                    icon = Icons.Outlined.IosShare,
+                    label = stringResource(R.string.epub_export_downloaded),
+                    badge = if (exportableAll.isNotEmpty()) exportableAll.size.toString() else null,
+                    enabled = exportableAll.isNotEmpty(),
+                    onClick = {
+                        downloadSheetOpen = false
+                        exportChapters = exportableAll
+                    },
+                )
+            }
             ActionSheetDivider()
             ActionSheetRow(
                 icon = Icons.Outlined.DeleteSweep,
@@ -690,6 +728,25 @@ fun ChaptersScreen(
                     vm.aiIndexSelected()
                 },
             )
+            if (canExportEpub) {
+                val selectedExportable = remember(chapters, vm.selected, downloadedIds, isLocalNovel) {
+                    val picked = chapters.filter { it.id in vm.selected }
+                    val avail = if (isLocalNovel) picked else picked.filter { it.id in downloadedIds }
+                    avail.reversed()
+                }
+                ActionSheetDivider()
+                ActionSheetRow(
+                    icon = Icons.Outlined.IosShare,
+                    label = stringResource(R.string.epub_export_selected),
+                    badge = if (selectedExportable.isNotEmpty()) selectedExportable.size.toString() else null,
+                    enabled = selectedExportable.isNotEmpty(),
+                    onClick = {
+                        selectionAiSheetOpen = false
+                        vm.clearSelection()
+                        exportChapters = selectedExportable
+                    },
+                )
+            }
             if (hasSelectedAi) {
                 ActionSheetDivider()
                 ActionSheetRow(
@@ -703,6 +760,17 @@ fun ChaptersScreen(
                 )
             }
         }
+    }
+
+    exportChapters?.let { toExport ->
+        EpubExportSheet(
+            sourceId = sourceId,
+            titleId = titleId,
+            details = vm.details,
+            chapters = toExport,
+            translatedIds = aiTranslatedIds,
+            onDismiss = { exportChapters = null },
+        )
     }
 
     if (sheetOpen) {

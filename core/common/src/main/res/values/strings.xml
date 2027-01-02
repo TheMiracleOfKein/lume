@@ -815,18 +815,18 @@
     <string name="local_open_library">Open local titles</string>
     <string name="local_clean_temp">Clean temporary files</string>
     <string name="local_folder_hint">Imported titles are copied into the app. A folder may hold one series per subfolder, chapter folders, or .cbz, .cbr, .cb7, .zip, .rar, .7z and .pdf files; cover.jpg, ComicInfo.xml and details.json are read too.</string>
-    <string name="local_folder_hint_books">Imported titles are copied into the app. A folder may hold one series per subfolder, chapter folders, .cbz, .cbr, .cb7, .zip, .rar, .7z and .pdf files, or books as .epub and .txt files; cover.jpg, ComicInfo.xml and details.json are read too.</string>
+    <string name="local_folder_hint_books">Imported titles are copied into the app. A folder may hold one series per subfolder, chapter folders, .cbz, .cbr, .cb7, .zip, .rar, .7z and .pdf files, or books as .epub, .fb2, .fb2.zip and .txt files; cover.jpg, ComicInfo.xml and details.json are read too.</string>
     <string name="local_import_done">Imported. Titles: %1$d · chapters: %2$d</string>
     <string name="local_import_empty">No chapters found in that folder</string>
     <string name="local_import_failed">Import failed: %1$s</string>
     <string name="local_import_books">Import books…</string>
-    <string name="local_import_books_hint">Pick EPUB or TXT files; each becomes a book in the local novel library.</string>
+    <string name="local_import_books_hint">Pick EPUB, FB2, FB2.ZIP or TXT files; each becomes a book in the local novel library.</string>
     <string name="local_import_books_empty">Nothing to import</string>
     <plurals name="local_import_books_done">
         <item quantity="one">Imported %d book</item>
         <item quantity="other">Imported %d books</item>
     </plurals>
-    <string name="settings_kw_local_books">import, books, novels, epub, txt, files</string>
+    <string name="settings_kw_local_books">import, books, novels, epub, fb2, txt, files</string>
     <string name="local_clean_done">Freed %1$s</string>
     <string name="error_backup_write">Couldn’t write the backup file</string>
     <string name="backup_save_to">Save a backup to…</string>
@@ -2009,7 +2009,7 @@
     <string name="storage_bucket_archives">Unpacked archives</string>
     <string name="storage_bucket_archives_hint">Temporary extracted CBZ/ZIP/OPDS pages</string>
     <string name="storage_bucket_media">Covers &amp; book images</string>
-    <string name="storage_bucket_media_hint">Extracted local covers and EPUB illustrations</string>
+    <string name="storage_bucket_media_hint">Extracted local covers and EPUB/FB2 illustrations</string>
     <string name="storage_bucket_translate_cache">Translation &amp; recap cache</string>
     <string name="storage_bucket_translate_cache_hint">Temporary chapter translations and AI recaps</string>
     <string name="storage_bucket_temp">Updates &amp; shared files</string>
@@ -2055,4 +2055,28 @@
     <string name="settings_downloads_compression_compact">Compact (75%)</string>
     <string name="settings_downloads_compression_hint">Converts large PNG and JPEG pages to WebP during download to save space. Small, AVIF, and already-compact WebP pages are skipped automatically.</string>
     <string name="settings_kw_download_compression">compress compression webp size space png jpeg shrink optimize</string>
+
+    <!-- EPUB export -->
+    <string name="epub_export_title">Export to EPUB</string>
+    <string name="epub_export_action_count">Export to EPUB (%d ch.)</string>
+    <string name="epub_export_downloaded">Export downloaded to EPUB…</string>
+    <string name="epub_export_selected">Export selected to EPUB…</string>
+    <plurals name="epub_export_chapters_summary">
+        <item quantity="one">%d chapter will be packed into an EPUB file</item>
+        <item quantity="other">%d chapters will be packed into an EPUB file</item>
+    </plurals>
+    <plurals name="epub_export_translated_summary">
+        <item quantity="one">%d chapter has a saved AI translation</item>
+        <item quantity="other">%d chapters have saved AI translations</item>
+    </plurals>
+    <string name="epub_export_offline_note">Uses downloaded text and local illustrations, without downloading extra chapters.</string>
+    <string name="epub_export_use_translations">Use saved AI translations</string>
+    <string name="epub_export_use_translations_hint">Chapters without a saved translation keep their original text</string>
+    <string name="epub_export_include_images">Include chapter illustrations</string>
+    <string name="epub_export_include_images_hint">Embeds downloaded pictures inside the EPUB</string>
+    <string name="epub_export_include_cover">Include cover image</string>
+    <string name="epub_export_progress">Packing chapter %1$d of %2$d…</string>
+    <string name="epub_export_save">Save file…</string>
+    <string name="epub_export_saved">EPUB saved</string>
+    <string name="epub_export_failed">Export failed</string>
 </resources>
