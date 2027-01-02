@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.33.1](releases/v1.33.1.md) | Mode switch guide | pending |
+| [v1.33.1](releases/v1.33.1.md) | Mode switch guide | 2027-01-02 |
 | [v1.33.0](releases/v1.33.0.md) | Sources & everyday UX | 2026-12-31 |
 | [v1.32.9](releases/v1.32.9.md) | Audit & polish | 2026-12-30 |
 | [v1.32.8](releases/v1.32.8.md) | Audit & polish | 2026-12-30 |
