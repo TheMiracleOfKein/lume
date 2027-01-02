@@ -34,7 +34,7 @@ These hold for every release:
 
 | Version | Theme | Released |
 | --- | --- | --- |
-| [v1.34.1](releases/v1.34.1.md) | Localized update notes | pending |
+| [v1.34.1](releases/v1.34.1.md) | Localized update notes | 2027-01-02 |
 | [v1.34.0](releases/v1.34.0.md) | FB2 & EPUB export | 2027-01-02 |
 | [v1.33.1](releases/v1.33.1.md) | Mode switch guide | 2027-01-02 |
 | [v1.33.0](releases/v1.33.0.md) | Sources & everyday UX | 2026-12-31 |
