@@ -4,7 +4,7 @@ Lume reads light novels, web novels and books in the same app as manga, with the
 
 What you get in Ranobe mode:
 
-- **Sources**: RanobeLib (Russian); Royal Road and Scribble Hub (English originals); NovelFull and NOVGO (Chinese, Korean and Japanese novels translated into English, light novels included); and your own EPUB and TXT files.
+- **Sources**: RanobeLib (Russian); Royal Road and Scribble Hub (English originals); NovelFull and NOVGO (Chinese, Korean and Japanese novels translated into English, light novels included); and your own EPUB, FB2/FB2.ZIP and TXT files.
 - **A text reader** that scrolls or turns pages, with your choice of font, size, spacing, margins and theme.
 - **Read aloud** with any text-to-speech engine on the phone, screen off included.
 - **Translation** of chapters (English ↔ Russian): Google, DeepL, an AI service with your key, or offline on the phone. See [Translation and AI](translation-and-ai.md).
@@ -51,13 +51,15 @@ Novel chapters download like manga chapters: from the chapter list (select chapt
 
 Downloaded novel chapters can be sent to a nearby phone like manga chapters, with their pictures. The other phone needs Lume 1.3.0 or later, full or ranobe build. An older version or the manga build receives only the manga chapters, and the ranobe build only the novel ones.
 
+Downloaded novel chapters (and chapters of imported local books) can also be exported as an **EPUB 3** file from the title screen (**Export to EPUB**), the chapter list's Download or AI menus, or chapter multi-select (**Export selected to EPUB…**). You can choose whether to use saved AI translations, embed downloaded illustrations and include the cover, then save the file or share it.
+
 ## Importing books
 
-- **Settings → Library and updates → Import books…** opens the file picker. Pick one or more `.epub` or `.txt` files; each becomes a book. You see how many were imported, or **Nothing to import** if no file could be used. Picking the same file again doesn't copy it twice.
-- **Import a folder from the device** and **watched folders** also copy `.epub` and `.txt` files found in the folder or a few levels below it. A text file lying beside comic pages or comic archives is treated as a note, not a book.
+- **Settings → Library and updates → Import books…** opens the file picker. Pick one or more `.epub`, `.fb2`, `.fb2.zip` or `.txt` files; each becomes a book. You see how many were imported, or **Nothing to import** if no file could be used. Picking the same file again doesn't copy it twice.
+- **Import a folder from the device** and **watched folders** also copy `.epub`, `.fb2`, `.fb2.zip` and `.txt` files found in the folder or a few levels below it. A text file lying beside comic pages or comic archives is treated as a note, not a book, and `.fb2.zip` files are recognised as books rather than comic archives.
 - **Open local titles** shows the books.
 
-EPUB 2 and EPUB 3 are read, with the cover and the chapter names from the book. For a TXT file Lume guesses the text encoding (UTF-8, windows-1251 and others) and splits it into chapters at heading lines such as "Chapter 12", "Глава 12" or "Prologue". A file with no such headings is cut into parts of about the same length, named "Part 1", "Part 2" and so on.
+EPUB 2 and EPUB 3 are read, with the cover and the chapter names from the book. FictionBook 2 (`.fb2` and `.fb2.zip`) reads metadata, covers, inline illustrations, nested part/chapter sections, epigraphs, poems, footnotes, and legacy encodings such as `windows-1251`. For a TXT file Lume guesses the text encoding (UTF-8, windows-1251 and others) and splits it into chapters at heading lines such as "Chapter 12", "Глава 12" or "Prologue". A file with no such headings is cut into parts of about the same length, named "Part 1", "Part 2" and so on.
 
 ## The reader
 

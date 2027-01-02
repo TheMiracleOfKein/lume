@@ -27,7 +27,7 @@ You can also open a title link from your browser, or share it to Lume.
 Lume's sources are built into the app; there is nothing to install. Each mode has its own:
 
 - **Manga mode**: MangaDex, MangaKatana, Asura Scans, MangaRead, HiveToons, Vortex Scans (English); MangaLib, SlashLib, YaoiLib, HentaiLib, ReManga, MangaBuff, InkStory, Com-X (Russian); **Local files**.
-- **Ranobe mode**: Royal Road, Scribble Hub, NovelFull, NOVGO (English); RanobeLib (Russian); **Local files** (EPUB and TXT books).
+- **Ranobe mode**: Royal Road, Scribble Hub, NovelFull, NOVGO (English); RanobeLib (Russian); **Local files** (EPUB, FB2/FB2.ZIP and TXT books).
 - In both: packs you installed and servers you added.
 
 The table with languages and engines is in the [README](../../README.md#built-in-sources).
@@ -80,7 +80,7 @@ Reading progress is sent back to Komga and Kavita. To change a server later, use
 The **Local files** source holds comics from your phone.
 
 - **Settings → Library and updates → Import a folder from the device** copies a folder into Lume. A folder can hold one series per subfolder, chapter folders, or `.cbz`, `.cbr`, `.cb7`, `.zip`, `.rar`, `.7z` and `.pdf` files. `cover.jpg`, `ComicInfo.xml` and `details.json` are read too.
-- **Import books…** (Ranobe mode) copies picked `.epub` and `.txt` files as novels; see [Reading novels](novels.md).
+- **Import books…** (Ranobe mode) copies picked `.epub`, `.fb2`, `.fb2.zip` and `.txt` files as novels; see [Reading novels](novels.md).
 - **Open local titles** takes you to them.
 - **Watched folders** are re-scanned for new files and changed files, and new chapters are copied in with a notification. Add one with **Add a watched folder**, scan at once with **Scan now**, and choose how often with **Scan every**. If Android takes back access to a folder, tap **Reconnect**.
 - **Clean temporary files** frees space used by unpacked archives.

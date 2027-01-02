@@ -71,7 +71,7 @@ Each APK also has a `.sha256` file next to it on the release page.
 
 **Sources and books** ([guide](docs/guide/novels.md))
 - RanobeLib (Russian); Royal Road and Scribble Hub (English originals); NovelFull and NOVGO (translated Chinese, Korean and Japanese novels, light novels included); with search, filters and downloads.
-- Your own EPUB 2/3 and TXT files (encoding and chapters detected), from a file picker, a folder or a watched folder.
+- Your own EPUB 2/3, FB2 / FB2.ZIP and TXT files (encoding, metadata, covers and chapters detected), from a file picker, a folder or a watched folder; export downloaded or translated novel chapters to EPUB 3.
 
 **Text reader**
 - Scroll or page by page; font, size, line and paragraph spacing, paragraph indent, margins, justified text, five themes.
