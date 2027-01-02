@@ -473,6 +473,19 @@ class TitleViewModel(app: AppContainer, sourceId: String, titleId: String) : Tit
     val canKeepAhead: Boolean =
         com.lume.app.data.downloads.DownloadQueue.canDownload(sourceId, app.sources.sourceById(sourceId)?.manifest?.kind)
 
+    /** True when this title belongs to a novel source and the novel module is installed. */
+    val isNovel: Boolean = app.novelEpubExporter != null && app.titles.kindOf(sourceId) == MediaKind.Novel
+
+    /** Downloaded chapter IDs for this title, used for EPUB export availability. */
+    val downloadedIds: StateFlow<Set<String>> =
+        combine(app.downloadQueue.items, dao.observeDownloads()) { _, _ -> }
+            .map { app.downloads.downloadedChapterIds(sourceId, titleId) }
+            .state(emptySet())
+
+    /** Chapter IDs with a saved AI translation, for EPUB export summary. */
+    val aiTranslatedIds: StateFlow<Set<String>> =
+        app.aiTranslations.observeChapterIds(sourceId, titleId).map { it.toSet() }.state(emptySet())
+
     /** "Keep chapters ahead" for this title: its own count, or null for the global default. */
     val keepAhead: StateFlow<Int?> = dao.observeTitlePrefs(sourceId, titleId).map { it?.keepAhead }.state(null)
     val keepAheadDefault: StateFlow<Int> = app.prefs.keepAhead

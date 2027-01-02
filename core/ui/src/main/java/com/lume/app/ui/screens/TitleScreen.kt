@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import com.lume.app.ui.components.BackButton
+import com.lume.app.ui.components.EpubExportSheet
 import com.lume.app.ui.components.releaseForecastText
 import com.lume.app.ui.components.SwitchRow
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
@@ -158,15 +160,24 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
     val links by vm.trackerLinks.collectAsState()
     val pageBookmarks by vm.pageBookmarks.collectAsState()
     val titleSources by vm.titleSources.collectAsState()
+    val downloadedIds by vm.downloadedIds.collectAsState()
+    val aiTranslatedIds by vm.aiTranslatedIds.collectAsState()
     var showTrackers by rememberSaveable { mutableStateOf(false) }
     var showSources by rememberSaveable { mutableStateOf(false) }
     var showBridge by rememberSaveable { mutableStateOf(false) }
+    var showEpubExport by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val bookmarkScope = rememberCoroutineScope()
     val bookmarkDeleted = stringResource(R.string.bookmark_deleted)
     val undoLabel = stringResource(R.string.action_undo)
     // One row per chapter, whatever number of teams or sources have it.
-    val chapterCount = remember(chapters) { dedupeChapters(chapters).size }
+    val dedupedChapters = remember(chapters) { dedupeChapters(chapters) }
+    val chapterCount = dedupedChapters.size
+    val exportableChapters = remember(dedupedChapters, downloadedIds, vm.isNovel, sourceId) {
+        if (!vm.isNovel) emptyList()
+        else if (sourceId == com.lume.app.data.source.SourceEngines.LOCAL_NOVEL) dedupedChapters.reversed()
+        else dedupedChapters.filter { it.id in downloadedIds }.reversed()
+    }
 
     // Moved to another main source: that title replaces this screen.
     LaunchedEffect(vm.movedTo) {
@@ -387,6 +398,13 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                                     onClick = { showBridge = true },
                                 )
                             }
+                            if (exportableChapters.isNotEmpty()) {
+                                TitleActionCard(
+                                    icon = Icons.Outlined.IosShare,
+                                    label = stringResource(R.string.epub_export_action_count, exportableChapters.size),
+                                    onClick = { showEpubExport = true },
+                                )
+                            }
                         }
                         if (bookmarked) {
                             SwitchRow(
@@ -534,6 +552,17 @@ private fun TitleDetailsPane(nav: NavHostController, sourceId: String, titleId: 
                 }
             },
             containerColor = AppColors.surface,
+        )
+    }
+
+    if (showEpubExport && exportableChapters.isNotEmpty()) {
+        EpubExportSheet(
+            sourceId = sourceId,
+            titleId = titleId,
+            details = details,
+            chapters = exportableChapters,
+            translatedIds = aiTranslatedIds,
+            onDismiss = { showEpubExport = false },
         )
     }
 
