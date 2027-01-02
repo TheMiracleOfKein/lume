@@ -1,6 +1,7 @@
 package com.lume.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,10 +32,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.os.ConfigurationCompat
 import com.lume.app.BuildConfig
 import com.lume.app.LocalAppContainer
 import com.lume.app.R
@@ -187,15 +191,35 @@ fun UpdateSection() {
 
 @Composable
 private fun ReleaseNotes(release: AppRelease) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val localeTag = remember(configuration) {
+        ConfigurationCompat.getLocales(configuration).get(0)?.toLanguageTag()
+    }
+    val notes = remember(release, localeTag) { release.notesForLocale(localeTag) }
     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
         Text(stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME), color = AppColors.textSecondary, fontSize = 13.sp)
-        if (release.notes.isNotBlank()) {
-            val blocks = remember(release.notes) { parseMarkdown(release.notes) }
+        if (notes.isNotBlank()) {
+            val blocks = remember(notes) { parseMarkdown(notes) }
             blocks.forEachIndexed { index, block ->
                 // The notes repeat the version in their first heading; the dialog title has it.
                 if (index == 0 && block is MdBlock.Heading && block.level == 1) return@forEachIndexed
                 MarkdownBlock(block)
             }
+        }
+        val pageUrl = release.pageUrl.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        if (pageUrl != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.update_full_changelog),
+                color = AppColors.accentText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button) { openInBrowser(context, pageUrl) }
+                    .padding(vertical = 4.dp),
+            )
         }
     }
 }

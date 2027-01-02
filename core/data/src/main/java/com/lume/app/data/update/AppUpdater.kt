@@ -41,7 +41,14 @@ data class AppRelease(
     val apkSize: Long,
     /** The asset's SHA-256 in hex as GitHub reports it, or null for older releases. */
     val apkSha256: String? = null,
-)
+    /** GitHub release tag (e.g. `v1.34.0`), used to look up localized in-app notes. */
+    val tag: String = "",
+    /** Short, user-facing localized notes keyed by lowercase BCP-47 tag (e.g. `"en"`, `"ru"`). */
+    val localizedNotes: Map<String, String> = emptyMap(),
+) {
+    /** Notes for [localeTag]: exact match, base language, `"en"`, then GitHub [notes]. */
+    fun notesForLocale(localeTag: String?): String = resolveReleaseNotes(localizedNotes, notes, localeTag)
+}
 
 sealed interface UpdateState {
     data object Idle : UpdateState
@@ -141,8 +148,12 @@ class AppUpdater(
                 val release = withContext(Dispatchers.IO) { fetchLatest() }
                 prefs.edit { putLong(KEY_LAST_CHECK, System.currentTimeMillis()) }
                 val current = currentVersion()
-                if (release != null && (current == null || isNewer(release.version, current))) UpdateState.Available(release, manual)
-                else UpdateState.UpToDate
+                if (release != null && (current == null || isNewer(release.version, current))) {
+                    val localized = withContext(Dispatchers.IO) { fetchLocalizedNotes(release.tag) }
+                    UpdateState.Available(release.copy(localizedNotes = localized), manual)
+                } else {
+                    UpdateState.UpToDate
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -214,6 +225,30 @@ class AppUpdater(
             if (response.code == 404) return null
             if (!response.isSuccessful) throw IOException("GitHub: HTTP ${response.code}")
             return json.parseToJsonElement(response.body.string())
+        }
+    }
+
+    /**
+     * Fetches short, user-facing localized notes for [tag] from the repository
+     * (`docs/releases/notes/<tag>.json`). Returns empty on 404, network error, or invalid JSON so
+     * callers fall back cleanly to the GitHub release body.
+     */
+    private fun fetchLocalizedNotes(tag: String): Map<String, String> {
+        val url = localizedNotesUrl(tag) ?: return emptyMap()
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", "Lume/${BuildConfig.VERSION_NAME}")
+                .build()
+            http.okHttp.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return emptyMap()
+                parseLocalizedNotes(json.parseToJsonElement(response.body.string()))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 
@@ -334,6 +369,7 @@ internal fun parseRelease(obj: JsonObject, flavor: String = "full", tagPrefix: S
         // GitHub reports "sha256:<hex>" for assets uploaded since mid-2025.
         apkSha256 = apk?.str("digest")?.takeIf { it.startsWith("sha256:", ignoreCase = true) }
             ?.substringAfter(':')?.takeIf { it.length == 64 },
+        tag = tag,
     )
 }
 
@@ -370,3 +406,55 @@ internal fun apkVersionFromFileName(name: String): String? {
     val clean = raw.removePrefix("v").removePrefix("V")
     return clean.takeIf { it.isNotEmpty() && it[0].isDigit() }
 }
+
+internal const val RAW_NOTES_BASE_URL = "https://raw.githubusercontent.com/TheMiracleOfKein/lume/main/docs/releases/notes"
+
+/** URL of the localized in-app notes file for [tag], or null if [tag] is not a safe tag name. */
+internal fun localizedNotesUrl(tag: String): String? {
+    val clean = tag.trim()
+    if (clean.isEmpty() || clean.contains("..")) return null
+    if (!clean.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }) return null
+    return "$RAW_NOTES_BASE_URL/$clean.json"
+}
+
+/**
+ * Parses a localized release-notes JSON object (`{"en": "...", "ru": "..."}`) into a map keyed by
+ * lowercase BCP-47 language tags. Blank values and non-string entries are ignored.
+ */
+internal fun parseLocalizedNotes(element: JsonElement): Map<String, String> {
+    val obj = element as? JsonObject ?: return emptyMap()
+    val result = LinkedHashMap<String, String>(obj.size)
+    for ((key, value) in obj) {
+        val tag = normalizeLocaleTag(key)
+        val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()
+        if (tag.isNotEmpty() && !text.isNullOrEmpty()) {
+            result[tag] = text
+        }
+    }
+    return result
+}
+
+/**
+ * Picks the release notes text for the active app [localeTag] (e.g. `"ru-RU"`, `"en"`, `"uk"`):
+ * exact lowercase BCP-47 match, then base language (`"ru"`), then English (`"en"`), then
+ * [fallbackNotes] (the GitHub release body).
+ */
+fun resolveReleaseNotes(
+    localizedNotes: Map<String, String>,
+    fallbackNotes: String,
+    localeTag: String?,
+): String {
+    if (localizedNotes.isEmpty()) return fallbackNotes
+    val normalized = localeTag?.let(::normalizeLocaleTag).orEmpty()
+    if (normalized.isNotEmpty()) {
+        localizedNotes[normalized]?.let { return it }
+        val base = normalized.substringBefore('-')
+        if (base != normalized) {
+            localizedNotes[base]?.let { return it }
+        }
+    }
+    return localizedNotes["en"] ?: fallbackNotes
+}
+
+internal fun normalizeLocaleTag(tag: String): String =
+    tag.trim().replace('_', '-').lowercase()
