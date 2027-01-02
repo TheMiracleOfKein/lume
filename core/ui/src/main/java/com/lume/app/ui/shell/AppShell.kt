@@ -27,7 +27,11 @@ import androidx.compose.ui.semantics.selected
 import com.lume.app.domain.MediaKind
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -180,9 +184,25 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
     val container = LocalAppContainer.current
     val modules = container.installedModules
     val activeMode by container.prefs.activeMode.collectAsState()
+    val modeSwitchHintSeen by container.prefs.modeSwitchHintSeen.collectAsState()
     var modesOpen by remember { mutableStateOf(false) }
-    val openModes: (() -> Unit)? = if (canSwitchModes(modules)) ({ modesOpen = true }) else null
+    var modeGuideReady by remember { mutableStateOf(false) }
+    var homeLogoBounds by remember { mutableStateOf<Rect?>(null) }
     val scope = rememberCoroutineScope()
+    val markModeGuideSeen: () -> Unit = {
+        modeGuideReady = false
+        if (!modeSwitchHintSeen) {
+            scope.launch { container.prefs.setModeSwitchHintSeen(true) }
+        }
+    }
+    val openModes: (() -> Unit)? = if (canSwitchModes(modules)) {
+        {
+            markModeGuideSeen()
+            modesOpen = true
+        }
+    } else {
+        null
+    }
     val switchMode: (MediaKind) -> Unit = { kind ->
         modesOpen = false
         if (kind != activeMode) {
@@ -195,6 +215,22 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val showBottomBar = route in MainTabRoutes
+    val canShowModeGuide = shouldShowModeSwitchGuide(
+        modules = modules,
+        hintSeen = modeSwitchHintSeen,
+        onMainTab = showBottomBar,
+        menuOpen = menuOpen,
+        modesOpen = modesOpen,
+    )
+    LaunchedEffect(canShowModeGuide) {
+        if (canShowModeGuide) {
+            delay(550)
+            modeGuideReady = true
+        } else {
+            modeGuideReady = false
+        }
+    }
+    val showModeGuide = canShowModeGuide && modeGuideReady
     // Tablets and wide windows: a navigation rail on the left instead of the bottom bar.
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val useRail = windowWidth.value >= RAIL_MIN_WIDTH_DP
@@ -218,7 +254,7 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(if (menuOpen || modesOpen) Modifier.clearAndSetSemantics {} else Modifier),
+            .then(if (menuOpen || modesOpen || showModeGuide) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
         // No shell padding at all: each destination pads itself (see lumeComposable), so the
         // bottom bar sliding in or out never re-lays-out a screen mid-transition.
@@ -368,7 +404,12 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
             enter = Motion.barEnterFromBottom,
             exit = Motion.barExitToBottom,
         ) {
-            BottomNavBar(currentRoute = route, onSelect = onSelect, onHomeLongClick = openModes)
+            BottomNavBar(
+                currentRoute = route,
+                onSelect = onSelect,
+                onHomeLongClick = openModes,
+                onHomeLogoBounds = { homeLogoBounds = it },
+            )
         }
         AnimatedVisibility(
             visible = showBottomBar && useRail,
@@ -376,7 +417,12 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
             enter = slideInHorizontally(Motion.medium()) { -it } + fadeIn(Motion.medium()),
             exit = slideOutHorizontally(Motion.medium()) { -it } + fadeOut(Motion.short()),
         ) {
-            NavRail(currentRoute = route, onSelect = onSelect, onHomeLongClick = openModes)
+            NavRail(
+                currentRoute = route,
+                onSelect = onSelect,
+                onHomeLongClick = openModes,
+                onHomeLogoBounds = { homeLogoBounds = it },
+            )
         }
     }
 
@@ -399,6 +445,15 @@ fun AppShell(nav: NavHostController, contentScreens: List<ContentScreens> = empt
             useRail = useRail,
             onSelect = switchMode,
             onDismiss = { modesOpen = false },
+        )
+        ModeSwitchGuide(
+            visible = showModeGuide,
+            modules = modules,
+            active = activeMode,
+            useRail = useRail,
+            logoBoundsInRoot = homeLogoBounds,
+            onTryNow = { openModes?.invoke() },
+            onDismiss = markModeGuideSeen,
         )
     }
     }
@@ -483,10 +538,11 @@ internal fun NavGraphBuilder.lumeComposable(
 }
 
 @Composable
-private fun BottomNavBar(
+internal fun BottomNavBar(
     currentRoute: String?,
     onSelect: (String?) -> Unit,
     onHomeLongClick: (() -> Unit)?,
+    onHomeLogoBounds: ((Rect) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -520,6 +576,7 @@ private fun BottomNavBar(
                 selected = currentRoute == Routes.Home,
                 onClick = { onSelect(Routes.Home) },
                 onLongClick = onHomeLongClick,
+                onLogoBounds = onHomeLogoBounds,
                 modifier = Modifier.weight(1f).heightIn(min = 58.dp),
             )
             NavSlot(
@@ -543,7 +600,12 @@ private fun BottomNavBar(
 /** The bottom bar's destinations, stacked on the left for wide screens. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun NavRail(currentRoute: String?, onSelect: (String?) -> Unit, onHomeLongClick: (() -> Unit)?) {
+private fun NavRail(
+    currentRoute: String?,
+    onSelect: (String?) -> Unit,
+    onHomeLongClick: (() -> Unit)?,
+    onHomeLogoBounds: ((Rect) -> Unit)? = null,
+) {
     Row(Modifier.fillMaxHeight()) {
         BoxWithConstraints(
             modifier = Modifier
@@ -564,7 +626,7 @@ private fun NavRail(currentRoute: String?, onSelect: (String?) -> Unit, onHomeLo
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val slot = Modifier.fillMaxWidth().heightIn(min = slotHeight)
-                HomeSlot(currentRoute == Routes.Home, { onSelect(Routes.Home) }, slot, onHomeLongClick)
+                HomeSlot(currentRoute == Routes.Home, { onSelect(Routes.Home) }, slot, onHomeLongClick, onHomeLogoBounds)
                 NavSlot(currentRoute == Routes.Library, stringResource(R.string.nav_library), Icons.Outlined.Bookmark, { onSelect(Routes.Library) }, slot)
                 NavSlot(currentRoute == Routes.Catalog, stringResource(R.string.nav_catalog), Icons.Outlined.GridView, { onSelect(Routes.Catalog) }, slot)
                 NavSlot(currentRoute == Routes.Updates, stringResource(R.string.nav_updates), Icons.Outlined.NewReleases, { onSelect(Routes.Updates) }, slot)
@@ -625,6 +687,7 @@ private fun HomeSlot(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    onLogoBounds: ((Rect) -> Unit)? = null,
 ) {
     val label = stringResource(R.string.nav_home)
     val haptics = LocalHapticFeedback.current
@@ -649,7 +712,15 @@ private fun HomeSlot(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        LumeLogo(selected = selected, size = 30.dp, contentDescription = null, ringed = true)
+        Box(
+            modifier = if (onLogoBounds != null) {
+                Modifier.onGloballyPositioned { onLogoBounds(it.boundsInRoot()) }
+            } else {
+                Modifier
+            },
+        ) {
+            LumeLogo(selected = selected, size = 30.dp, contentDescription = null, ringed = true)
+        }
     }
 }
 
