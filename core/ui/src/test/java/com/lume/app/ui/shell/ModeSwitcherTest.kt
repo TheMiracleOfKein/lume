@@ -61,4 +61,15 @@ class ModeSwitcherTest {
         assertFalse(showsComingSoon(listOf(comics, novel), MediaKind.Comics, emptyList()))
         assertFalse(showsComingSoon(listOf(comics), MediaKind.Novel, emptyList()))
     }
+
+    @Test
+    fun modeSwitchGuideShowsOnceOnlyWhenMultiModeAndOnMainTab() {
+        val multi = listOf(comics, novel)
+        assertTrue(shouldShowModeSwitchGuide(multi, hintSeen = false, onMainTab = true, menuOpen = false, modesOpen = false))
+        assertFalse(shouldShowModeSwitchGuide(listOf(comics), hintSeen = false, onMainTab = true, menuOpen = false, modesOpen = false))
+        assertFalse(shouldShowModeSwitchGuide(multi, hintSeen = true, onMainTab = true, menuOpen = false, modesOpen = false))
+        assertFalse(shouldShowModeSwitchGuide(multi, hintSeen = false, onMainTab = false, menuOpen = false, modesOpen = false))
+        assertFalse(shouldShowModeSwitchGuide(multi, hintSeen = false, onMainTab = true, menuOpen = true, modesOpen = false))
+        assertFalse(shouldShowModeSwitchGuide(multi, hintSeen = false, onMainTab = true, menuOpen = false, modesOpen = true))
+    }
 }

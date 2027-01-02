@@ -324,6 +324,10 @@
     <string name="menu_mode">Mode</string>
     <string name="mode_coming_title">%1$s sources are coming</string>
     <string name="mode_coming_body">This mode is a preview. Long-press the logo to switch back.</string>
+    <string name="mode_guide_title">Switch between Manga &amp; Ranobe</string>
+    <string name="mode_guide_body">Press and hold the Lume logo to switch reading modes anytime.</string>
+    <string name="mode_guide_try">Try it</string>
+    <string name="mode_guide_got_it">Got it</string>
     <string name="engine_kind_family">family (packs)</string>
     <string name="engine_kind_local">local</string>
     <string name="engine_kind_server">your server</string>

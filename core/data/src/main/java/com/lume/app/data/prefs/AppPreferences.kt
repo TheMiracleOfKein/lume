@@ -41,6 +41,7 @@ class AppPreferences(
         if (kind == com.lume.app.domain.MediaKind.Comics) "active_source_id" else "active_source_id_${kind.id}",
     )
     private val activeModeKey = stringPreferencesKey("active_mode")
+    private val modeSwitchHintSeenKey = booleanPreferencesKey("mode_switch_hint_seen")
     private val libraryIntervalKey = intPreferencesKey("library_update_interval_hours")
     private val libraryWifiOnlyKey = booleanPreferencesKey("library_update_wifi_only")
     private val librarySkipCompletedKey = booleanPreferencesKey("library_update_skip_completed")
@@ -173,6 +174,11 @@ class AppPreferences(
         context.appDataStore.data.first()[activeSourceKey(kind)]
 
     suspend fun setActiveMode(kind: com.lume.app.domain.MediaKind) = put(activeModeKey, kind.id)
+
+    /** True once the one-time long-press mode-switch guide has been shown and dismissed. */
+    val modeSwitchHintSeen: StateFlow<Boolean> = state { it[modeSwitchHintSeenKey] ?: false }
+
+    suspend fun setModeSwitchHintSeen(seen: Boolean = true) = put(modeSwitchHintSeenKey, seen)
 
     val libraryUpdatesEnabled: StateFlow<Boolean> = state { it[libraryUpdatesKey] ?: false }
 

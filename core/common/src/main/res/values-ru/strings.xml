@@ -315,6 +315,10 @@
     <string name="menu_mode">Режим</string>
     <string name="mode_coming_title">Источники «%1$s» скоро появятся</string>
     <string name="mode_coming_body">Это предварительная версия режима. Чтобы вернуться, удерживайте логотип.</string>
+    <string name="mode_guide_title">Переключение Манга / Ранобэ</string>
+    <string name="mode_guide_body">Удерживайте логотип Lume, чтобы в любой момент переключить режим чтения.</string>
+    <string name="mode_guide_try">Попробовать</string>
+    <string name="mode_guide_got_it">Понятно</string>
     <string name="engine_kind_family">семейство (паки)</string>
     <string name="engine_kind_local">локальный</string>
     <string name="engine_kind_server">ваш сервер</string>
