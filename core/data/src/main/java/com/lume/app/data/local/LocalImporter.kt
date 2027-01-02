@@ -110,7 +110,7 @@ class LocalImporter(
             // The book's chapters are not counted here: a book is one title and one new item.
             titles++
             chapters++
-            if (copy == Copy.New) run.addNew(book.name.substringBeforeLast('.'))
+            if (copy == Copy.New) run.addNew(BookFiles.folderName(book.name))
         }
         LocalImportResult(titles, chapters, skipped, run.newChapters.toMap())
     }
@@ -118,7 +118,7 @@ class LocalImporter(
     /** Collects book files in [children] and the folders below (a few levels), with their parent folder id. */
     private fun findBooks(tree: Uri, parentId: String, children: List<Doc>, depth: Int, out: MutableList<Pair<String, Doc>>) {
         // A text file beside comic pages or archives is a note ("info.txt"), not a book.
-        val comicFolder = children.any { !it.isDir && (ImageBytes.isImageName(it.name) || ArchiveReaders.isChapterFile(it.name)) }
+        val comicFolder = children.any { !it.isDir && !BookFiles.isBook(it.name, bookExtensions) && (ImageBytes.isImageName(it.name) || ArchiveReaders.isChapterFile(it.name)) }
         for (child in children) {
             if (child.isDir || !BookFiles.isBook(child.name, bookExtensions)) continue
             if (comicFolder && child.name.substringAfterLast('.').equals(BookFiles.PLAIN_TEXT, ignoreCase = true)) continue
@@ -173,13 +173,13 @@ class LocalImporter(
     private enum class Layout { Library, Series, Chapter, Empty }
 
     private fun layoutOf(tree: Uri, children: List<Doc>): Layout {
-        if (children.any { !it.isDir && ArchiveReaders.isChapterFile(it.name) }) return Layout.Series
+        if (children.any { !it.isDir && !BookFiles.isBook(it.name, bookExtensions) && ArchiveReaders.isChapterFile(it.name) }) return Layout.Series
         if (children.any { !it.isDir && ImageBytes.isImageName(it.name) } && children.none { it.isDir }) return Layout.Chapter
         val dirs = children.filter { it.isDir }
         if (dirs.isEmpty()) return Layout.Empty
         // Series folders hold chapter folders or archives; chapter folders hold images.
         val sample = list(tree, dirs.first().id)
-        val looksLikeChapter = sample.any { !it.isDir && ImageBytes.isImageName(it.name) } && sample.none { it.isDir || ArchiveReaders.isChapterFile(it.name) }
+        val looksLikeChapter = sample.any { !it.isDir && ImageBytes.isImageName(it.name) } && sample.none { it.isDir || (!BookFiles.isBook(it.name, bookExtensions) && ArchiveReaders.isChapterFile(it.name)) }
         return if (looksLikeChapter) Layout.Series else Layout.Library
     }
 
@@ -191,7 +191,7 @@ class LocalImporter(
             coroutineContext.ensureActive()
             when {
                 child.isDir -> if (copyImages(run, seriesName, list(run.tree, child.id), File(dest, safeName(child.name))) > 0) chapters++
-                ArchiveReaders.isChapterFile(child.name) -> {
+                !BookFiles.isBook(child.name, bookExtensions) && ArchiveReaders.isChapterFile(child.name) -> {
                     val copied = copyFile(run, child, File(dest, safeName(child.name)))
                     if (copied != Copy.Failed) {
                         if (copied == Copy.New) run.addNew(seriesName)

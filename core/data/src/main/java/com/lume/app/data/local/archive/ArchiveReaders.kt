@@ -32,7 +32,9 @@ object ArchiveReaders {
 
     enum class Format { Zip, Rar, SevenZ }
 
-    fun isArchive(name: String): Boolean = name.substringAfterLast('.', "").lowercase() in EXTENSIONS
+    fun isArchive(name: String): Boolean =
+        !name.endsWith(".fb2.zip", ignoreCase = true) &&
+            name.substringAfterLast('.', "").lowercase() in EXTENSIONS
 
     fun isPdf(name: String): Boolean = name.substringAfterLast('.', "").equals("pdf", ignoreCase = true)
 

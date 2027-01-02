@@ -1,6 +1,8 @@
 package com.lume.app.data.source
 
+import com.lume.app.data.local.BookFiles
 import com.lume.app.data.novel.EpubBook
+import com.lume.app.data.novel.Fb2Book
 import com.lume.app.data.novel.TxtBook
 import com.lume.app.domain.Chapter
 import com.lume.app.domain.FilterList
@@ -17,9 +19,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Local books under `filesDir/local-novel/<Book>/`: each folder holds one `.epub` or `.txt` file
- * and is one title. Chapters are the book's table of contents (EPUB) or its headings (TXT); the
- * chapter id is `<Book>/<n>` with `n` counting from 0.
+ * Local books under `filesDir/local-novel/<Book>/`: each folder holds one `.epub`, `.fb2`,
+ * `.fb2.zip` or `.txt` file and is one title. Chapters are the book's table of contents (EPUB),
+ * its `<section>` structure (FB2) or its headings (TXT); the chapter id is `<Book>/<n>` with `n`
+ * counting from 0.
  */
 class LocalNovelEngine(
     private val filesDir: File,
@@ -32,20 +35,29 @@ class LocalNovelEngine(
     private fun bookDirs(): List<File> =
         rootDir().listFiles()?.filter { it.isDirectory && bookFile(it) != null }.orEmpty()
 
-    /** The book inside [dir]: an `.epub` first, else a `.txt`. */
+    /** The book inside [dir]: an `.epub` first, then `.fb2`/`.fb2.zip`, else a `.txt`. */
     private fun bookFile(dir: File): File? {
         val files = dir.listFiles()?.filter { it.isFile }?.sortedWith(compareBy(NaturalOrder) { it.name }).orEmpty()
         return files.firstOrNull { it.extension.equals("epub", true) }
+            ?: files.firstOrNull { BookFiles.isFb2(it.name) }
             ?: files.firstOrNull { it.extension.equals("txt", true) }
     }
 
     private sealed interface Loaded {
         class Epub(val book: EpubBook) : Loaded
+        class Fb2(val book: Fb2Book) : Loaded
         class Txt(val book: TxtBook) : Loaded
     }
 
     /** What the catalogue needs without reading the whole book. */
-    private class Info(val title: String, val author: String?, val description: String?, val cover: String?, val typeLabel: String)
+    private class Info(
+        val title: String,
+        val author: String?,
+        val description: String?,
+        val cover: String?,
+        val typeLabel: String,
+        val genres: List<String> = emptyList(),
+    )
 
     private val books = object : LinkedHashMap<String, Loaded>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Loaded>) = size > CACHED_BOOKS
@@ -56,13 +68,17 @@ class LocalNovelEngine(
 
     private fun load(file: File): Loaded = synchronized(books) {
         books.getOrPut(keyOf(file)) {
-            if (file.extension.equals("epub", true)) Loaded.Epub(EpubBook.open(file)) else Loaded.Txt(TxtBook.open(file))
+            when {
+                file.extension.equals("epub", true) -> Loaded.Epub(EpubBook.open(file))
+                BookFiles.isFb2(file.name) -> Loaded.Fb2(Fb2Book.open(file))
+                else -> Loaded.Txt(TxtBook.open(file))
+            }
         }
     }
 
     private fun infoOf(dir: File, file: File): Info = infos.getOrPut(keyOf(file)) {
-        if (file.extension.equals("epub", true)) {
-            runCatching {
+        when {
+            file.extension.equals("epub", true) -> runCatching {
                 val book = (load(file) as Loaded.Epub).book
                 Info(
                     title = book.title ?: dir.name,
@@ -72,8 +88,18 @@ class LocalNovelEngine(
                     typeLabel = "EPUB",
                 )
             }.getOrElse { Info(dir.name, null, null, null, "EPUB") }
-        } else {
-            Info(dir.name, null, null, null, "TXT")
+            BookFiles.isFb2(file.name) -> runCatching {
+                val book = (load(file) as Loaded.Fb2).book
+                Info(
+                    title = book.title ?: dir.name,
+                    author = book.author,
+                    description = book.description,
+                    cover = book.extractCover(File(cacheDir, "local_covers/${coverKey(file)}"))?.absolutePath,
+                    typeLabel = "FB2",
+                    genres = book.genres,
+                )
+            }.getOrElse { Info(dir.name, null, null, null, "FB2") }
+            else -> Info(dir.name, null, null, null, "TXT")
         }
     }
 
@@ -127,6 +153,7 @@ class LocalNovelEngine(
             typeLabel = info.typeLabel,
             description = info.description,
             authors = listOfNotNull(info.author),
+            genres = info.genres,
         )
     }
 
@@ -135,6 +162,7 @@ class LocalNovelEngine(
         val file = bookFile(dir) ?: return@withContext emptyList()
         val titles = when (val book = load(file)) {
             is Loaded.Epub -> book.book.chapters.map { it.title }
+            is Loaded.Fb2 -> book.book.chapters.map { it.title }
             is Loaded.Txt -> book.book.chapters.map { it.title }
         }
         titles.mapIndexed { i, name ->
@@ -149,6 +177,7 @@ class LocalNovelEngine(
         val file = bookFile(bookDir(titleId)) ?: error("No book in $titleId")
         val html = when (val book = load(file)) {
             is Loaded.Epub -> book.book.chapterHtml(index, File(cacheDir, "novel_img"))
+            is Loaded.Fb2 -> book.book.chapterHtml(index, File(cacheDir, "novel_img"))
             is Loaded.Txt -> (book.book.chapters.getOrNull(index) ?: error("No chapter $index in $titleId")).html()
         }
         NovelChapter(chapter.id, html)

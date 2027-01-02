@@ -242,7 +242,7 @@ fun LibrarySettingsPage(nav: NavHostController, vm: SettingsViewModel) {
                 if (vm.localBusy) stringResource(R.string.local_importing) else stringResource(R.string.local_import_books),
                 stringResource(R.string.local_import_books_hint),
             ) {
-                if (!vm.localBusy) pickBooks.launch(arrayOf("application/epub+zip", "text/plain", "application/octet-stream"))
+                if (!vm.localBusy) pickBooks.launch(arrayOf("*/*"))
             }
         }
         SettingItem("local_open") {
